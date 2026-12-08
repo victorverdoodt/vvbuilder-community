@@ -4,10 +4,11 @@ Sem banco:
     cd orchestrator && python3 -m unittest tests.test_sintetico_clientes
 """
 
-import contextlib
-import io
 import json
+import subprocess
+import sys
 import unittest
+from pathlib import Path
 
 from app import alocacao as al
 from app import alocacao_replay as rp
@@ -64,9 +65,12 @@ class Cenarios(unittest.TestCase):
 
     def test_tabela_e_cli(self):
         self.assertIn("piso mín", sc.tabela(self.r))
-        with contextlib.redirect_stdout(io.StringIO()) as saida:
-            self.assertEqual(sc.main(["--json"]), 0)
-        self.assertIn("rajada_vs_constante", json.loads(saida.getvalue()))
+        # Num processo à parte: o stdout deste é global, e uma thread de outro teste que ainda loga (db.log imprime
+        # "[fonte] texto") entrava no meio do JSON capturado (CI do community, 08/12).
+        r = subprocess.run([sys.executable, "-m", "app.sintetico_clientes", "--json"], cwd=Path(__file__).resolve().parents[1],
+                           capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        self.assertIn("rajada_vs_constante", json.loads(r.stdout))
 
 
 class Busca(unittest.TestCase):
