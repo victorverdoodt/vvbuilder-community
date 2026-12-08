@@ -1,0 +1,11 @@
+openbackend 1 put_limits
+
+flow vvbuilder.put_limits "Put Limits" extends=vvbuilder order=34
+  node request "Request" type=request
+    request method=PUT url=/api/clients/{name}/limits body={"job_usd":0,"month_usd":0}
+      bodySchema: LimitsInput
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="PUT /api/clients/{name}/limits" hash=cc5bbc37a49fda85 operationId=put_limits

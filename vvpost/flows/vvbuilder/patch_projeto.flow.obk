@@ -1,0 +1,12 @@
+openbackend 1 patch_projeto
+
+flow vvbuilder.patch_projeto "Patch Projeto" description="Muda o projeto em andamento; vale a partir do próximo passo de cada job." extends=vvbuilder order=146
+  node request "Request" type=request
+    request method=PATCH url=/api/projetos/{projeto_id}
+      body adiantar_conflitos=true aprovacao_automatica=nunca cache_gates=true esteira_nova=["string"] juntar_com_gates=true max_itens=1 model=string modelo_revisor=string modelo_revisor_itens={} modelo_visao=string paralelo=1 revisor_paralelo=true revisor_passadas="1" teto_usd=1 trem=true trem_espera_s=0 trem_lote=0 visao_max=0
+      bodySchema: AjusteInput
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="PATCH /api/projetos/{projeto_id}" hash=97c5adc334ec580c operationId=patch_projeto

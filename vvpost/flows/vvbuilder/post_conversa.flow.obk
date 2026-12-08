@@ -1,0 +1,12 @@
+openbackend 1 post_conversa
+
+flow vvbuilder.post_conversa "Post Conversa" extends=vvbuilder order=44
+  node request "Request" type=request
+    request method=POST url=/api/conversas
+      body agente=string mensagem="" modo=edicao por=painel repo=string titulo=""
+      bodySchema: ConversaInput
+  example ok-201 "201 Successful Response" status=201 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/conversas" hash=45a3a6f7a6ddf47b operationId=post_conversa

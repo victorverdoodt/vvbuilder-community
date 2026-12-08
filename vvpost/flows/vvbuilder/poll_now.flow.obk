@@ -1,0 +1,7 @@
+openbackend 1 poll_now
+
+flow vvbuilder.poll_now "Poll Now" extends=vvbuilder order=183
+  node request "Request" type=request request={"method":"POST","url":"/api/sources/poll"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="POST /api/sources/poll" hash=0ecd48c599f6a16b operationId=poll_now

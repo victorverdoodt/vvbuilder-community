@@ -1,0 +1,11 @@
+openbackend 1 voltar
+
+flow vvbuilder.voltar "Voltar" extends=vvbuilder order=129
+  node request "Request" type=request
+    request method=POST url=/api/jobs/{job_id}/rodadas/{task_key}/voltar body={"by":"painel"}
+      bodySchema: any json{"anyOf":[{"$ref":"schema:app__rodadas__Pedido"},{"type":"null"}],"title":"Body"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/jobs/{job_id}/rodadas/{task_key}/voltar" hash=ba5edf21a9812329 operationId=voltar

@@ -1,0 +1,7 @@
+openbackend 1 voltar_ao_volume
+
+flow vvbuilder.voltar_ao_volume "Voltar Ao Volume" extends=vvbuilder order=11
+  node request "Request" type=request request={"method":"DELETE","url":"/api/anexos/armazenamento"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="DELETE /api/anexos/armazenamento" hash=109e6f7783d60686 operationId=voltar_ao_volume

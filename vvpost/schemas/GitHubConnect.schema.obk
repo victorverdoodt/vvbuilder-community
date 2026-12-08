@@ -1,0 +1,7 @@
+openbackend 1 GitHubConnect
+
+schema required=["name"] title=GitHubConnect type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"bd0c951d33aa0b71"}
+  properties
+    client anyOf=[{"maxLength":41,"type":"string"},{"type":"null"}] title=Client
+    name maxLength=34 minLength=3 pattern="^[A-Za-z0-9][A-Za-z0-9 ._-]*$" title=Name type=string
+    org anyOf=[{"maxLength":100,"type":"string"},{"type":"null"}] title=Org

@@ -1,0 +1,13 @@
+openbackend 1 api_sintetico
+
+flow vvbuilder.api_sintetico "Api Sintetico" extends=vvbuilder order=86
+  description |
+    As tabelas das fases 1 a 3 (políticas por mistura, receitas por tipo, N clientes). Determinístico, em segundos; a
+    busca (fase 4) fica na linha de comando, porque leva minutos.
+  node request "Request" type=request
+    request method=GET url=/api/esteira/sintetico query={"tarefas":"100","sementes":"2"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Sintetico Api Esteira Sintetico Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/sintetico" hash=376db461cda1af3b operationId=api_sintetico

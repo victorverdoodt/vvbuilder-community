@@ -1,0 +1,9 @@
+openbackend 1 get_delegacao
+
+flow vvbuilder.get_delegacao "Get Delegacao" extends=vvbuilder order=149
+  node request "Request" type=request request={"method":"GET","url":"/api/projetos/{projeto_id}/delegacao"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/projetos/{projeto_id}/delegacao" hash=5969a558a28af713 operationId=get_delegacao

@@ -1,0 +1,7 @@
+openbackend 1 list_connections
+
+flow vvbuilder.list_connections "List Connections" extends=vvbuilder order=35
+  node request "Request" type=request request={"method":"GET","url":"/api/connections"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/connections" hash=f38e935499b9ed39 operationId=list_connections

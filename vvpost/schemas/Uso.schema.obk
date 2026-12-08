@@ -1,0 +1,7 @@
+openbackend 1 Uso
+
+schema title=Uso type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"d3d43b785e7f0b9a"}
+  properties
+    by default=gerente maxLength=120 title=By type=string
+    detalhe default="" maxLength=1000 title=Detalhe type=string
+    item anyOf=[{"maxLength":40,"type":"string"},{"type":"null"}] title=Item

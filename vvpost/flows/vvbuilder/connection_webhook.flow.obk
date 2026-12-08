@@ -1,0 +1,14 @@
+openbackend 1 connection_webhook
+
+flow vvbuilder.connection_webhook "Connection Webhook" extends=vvbuilder order=41
+  description |
+    Liga os webhooks num app que nasceu sem eles: grava o endereço e um segredo novo pela API do GitHub. A API não
+    marca o webhook como ativo nem assina os eventos: isso fica na página do app (settings_url).
+  node request "Request" type=request
+    request method=POST url=/api/connections/{connection_id}/webhook body={"rotate":false}
+      bodySchema: any json{"anyOf":[{"$ref":"schema:HookInput"},{"type":"null"}],"title":"Body"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/connections/{connection_id}/webhook" hash=b424f5eae59bc324 operationId=connection_webhook

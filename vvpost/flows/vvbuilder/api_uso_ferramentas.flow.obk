@@ -1,0 +1,9 @@
+openbackend 1 api_uso_ferramentas
+
+flow vvbuilder.api_uso_ferramentas "Api Uso Ferramentas" extends=vvbuilder order=165
+  node request "Request" type=request request={"method":"GET","url":"/api/repos/{name}/ferramentas"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Uso Ferramentas Api Repos  Name  Ferramentas Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/repos/{name}/ferramentas" hash=ff5e4bcf96a9877d operationId=api_uso_ferramentas

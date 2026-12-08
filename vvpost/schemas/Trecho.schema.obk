@@ -1,0 +1,8 @@
+openbackend 1 Trecho
+
+schema required=["inicio","fim","texto"] title=Trecho type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"4d5bdaf6250f0515"}
+  properties
+    fim title=Fim type=integer
+    inicio title=Inicio type=integer
+    simbolo anyOf=[{"maxLength":300,"type":"string"},{"type":"null"}] title=Simbolo
+    texto title=Texto type=string

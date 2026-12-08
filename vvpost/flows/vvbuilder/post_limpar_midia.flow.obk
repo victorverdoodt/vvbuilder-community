@@ -1,0 +1,11 @@
+openbackend 1 post_limpar_midia
+
+flow vvbuilder.post_limpar_midia "Post Limpar Midia" extends=vvbuilder order=156
+  node request "Request" type=request
+    request method=POST url=/api/projetos/{projeto_id}/limpar-midia body={"by":"","simular":true}
+      bodySchema: any json{"anyOf":[{"$ref":"schema:LimparInput"},{"type":"null"}],"title":"Body"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/projetos/{projeto_id}/limpar-midia" hash=47a4a2d4700fa338 operationId=post_limpar_midia

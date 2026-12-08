@@ -1,0 +1,17 @@
+openbackend 1 add_repo
+
+flow vvbuilder.add_repo "Add Repo" extends=vvbuilder order=163
+  node request "Request" type=request
+    request method=POST url=/api/repos
+      body client=string connection_id=0 full_name=dono/repo issues_label=vvbuilder vvpost_environment=vvbuilder vvpost_project=string vvpost_workspace=vvpost
+      bodySchema: RepoInput
+  example ok-201 "201 Successful Response" status=201 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/repos" hash=93dcb7a083b97682 operationId=add_repo
+  scenario sem_campos "Sem a conexão e o nome: 422 com os campos"
+    overrides
+      body
+    assert target=status operator=equals expected=422
+    assert target=body.detail operator=exists

@@ -1,0 +1,15 @@
+openbackend 1 segurar
+
+flow vvbuilder.segurar "Segurar" extends=vvbuilder order=131
+  description |
+    Segura o job para revisão humana: aprovado pelo Revisor, ele espera uma pessoa aprovar ou pedir mudança no painel
+    (sem o merge automático, inclusive num item de projeto). segurar: false devolve a aprovação automática. Vale até a
+    revisão; depois dela, não muda o que já entrou.
+  node request "Request" type=request
+    request method=POST url=/api/jobs/{job_id}/segurar body={"by":"painel","segurar":true}
+      bodySchema: Segurar
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/jobs/{job_id}/segurar" hash=d6f417d69160c9cd operationId=segurar

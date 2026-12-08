@@ -1,0 +1,16 @@
+openbackend 1 RodadaInput
+
+schema required=["agentes"] title=RodadaInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"aa698d46e1d8a66e"}
+  properties
+    agentes items={"$ref":"schema:AgenteInput"} maxItems=6 minItems=1 title=Agentes type=array
+    casos anyOf=[{"items":{"type":"string"},"type":"array"},{"type":"null"}] title=Casos
+    max_fixes anyOf=[{"maximum":5,"minimum":0,"type":"integer"},{"type":"null"}] title="Max Fixes"
+    mecanismos anyOf=[{"additionalProperties":{"type":"boolean"},"type":"object"},{"type":"null"}] title=Mecanismos
+    note anyOf=[{"maxLength":300,"type":"string"},{"type":"null"}] title=Note
+    paralelo default=2 maximum=8 minimum=1 title=Paralelo type=integer
+    plano anyOf=[{"examples":["sempre"],"pattern":"^(sempre|nunca)$","type":"string"},{"type":"null"}] title=Plano
+    repeticoes default=1 maximum=5 minimum=1 title=Repeticoes type=integer
+    revisor anyOf=[{"$ref":"schema:AgenteInput"},{"type":"null"}]
+    roteador anyOf=[{"additionalProperties":true,"type":"object"},{"type":"null"}] title=Roteador
+    swe anyOf=[{"maxLength":80,"type":"string"},{"type":"null"}] title=Swe
+    teto_usd anyOf=[{"exclusiveMinimum":0,"maximum":1000,"type":"number"},{"type":"null"}] title="Teto Usd"

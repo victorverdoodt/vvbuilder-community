@@ -1,0 +1,12 @@
+openbackend 1 post_ciclo
+
+flow vvbuilder.post_ciclo "Post Ciclo" extends=vvbuilder order=16
+  node request "Request" type=request
+    request method=POST url=/api/autoajuste/ciclos
+      body agente={"agent":"string","model":"string"} note=string propostas=[{"alvo":"string","autor":"painel","delta":null,"efeito":"string","risco":"","superficie":"mecanismos"}] repeticoes=2 teto_usd=1
+      bodySchema: CicloInput
+  example ok-201 "201 Successful Response" status=201 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/autoajuste/ciclos" hash=f61738dc1e1c65a7 operationId=post_ciclo

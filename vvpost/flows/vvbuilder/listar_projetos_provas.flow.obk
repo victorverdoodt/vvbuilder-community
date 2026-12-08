@@ -1,0 +1,9 @@
+openbackend 1 listar_projetos_provas
+
+flow vvbuilder.listar_projetos_provas "Listar" extends=vvbuilder order=157
+  node request "Request" type=request request={"method":"GET","url":"/api/projetos/{projeto_id}/provas"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/projetos/{projeto_id}/provas" hash=2c19129d374a56d2 operationId=listar_projetos_provas

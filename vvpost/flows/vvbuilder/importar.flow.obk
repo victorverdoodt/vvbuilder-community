@@ -1,0 +1,12 @@
+openbackend 1 importar
+
+flow vvbuilder.importar "Importar" extends=vvbuilder order=174
+  node request "Request" type=request
+    request method=POST url=/api/servico/benchmarks/swe/instancias
+      body conjunto=string instancias=[{"base_commit":"string","difficulty":"string","instance_id":"string","problem_statement":"string","repo":"string","version":"string"}]
+      bodySchema: ImportarInput
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/servico/benchmarks/swe/instancias" hash=f32801c44b05440c operationId=importar

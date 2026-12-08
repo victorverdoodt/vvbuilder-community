@@ -1,0 +1,9 @@
+openbackend 1 list_repos
+
+flow vvbuilder.list_repos "List Repos" extends=vvbuilder order=162
+  node request "Request" type=request request={"method":"GET","url":"/api/repos"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/repos" hash=2e5366b87d46949b operationId=list_repos
+  scenario lista "Lista os repositórios cadastrados"
+    assert target=status operator=equals expected=200

@@ -1,0 +1,10 @@
+openbackend 1 forget
+
+flow vvbuilder.forget "Forget" description="Encerra a entrada: sai do prompt e fica no histórico. definitivo=true apaga de vez (texto escrito errado)." extends=vvbuilder order=137
+  node request "Request" type=request
+    request method=DELETE url=/api/memory/{entry_id} query={"by":"painel","definitivo":"false"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="DELETE /api/memory/{entry_id}" hash=7687e1c5ff231626 operationId=forget

@@ -1,0 +1,11 @@
+openbackend 1 task_pausar
+
+flow vvbuilder.task_pausar "Task Pausar" extends=vvbuilder order=214
+  node request "Request" type=request
+    request method=POST url=/api/worker/tasks/{task_id}/pausar body={"arquivos":["string"],"sessao":"string","worker":"string"}
+      bodySchema: Pausa
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/worker/tasks/{task_id}/pausar" hash=b5ba34874f3fb056 operationId=task_pausar

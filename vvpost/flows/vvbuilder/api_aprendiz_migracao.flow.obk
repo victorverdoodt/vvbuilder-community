@@ -1,0 +1,13 @@
+openbackend 1 api_aprendiz_migracao
+
+flow vvbuilder.api_aprendiz_migracao "Api Aprendiz Migracao" extends=vvbuilder order=68
+  description |
+    O replay da migração para o aprendiz hierárquico: por peça (condutância, trajetos, MCPs), em quantas decisões a
+    conta nova escolheria o mesmo que a antiga, com a informação que existia na hora.
+  node request "Request" type=request
+    request method=GET url=/api/esteira/nucleo/aprendiz/migracao query={"dias":"180"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/nucleo/aprendiz/migracao" hash=f633a2c059e8e088 operationId=api_aprendiz_migracao

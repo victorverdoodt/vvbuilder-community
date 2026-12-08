@@ -1,0 +1,6 @@
+openbackend 1 Segurar
+
+schema title=Segurar type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"e8366a4ece7ed58d"}
+  properties
+    by default=painel maxLength=120 title=By type=string
+    segurar default=true title=Segurar type=boolean

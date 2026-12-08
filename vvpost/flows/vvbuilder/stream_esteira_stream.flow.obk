@@ -1,0 +1,14 @@
+openbackend 1 stream_esteira_stream
+
+flow vvbuilder.stream_esteira_stream "Stream" extends=vvbuilder order=92
+  node request "Request" type=request
+    request method=GET url=/api/esteira/stream query={"dias":"7"}
+      param "job"
+      param "projeto"
+      param "partes"
+      param "depois"
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/stream" hash=8d6b4eea927b7314 operationId=stream_esteira_stream

@@ -1,0 +1,11 @@
+openbackend 1 connect_github
+
+flow vvbuilder.connect_github "Connect Github" description="Começa a criação do GitHub App: o painel envia o manifesto ao GitHub num formulário." extends=vvbuilder order=36
+  node request "Request" type=request
+    request method=POST url=/api/connections/github body={"client":"string","name":"string","org":"string"}
+      bodySchema: GitHubConnect
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/connections/github" hash=03dd8fcffdc28622 operationId=connect_github

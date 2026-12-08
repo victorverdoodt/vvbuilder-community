@@ -1,0 +1,7 @@
+openbackend 1 ClientInput
+
+schema title=ClientInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"e7c018c03b4c4555"}
+  properties
+    adopt_unassigned default=false title="Adopt Unassigned" type=boolean
+    display_name anyOf=[{"maxLength":100,"type":"string"},{"type":"null"}] title="Display Name"
+    vvcloud additionalProperties={"type":"string"} default={} title=Vvcloud type=object

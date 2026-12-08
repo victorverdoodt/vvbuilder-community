@@ -1,0 +1,10 @@
+openbackend 1 liberar
+
+flow vvbuilder.liberar "Liberar" extends=vvbuilder order=121
+  node request "Request" type=request
+    request method=DELETE url=/api/jobs/{job_id}/esperar-nota query={"by":"painel"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="DELETE /api/jobs/{job_id}/esperar-nota" hash=4f101dbfd444bc1c operationId=liberar

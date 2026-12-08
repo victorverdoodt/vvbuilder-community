@@ -1,0 +1,11 @@
+openbackend 1 post_cancelar
+
+flow vvbuilder.post_cancelar "Post Cancelar" extends=vvbuilder order=148
+  node request "Request" type=request
+    request method=POST url=/api/projetos/{projeto_id}/cancelar body={"by":"painel"}
+      bodySchema: any json{"anyOf":[{"$ref":"schema:CancelarInput"},{"type":"null"}],"title":"Body"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/projetos/{projeto_id}/cancelar" hash=0b958dbc44942261 operationId=post_cancelar

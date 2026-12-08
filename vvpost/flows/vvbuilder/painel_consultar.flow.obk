@@ -1,0 +1,9 @@
+openbackend 1 painel_consultar
+
+flow vvbuilder.painel_consultar "Painel Consultar" extends=vvbuilder order=219
+  node request "Request" type=request request={"method":"GET","url":"/api/workers/{name}/recuperacao"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/workers/{name}/recuperacao" hash=f073afedfc6e062e operationId=painel_consultar

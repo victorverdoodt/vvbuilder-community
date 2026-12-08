@@ -1,0 +1,11 @@
+openbackend 1 drenar
+
+flow vvbuilder.drenar "Drenar" extends=vvbuilder order=217
+  node request "Request" type=request
+    request method=POST url=/api/workers/{name}/drenar body={"by":"painel","expira_s":60,"fixa":false,"pausar":false}
+      bodySchema: any json{"anyOf":[{"$ref":"schema:app__drenagem__Pedido"},{"type":"null"}],"title":"Body"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/workers/{name}/drenar" hash=01eac18553eb8fb7 operationId=drenar

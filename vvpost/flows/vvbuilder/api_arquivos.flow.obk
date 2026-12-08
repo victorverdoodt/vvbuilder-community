@@ -1,0 +1,11 @@
+openbackend 1 api_arquivos
+
+flow vvbuilder.api_arquivos "Api Arquivos" extends=vvbuilder order=198
+  node request "Request" type=request
+    request method=POST url=/api/worker/codigo/arquivos body={"arquivos":[["string"]],"commit":"stringx","repo":"string"}
+      bodySchema: Arquivos
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Arquivos Api Worker Codigo Arquivos Post"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/worker/codigo/arquivos" hash=7c36f4477d659a76 operationId=api_arquivos

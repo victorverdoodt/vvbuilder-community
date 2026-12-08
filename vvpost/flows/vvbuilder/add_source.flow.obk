@@ -1,0 +1,12 @@
+openbackend 1 add_source
+
+flow vvbuilder.add_source "Add Source" extends=vvbuilder order=182
+  node request "Request" type=request
+    request method=POST url=/api/sources
+      body agent=string connection_id=0 jql=string kind=github_issues label=vvbuilder project=string repo_id=0 team=string
+      bodySchema: SourceInput
+  example ok-201 "201 Successful Response" status=201 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/sources" hash=a4c7669cc569e4b6 operationId=add_source

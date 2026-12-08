@@ -1,0 +1,5 @@
+openbackend 1 CancelInput
+
+schema title=CancelInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"2dbad0088a527acc"}
+  properties
+    by default=painel maxLength=80 title=By type=string

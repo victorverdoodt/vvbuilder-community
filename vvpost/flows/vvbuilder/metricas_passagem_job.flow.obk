@@ -1,0 +1,9 @@
+openbackend 1 metricas_passagem_job
+
+flow vvbuilder.metricas_passagem_job "Metricas Passagem Job" description="Cada execução do job com a medida e a classe de cada chamada (leitura, edição, outro), para conferir a regra." extends=vvbuilder order=139
+  node request "Request" type=request request={"method":"GET","url":"/api/metricas/passagem/job/{job_id}"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/metricas/passagem/job/{job_id}" hash=4b6bb3f68d627dfe operationId=metricas_passagem_job

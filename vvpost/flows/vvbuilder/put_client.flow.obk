@@ -1,0 +1,11 @@
+openbackend 1 put_client
+
+flow vvbuilder.put_client "Put Client" description="Cadastra ou atualiza o cliente. Pode rodar de novo (o up.sh do operador e o Terraform do cliente rodam)." extends=vvbuilder order=32
+  node request "Request" type=request
+    request method=PUT url=/api/clients/{name} body={"adopt_unassigned":false,"display_name":"string","vvcloud":{}}
+      bodySchema: ClientInput
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="PUT /api/clients/{name}" hash=9c492300cfcfe179 operationId=put_client

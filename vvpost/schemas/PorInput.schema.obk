@@ -1,0 +1,5 @@
+openbackend 1 PorInput
+
+schema title=PorInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"d36a7eaaef82860a"}
+  properties
+    por default=painel maxLength=120 title=Por type=string

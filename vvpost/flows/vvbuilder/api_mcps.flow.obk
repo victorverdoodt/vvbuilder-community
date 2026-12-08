@@ -1,0 +1,7 @@
+openbackend 1 api_mcps
+
+flow vvbuilder.api_mcps "Api Mcps" description="Cada MCP medido pela ponte do worker e o que o núcleo decide: um por job ou um para N jobs (nucleo_mcp.py)." extends=vvbuilder order=76
+  node request "Request" type=request request={"method":"GET","url":"/api/esteira/nucleo/mcps"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Mcps Api Esteira Nucleo Mcps Get"}
+  source operation="GET /api/esteira/nucleo/mcps" hash=006223a497bbc43f operationId=api_mcps

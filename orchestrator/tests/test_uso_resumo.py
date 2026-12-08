@@ -53,12 +53,12 @@ class SinteticoNoPainel(unittest.TestCase):
         async def roda():
             async with sn._painel_lock:
                 with self.assertRaises(HTTPException) as e:
-                    await sn.api_nucleo("dw3", 200, 2)
+                    await sn.api_nucleo_sintetico("dw3", 200, 2)
                 self.assertEqual(e.exception.status_code, 409)
             sn._painel_cache[("dw3", 200, 2)] = (time.time(), {"politicas": {}})
-            self.assertEqual(await sn.api_nucleo("dw3", 200, 2), {"politicas": {}})  # do cache, sem subprocesso
+            self.assertEqual(await sn.api_nucleo_sintetico("dw3", 200, 2), {"politicas": {}})  # do cache, sem subprocesso
             with self.assertRaises(HTTPException) as e:
-                await sn.api_nucleo("nao-existe")
+                await sn.api_nucleo_sintetico("nao-existe")
             self.assertEqual(e.exception.status_code, 422)
         asyncio.run(roda())
 

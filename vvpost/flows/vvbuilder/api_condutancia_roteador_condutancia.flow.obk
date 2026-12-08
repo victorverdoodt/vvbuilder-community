@@ -1,0 +1,11 @@
+openbackend 1 api_condutancia_roteador_condutancia
+
+flow vvbuilder.api_condutancia_roteador_condutancia "Api Condutancia" extends=vvbuilder order=171
+  node request "Request" type=request
+    request method=GET url=/api/roteador/condutancia query={"dias":"180"}
+      param "repo"
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Condutancia Api Roteador Condutancia Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/roteador/condutancia" hash=5e30483c555dc3ef operationId=api_condutancia_roteador_condutancia

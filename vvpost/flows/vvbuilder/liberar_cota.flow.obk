@@ -1,0 +1,11 @@
+openbackend 1 liberar_cota
+
+flow vvbuilder.liberar_cota "Liberar Cota" description="O saldo voltou: tira a marca de cota esgotada do provedor (cotas.liberar)." extends=vvbuilder order=50
+  node request "Request" type=request
+    request method=POST url=/api/cotas/{provedor}/liberar body={"by":"painel"}
+      bodySchema: any json{"anyOf":[{"$ref":"schema:Quem"},{"type":"null"}],"title":"Body"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/cotas/{provedor}/liberar" hash=9958250d913d2916 operationId=liberar_cota

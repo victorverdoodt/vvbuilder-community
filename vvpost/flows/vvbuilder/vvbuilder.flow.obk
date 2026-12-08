@@ -1,0 +1,3 @@
+openbackend 1 vvbuilder
+
+flow vvbuilder "VVBuilder" description="A API do orquestrador do VVBuilder: jobs, repositórios, esteira e agentes." version="0.1.0" defaults={"baseUrl":"{{BASE_URL}}"} nodes=[] source={"type":"openapi","location":"openapi/vvbuilder.json","version":"0.1.0"}

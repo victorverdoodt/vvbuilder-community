@@ -1,0 +1,11 @@
+openbackend 1 Avaliado
+
+schema required=["instance_id","model_name_or_path","resolved"] title=Avaliado type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"ffcc1343bb4d793d"}
+  properties
+    erro anyOf=[{"maxLength":20000,"type":"string"},{"type":"null"}] title=Erro
+    instance_id title="Instance Id" type=string
+    log anyOf=[{"maxLength":2000000,"type":"string"},{"type":"null"}] title=Log
+    model_name_or_path title="Model Name Or Path" type=string
+    patch_applied anyOf=[{"type":"boolean"},{"type":"null"}] title="Patch Applied"
+    resolved title=Resolved type=boolean
+    tests_status anyOf=[{"additionalProperties":true,"type":"object"},{"type":"null"}] title="Tests Status"

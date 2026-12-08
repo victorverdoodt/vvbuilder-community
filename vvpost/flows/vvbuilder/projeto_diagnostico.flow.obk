@@ -1,0 +1,9 @@
+openbackend 1 projeto_diagnostico
+
+flow vvbuilder.projeto_diagnostico "Projeto Diagnostico" description="Por que cada item que não terminou está parado (diagnostico.py)." extends=vvbuilder order=152
+  node request "Request" type=request request={"method":"GET","url":"/api/projetos/{projeto_id}/diagnostico"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/projetos/{projeto_id}/diagnostico" hash=b9512524fcd2a6ff operationId=projeto_diagnostico

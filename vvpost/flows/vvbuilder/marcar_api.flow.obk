@@ -1,0 +1,11 @@
+openbackend 1 marcar_api
+
+flow vvbuilder.marcar_api "Marcar Api" extends=vvbuilder order=118
+  node request "Request" type=request
+    request method=POST url=/api/jobs/{job_id}/errada body={"by":"painel","motivo":"string"}
+      bodySchema: Marca
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/jobs/{job_id}/errada" hash=6b1abddac672c531 operationId=marcar_api

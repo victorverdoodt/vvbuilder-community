@@ -1,0 +1,10 @@
+openbackend 1 state
+
+flow vvbuilder.state "State" extends=vvbuilder order=186 source={"operation":"GET /api/state","hash":"928a9cecc7a3b71e","operationId":"state"}
+  node request "Request" type=request request={"method":"GET","url":"/api/state"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  scenario estado "Estado do orquestrador: workers, agentes e roteador"
+    assert target=status operator=equals expected=200
+    assert target=body.workers operator=exists
+    assert target=body.roteador operator=exists

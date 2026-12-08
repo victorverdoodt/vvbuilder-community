@@ -1,0 +1,8 @@
+openbackend 1 Completion
+
+schema required=["ok"] title=Completion type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"5162ccfe20962566"}
+  properties
+    error anyOf=[{"type":"string"},{"type":"null"}] title=Error
+    ok title=Ok type=boolean
+    result anyOf=[{"additionalProperties":true,"type":"object"},{"type":"null"}] title=Result
+    worker anyOf=[{"type":"string"},{"type":"null"}] title=Worker

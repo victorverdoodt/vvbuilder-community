@@ -1,0 +1,9 @@
+openbackend 1 api_sessao
+
+flow vvbuilder.api_sessao "Api Sessao" description="D14 em sombra: retomar a sessão do Fixer ou começar nova. O replay do fix-2 em diante e o que a sombra gravou." extends=vvbuilder order=81
+  node request "Request" type=request request={"method":"GET","url":"/api/esteira/nucleo/sessao","query":{"dias":"60"}}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/nucleo/sessao" hash=ea2311b35b07bca9 operationId=api_sessao

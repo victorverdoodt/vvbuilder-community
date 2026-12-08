@@ -1,0 +1,20 @@
+openbackend 1 SettingsInput
+
+schema title=SettingsInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"b73502d329e4c028"}
+  properties
+    agent_max_turns anyOf=[{"maximum":500,"minimum":1,"type":"integer"},{"type":"null"}] title="Agent Max Turns"
+    alerta_espaco_min anyOf=[{"maximum":1440,"minimum":1,"type":"integer"},{"type":"null"}] title="Alerta Espaco Min"
+    alerta_sem_evento_min anyOf=[{"maximum":1440,"minimum":0,"type":"integer"},{"type":"null"}] title="Alerta Sem Evento Min"
+    alerta_tentativas_max anyOf=[{"maximum":5,"minimum":0,"type":"integer"},{"type":"null"}] title="Alerta Tentativas Max"
+    alerta_worker_espera_min anyOf=[{"maximum":1440,"minimum":0,"type":"integer"},{"type":"null"}] title="Alerta Worker Espera Min"
+    alerta_worker_reinicios_max anyOf=[{"maximum":5,"minimum":0,"type":"integer"},{"type":"null"}] title="Alerta Worker Reinicios Max"
+    auto_approve_score anyOf=[{"maximum":101,"minimum":0,"type":"integer"},{"type":"null"}] title="Auto Approve Score"
+    default_agent anyOf=[{"type":"string"},{"type":"null"}] title="Default Agent"
+    job_budget_usd anyOf=[{"minimum":0,"type":"number"},{"type":"null"}] title="Job Budget Usd"
+    max_fixes anyOf=[{"maximum":5,"minimum":0,"type":"integer"},{"type":"null"}] title="Max Fixes"
+    mecanismos anyOf=[{"additionalProperties":{"type":"boolean"},"type":"object"},{"type":"null"}] title=Mecanismos
+    plan_step anyOf=[{"examples":["sempre"],"pattern":"^(sempre|nunca)$","type":"string"},{"type":"null"}] title="Plan Step"
+    require_approval anyOf=[{"type":"boolean"},{"type":"null"}] title="Require Approval"
+    reviewer_agent anyOf=[{"examples":["auto"],"pattern":"^(auto|off|claude-code|codex|gemini|opencode)$","type":"string"},{"type":"null"}] title="Reviewer Agent"
+    reviewer_model anyOf=[{"maxLength":120,"type":"string"},{"type":"null"}] title="Reviewer Model"
+    roteador anyOf=[{"additionalProperties":true,"type":"object"},{"type":"null"}] title=Roteador

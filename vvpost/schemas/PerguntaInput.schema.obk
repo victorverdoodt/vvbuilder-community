@@ -1,0 +1,9 @@
+openbackend 1 PerguntaInput
+
+schema required=["texto","para"] title=PerguntaInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"a580eaff94534291"}
+  properties
+    anexos items={"type":"string"} maxItems=10 title=Anexos type=array
+    esperar default=true title=Esperar type=boolean
+    para maxLength=40 minLength=1 title=Para type=string
+    passo anyOf=[{"maxLength":60,"type":"string"},{"type":"null"}] title=Passo
+    texto maxLength=16000 minLength=1 title=Texto type=string

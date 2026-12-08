@@ -1,0 +1,7 @@
+openbackend 1 api_lacunas
+
+flow vvbuilder.api_lacunas "Api Lacunas" extends=vvbuilder order=7
+  node request "Request" type=request request={"method":"GET","url":"/api/ambiente/lacunas"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body=[{}]
+    schema: ({} json{"additionalProperties":true})[] json{"title":"Response Api Lacunas Api Ambiente Lacunas Get"}
+  source operation="GET /api/ambiente/lacunas" hash=1d59ad8248c602b8 operationId=api_lacunas

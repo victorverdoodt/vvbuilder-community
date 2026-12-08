@@ -1,0 +1,9 @@
+openbackend 1 delete_source
+
+flow vvbuilder.delete_source "Delete Source" extends=vvbuilder order=184
+  node request "Request" type=request request={"method":"DELETE","url":"/api/sources/{source_id}"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="DELETE /api/sources/{source_id}" hash=303b41ad7b6f932c operationId=delete_source

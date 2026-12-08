@@ -1,0 +1,12 @@
+openbackend 1 worker_postar
+
+flow vvbuilder.worker_postar "Worker Postar" extends=vvbuilder order=194
+  node request "Request" type=request
+    request method=POST url=/api/worker/canal/{job_id}/mensagens
+      body anexos=["string"] estado=string para=todos passo=string responde_a=0 texto=string tipo=texto
+      bodySchema: app__canal__MensagemInput
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/worker/canal/{job_id}/mensagens" hash=3e129a99fed0d282 operationId=worker_postar

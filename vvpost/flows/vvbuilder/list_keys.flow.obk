@@ -1,0 +1,7 @@
+openbackend 1 list_keys
+
+flow vvbuilder.list_keys "List Keys" extends=vvbuilder order=1
+  node request "Request" type=request request={"method":"GET","url":"/api/agent-keys"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/agent-keys" hash=b797709cad9a0779 operationId=list_keys

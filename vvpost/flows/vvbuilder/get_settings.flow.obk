@@ -1,0 +1,12 @@
+openbackend 1 get_settings
+
+flow vvbuilder.get_settings "Get Settings" extends=vvbuilder order=179
+  node request "Request" type=request request={"method":"GET","url":"/api/settings"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/settings" hash=a3780eb5e13937c7 operationId=get_settings
+  scenario padroes "Configuração da esteira com o agente padrão"
+    assert target=status operator=equals expected=200
+    assert target=body.default_agent operator=exists
+    assert target=body.require_approval operator=exists
+    assert target=body.max_fixes operator=exists

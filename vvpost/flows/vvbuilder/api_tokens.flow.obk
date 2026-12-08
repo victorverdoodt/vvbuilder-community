@@ -1,0 +1,14 @@
+openbackend 1 api_tokens
+
+flow vvbuilder.api_tokens "Api Tokens" extends=vvbuilder order=89
+  description |
+    O modelo de tokens do sintético calibrado nas execuções reais do período e o erro do US$ mediano por (passo,
+    modelo): o critério de saída da fase 0 é todo grupo até sintetico_tokens.ERRO_MAX.
+  node request "Request" type=request
+    request method=GET url=/api/esteira/sintetico/tokens query={"dias":"30"}
+      param "repo"
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Tokens Api Esteira Sintetico Tokens Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/sintetico/tokens" hash=93cea4d2e7a4f386 operationId=api_tokens

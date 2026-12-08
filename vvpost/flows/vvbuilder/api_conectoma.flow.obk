@@ -1,0 +1,12 @@
+openbackend 1 api_conectoma
+
+flow vvbuilder.api_conectoma "Api Conectoma" extends=vvbuilder order=69
+  node request "Request" type=request
+    request method=GET url=/api/esteira/nucleo/conectoma query={"dias":"30"}
+      param "projeto"
+      param "repo"
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Conectoma Api Esteira Nucleo Conectoma Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/nucleo/conectoma" hash=887ae57e987ef527 operationId=api_conectoma

@@ -1,0 +1,9 @@
+openbackend 1 metricas_resumo
+
+flow vvbuilder.metricas_resumo "Metricas Resumo" description="Os quatro números do alto de Uso e custo, na janela e na anterior do mesmo tamanho (metrics.resumo)." extends=vvbuilder order=142
+  node request "Request" type=request request={"method":"GET","url":"/api/metrics/resumo","query":{"days":"7"}}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/metrics/resumo" hash=7c73544a7bc9f49b operationId=metricas_resumo

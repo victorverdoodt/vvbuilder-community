@@ -1,0 +1,12 @@
+openbackend 1 heartbeat
+
+flow vvbuilder.heartbeat "Heartbeat" extends=vvbuilder order=202
+  node request "Request" type=request
+    request method=POST url=/api/worker/heartbeat
+      body arch=string boot=string capabilities=[] carga={} chaves={} comporta_mb=0 drenando=true limites=[] name=string pastas=[] pausando=true public_key=string repos=[] sandboxes=[] tenant=true
+      bodySchema: Heartbeat
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/worker/heartbeat" hash=d2c33c491df5a1b6 operationId=heartbeat

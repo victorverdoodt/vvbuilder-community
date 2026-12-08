@@ -1,0 +1,7 @@
+openbackend 1 Pausa
+
+schema required=["worker"] title=Pausa type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"011c8111ac4a1f08"}
+  properties
+    arquivos anyOf=[{"items":{"type":"string"},"maxItems":500,"type":"array"},{"type":"null"}] title=Arquivos
+    sessao anyOf=[{"maxLength":200,"type":"string"},{"type":"null"}] title=Sessao
+    worker maxLength=200 title=Worker type=string

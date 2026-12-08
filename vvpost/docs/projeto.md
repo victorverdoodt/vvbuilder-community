@@ -4,6 +4,8 @@ que é, como subir e as peças; estas páginas, como cada parte funciona.
 
 {{> include docs/modo-local.md}}
 
+{{> include docs/api.md}}
+
 
 
 {{> include docs/esteira-yaml.md}}

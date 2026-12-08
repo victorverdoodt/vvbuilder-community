@@ -1,0 +1,10 @@
+openbackend 1 github_created
+
+flow vvbuilder.github_created "Github Created" extends=vvbuilder order=37
+  node request "Request" type=request
+    request method=GET url=/api/connections/github/created query={"code":"","state":""}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/connections/github/created" hash="3e97e59136647598" operationId=github_created

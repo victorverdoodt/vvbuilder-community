@@ -1,0 +1,11 @@
+openbackend 1 efeito_por_passo
+
+flow vvbuilder.efeito_por_passo "Efeito Por Passo" extends=vvbuilder order=60
+  node request "Request" type=request
+    request method=GET url=/api/esteira/efeito-por-passo query={"dias":"7"}
+      param "repo"
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Efeito Por Passo Api Esteira Efeito Por Passo Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/efeito-por-passo" hash=c9af9409801aa876 operationId=efeito_por_passo

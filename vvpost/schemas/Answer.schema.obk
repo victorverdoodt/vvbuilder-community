@@ -1,0 +1,6 @@
+openbackend 1 Answer
+
+schema required=["answer"] title=Answer type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"d71feb2bb40406d4"}
+  properties
+    answer maxLength=4000 minLength=1 title=Answer type=string
+    by default=painel maxLength=120 title=By type=string

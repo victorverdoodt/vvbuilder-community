@@ -1,0 +1,6 @@
+openbackend 1 Marca
+
+schema required=["motivo"] title=Marca type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"7ae925f8d78bad56"}
+  properties
+    by default=painel maxLength=120 title=By type=string
+    motivo maxLength=500 minLength=3 title=Motivo type=string

@@ -1,0 +1,11 @@
+openbackend 1 api_pronto
+
+flow vvbuilder.api_pronto "Api Pronto" extends=vvbuilder order=200
+  node request "Request" type=request
+    request method=POST url=/api/worker/codigo/pronto body={"commit":"string","repo":"string"}
+      bodySchema: Pronto
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Pronto Api Worker Codigo Pronto Post"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/worker/codigo/pronto" hash=1701b944f4a94edf operationId=api_pronto

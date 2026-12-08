@@ -1,0 +1,9 @@
+openbackend 1 worker_consultar
+
+flow vvbuilder.worker_consultar "Worker Consultar" extends=vvbuilder order=205
+  node request "Request" type=request request={"method":"GET","url":"/api/worker/recuperacao","query":{"name":""}}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/worker/recuperacao" hash=ada2f005086448b0 operationId=worker_consultar

@@ -1,0 +1,8 @@
+openbackend 1 Decision
+
+schema required=["approved"] title=Decision type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"0eb1ed242493a729"}
+  properties
+    approved title=Approved type=boolean
+    by default=painel maxLength=120 title=By type=string
+    changes default=false title=Changes type=boolean
+    note default="" maxLength=2000 title=Note type=string

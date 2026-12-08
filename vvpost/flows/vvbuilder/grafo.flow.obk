@@ -1,0 +1,12 @@
+openbackend 1 grafo
+
+flow vvbuilder.grafo "Grafo" extends=vvbuilder order=52
+  node request "Request" type=request
+    request method=GET url=/api/decisoes/grafo query={"dias":"7"}
+      param "projeto"
+      param "repo"
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/decisoes/grafo" hash=ee0cd369b0a5a3c7 operationId=grafo

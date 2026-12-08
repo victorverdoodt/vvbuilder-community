@@ -1,0 +1,9 @@
+openbackend 1 api_nucleo
+
+flow vvbuilder.api_nucleo "Api Nucleo" extends=vvbuilder order=65
+  node request "Request" type=request request={"method":"GET","url":"/api/esteira/nucleo","queryParams":[{"name":"repo"}]}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Nucleo Api Esteira Nucleo Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/nucleo" hash=f296bc12a27b9ac7 operationId=api_nucleo

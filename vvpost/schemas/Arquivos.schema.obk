@@ -1,0 +1,7 @@
+openbackend 1 Arquivos
+
+schema required=["repo","commit","arquivos"] title=Arquivos type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"a35b67b508be6c33"}
+  properties
+    arquivos items={"items":{"type":"string"},"type":"array"} maxItems=200000 title=Arquivos type=array
+    commit maxLength=64 minLength=7 title=Commit type=string
+    repo maxLength=200 minLength=1 title=Repo type=string

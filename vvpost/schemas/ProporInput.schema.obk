@@ -1,0 +1,10 @@
+openbackend 1 ProporInput
+
+schema required=["agente"] title=ProporInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"1fe22de4514acf58"}
+  properties
+    agente $ref=schema:AgenteInput
+    dias default=30 maximum=180 minimum=1 title=Dias type=integer
+    k default=4 maximum=4 minimum=1 title=K type=integer
+    repeticoes default=2 maximum=5 minimum=1 title=Repeticoes type=integer
+    teto_usd anyOf=[{"exclusiveMinimum":0,"maximum":1000,"type":"number"},{"type":"null"}] title="Teto Usd"
+    validar default=false title=Validar type=boolean

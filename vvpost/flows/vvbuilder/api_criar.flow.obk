@@ -1,0 +1,12 @@
+openbackend 1 api_criar
+
+flow vvbuilder.api_criar "Api Criar" extends=vvbuilder order=94
+  node request "Request" type=request
+    request method=POST url=/api/esteira/token-eficiente
+      body agentes=[{"agent":"string","model":"string"}] bracos=["string"] casos=["string"] paralelo=2 repeticoes=1 teto_usd=60
+      bodySchema: CampanhaInput
+  example ok-201 "201 Successful Response" status=201 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Criar Api Esteira Token Eficiente Post"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/esteira/token-eficiente" hash=6159ae1c3921da05 operationId=api_criar

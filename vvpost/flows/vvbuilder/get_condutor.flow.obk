@@ -1,0 +1,9 @@
+openbackend 1 get_condutor
+
+flow vvbuilder.get_condutor "Get Condutor" extends=vvbuilder order=58
+  node request "Request" type=request request={"method":"GET","url":"/api/esteira/condutor","queryParams":[{"name":"repo"}]}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Get Condutor Api Esteira Condutor Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/condutor" hash=abd7b1d8d477afce operationId=get_condutor

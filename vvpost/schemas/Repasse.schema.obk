@@ -1,0 +1,6 @@
+openbackend 1 Repasse
+
+schema required=["de","sealed"] title=Repasse type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"45cf1f9440893267"}
+  properties
+    de maxLength=200 title=De type=string
+    sealed additionalProperties=true title=Sealed type=object

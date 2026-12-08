@@ -1,0 +1,6 @@
+openbackend 1 RespostaInput
+
+schema required=["resposta"] title=RespostaInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"8c72f5a508ac962c"}
+  properties
+    estado default=respondido title=Estado type=string
+    resposta maxLength=8000 minLength=1 title=Resposta type=string

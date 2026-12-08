@@ -200,7 +200,7 @@ web); `largura` e `altura` trocam o tamanho. `respostas` simula a API (a tela ap
 abre, seletor que não aparece) reprova o gate **Capturas de tela** e volta para o Fixer, como qualquer gate.
 
 As imagens da última rodada aparecem no painel (miniaturas em **Evidências** e um botão por captura em cada rodada).
-Na entrega, o worker põe os PNGs em `job-<n>/` na branch `vvbuilder/evidencias` do repositório, sem histórico em comum
+Na entrega, o worker põe os PNGs em `job-<n>/` na branch de evidências (`refs/heads/vvbuilder/evidencias`) do repositório, sem histórico em comum
 com o código e com `[skip ci]` no commit, e o corpo do PR mostra cada uma com o caminho, o elemento e o dispositivo.
 `screenshots.BRANCH` no worker troca o nome da branch. Falhar ao publicar as capturas não desfaz a entrega: o
 erro aparece no job.
@@ -293,3 +293,8 @@ repositório recusa os campos de deploy e os testes dela pulam (`tests/extensao.
 No worker, o par é `vvbuilder_worker/extensoes.py`: `ext_vvcloud.py` registra os passos `release`, `deploy`, `app_tag`,
 `app_play` e `docs` (com `release.py`, `docs_site.py`, `mobile_release.py`, `passo_play.py` e `play.py`), e o despacho
 de `steps.py` cai neles depois dos passos do motor. Sem a extensão, esses passos são desconhecidos.
+
+O vvbuilder-community é a base deste repositório, ligado por merge: o que é comum (o motor, os testes dele, a
+documentação) muda lá primeiro e chega aqui por `scripts/community-puxar.sh`, que faz o merge do `community/main` e
+devolve para `community/` o que lá fica na raiz (licença, `VERSION`, CI). O caminho de volta é `scripts/community.sh
+<pasta>`: monta a árvore do community com os arquivos daqui menos `scripts/community.excluir`.

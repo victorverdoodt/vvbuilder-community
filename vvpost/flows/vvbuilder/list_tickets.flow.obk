@@ -1,0 +1,7 @@
+openbackend 1 list_tickets
+
+flow vvbuilder.list_tickets "List Tickets" extends=vvbuilder order=187
+  node request "Request" type=request request={"method":"GET","url":"/api/tickets"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/tickets" hash=f401a5ed46c0022e operationId=list_tickets

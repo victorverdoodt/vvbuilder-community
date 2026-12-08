@@ -1,0 +1,11 @@
+openbackend 1 patch_source
+
+flow vvbuilder.patch_source "Patch Source" extends=vvbuilder order=185
+  node request "Request" type=request
+    request method=PATCH url=/api/sources/{source_id} body={"agent":"string","enabled":true,"label":"string"}
+      bodySchema: SourcePatch
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="PATCH /api/sources/{source_id}" hash=c3601de2e728bfd2 operationId=patch_source

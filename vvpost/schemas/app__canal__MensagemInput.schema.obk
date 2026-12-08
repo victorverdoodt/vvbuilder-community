@@ -1,0 +1,11 @@
+openbackend 1 app__canal__MensagemInput
+
+schema required=["texto"] title=MensagemInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"50deb1cc8f03f110"}
+  properties
+    anexos items={"type":"string"} maxItems=20 title=Anexos type=array
+    estado anyOf=[{"type":"string"},{"type":"null"}] title=Estado
+    para default=todos maxLength=40 title=Para type=string
+    passo anyOf=[{"maxLength":60,"type":"string"},{"type":"null"}] title=Passo
+    responde_a anyOf=[{"type":"integer"},{"type":"null"}] title="Responde A"
+    texto maxLength=16000 minLength=1 title=Texto type=string
+    tipo default=texto title=Tipo type=string

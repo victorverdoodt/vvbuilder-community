@@ -1,0 +1,6 @@
+openbackend 1 Pronto
+
+schema required=["repo","commit"] title=Pronto type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"4a972b4a558c9d85"}
+  properties
+    commit title=Commit type=string
+    repo title=Repo type=string

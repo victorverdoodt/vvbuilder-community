@@ -1,0 +1,6 @@
+openbackend 1 AgenteInput
+
+schema required=["agent"] title=AgenteInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"7957ccd086fcea6c"}
+  properties
+    agent maxLength=40 minLength=1 title=Agent type=string
+    model anyOf=[{"maxLength":120,"type":"string"},{"type":"null"}] title=Model

@@ -1,0 +1,12 @@
+openbackend 1 create_job
+
+flow vvbuilder.create_job "Create Job" extends=vvbuilder order=104
+  node request "Request" type=request
+    request method=POST url=/api/jobs
+      body agent=string investigacao=false issue=string max_fixes=0 repo=string require_approval=true title=string
+      bodySchema: JobInput
+  example ok-201 "201 Successful Response" status=201 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/jobs" hash=be52c64f5bf7dbd4 operationId=create_job

@@ -1,0 +1,12 @@
+openbackend 1 resumo
+
+flow vvbuilder.resumo "Resumo" extends=vvbuilder order=83
+  description |
+    Os jobs com o veredito da sombra, por veredito: quantos, quantos entregaram, as rodadas de correção e o custo do
+    passo. "refazer" com mais rodadas que "pronto" é o sinal de que o Revisor do plano vê o que importa.
+  node request "Request" type=request request={"method":"GET","url":"/api/esteira/plano-revisao","query":{"dias":"30"}}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Resumo Api Esteira Plano Revisao Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/plano-revisao" hash=7077201609c29faf operationId=resumo

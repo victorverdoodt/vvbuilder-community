@@ -1,0 +1,5 @@
+openbackend 1 Trechos
+
+schema required=["itens"] title=Trechos type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"fbf20294a3cebceb"}
+  properties
+    itens items={"$ref":"schema:Blob"} maxItems=500 title=Itens type=array

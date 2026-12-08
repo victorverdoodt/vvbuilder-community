@@ -1,0 +1,7 @@
+openbackend 1 ArtifactInput
+
+schema required=["name","kind","content"] title=ArtifactInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"2fb9da5902c76592"}
+  properties
+    content title=Content type=string
+    kind title=Kind type=string
+    name title=Name type=string

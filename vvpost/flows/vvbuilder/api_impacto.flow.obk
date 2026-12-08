@@ -1,0 +1,10 @@
+openbackend 1 api_impacto
+
+flow vvbuilder.api_impacto "Api Impacto" description="O conectoma com e sem a mudança da linha: intercalado quando é a esteira nova em guarda, senão antes e depois." extends=vvbuilder order=74
+  node request "Request" type=request
+    request method=GET url=/api/esteira/nucleo/historico/{hid}/impacto query={"dias":"14"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Impacto Api Esteira Nucleo Historico  Hid  Impacto Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/nucleo/historico/{hid}/impacto" hash=da74662823af42dd operationId=api_impacto

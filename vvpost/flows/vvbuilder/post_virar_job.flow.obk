@@ -1,0 +1,11 @@
+openbackend 1 post_virar_job
+
+flow vvbuilder.post_virar_job "Post Virar Job" extends=vvbuilder order=49
+  node request "Request" type=request
+    request method=POST url=/api/conversas/{job_id}/virar-job body={"agente":"string","pedido":"","por":"painel","titulo":""}
+      bodySchema: any json{"anyOf":[{"$ref":"schema:VirarJobInput"},{"type":"null"}],"title":"Body"}
+  example ok-201 "201 Successful Response" status=201 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/conversas/{job_id}/virar-job" hash=c1c6da3ad6179baf operationId=post_virar_job

@@ -1,0 +1,11 @@
+openbackend 1 supersede
+
+flow vvbuilder.supersede "Supersede" description="A convenção mudou: grava a nova e encerra a antiga apontando para ela, no mesmo passo." extends=vvbuilder order=136
+  node request "Request" type=request
+    request method=PUT url=/api/memory/{entry_id} body={"by":"painel","text":"string"}
+      bodySchema: Note
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="PUT /api/memory/{entry_id}" hash=dd259ff965023e9b operationId=supersede

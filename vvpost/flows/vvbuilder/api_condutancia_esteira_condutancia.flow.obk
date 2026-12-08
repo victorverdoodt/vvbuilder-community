@@ -1,0 +1,11 @@
+openbackend 1 api_condutancia_esteira_condutancia
+
+flow vvbuilder.api_condutancia_esteira_condutancia "Api Condutancia" extends=vvbuilder order=96
+  node request "Request" type=request
+    request method=GET url=/api/esteira/trajetos/condutancia query={"mistura":"uniforme","dias":"180"}
+      param "repo"
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Condutancia Api Esteira Trajetos Condutancia Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/trajetos/condutancia" hash=363bf55db29665cd operationId=api_condutancia_esteira_condutancia

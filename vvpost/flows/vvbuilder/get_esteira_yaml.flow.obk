@@ -1,0 +1,9 @@
+openbackend 1 get_esteira_yaml
+
+flow vvbuilder.get_esteira_yaml "Get Esteira Yaml" extends=vvbuilder order=57
+  node request "Request" type=request request={"method":"GET","url":"/api/esteira.yaml","queryParams":[{"name":"cliente"}]}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira.yaml" hash=67d1b1aef2968257 operationId=get_esteira_yaml

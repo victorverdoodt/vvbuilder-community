@@ -1,0 +1,5 @@
+openbackend 1 HookInput
+
+schema title=HookInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"d9ab20f37e1c22cb"}
+  properties
+    rotate default=false title=Rotate type=boolean

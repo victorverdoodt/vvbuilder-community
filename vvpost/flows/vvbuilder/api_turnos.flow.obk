@@ -1,0 +1,11 @@
+openbackend 1 api_turnos
+
+flow vvbuilder.api_turnos "Api Turnos" extends=vvbuilder order=97
+  node request "Request" type=request
+    request method=GET url=/api/esteira/turnos query={"dias":"30"}
+      param "repo"
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Turnos Api Esteira Turnos Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/turnos" hash=c028fcbd8a2e66ed operationId=api_turnos

@@ -1,0 +1,12 @@
+openbackend 1 post_recurso
+
+flow vvbuilder.post_recurso "Post Recurso" description="O gerente atende um pedido da esteira: registra um recurso ou decide (prototipar, seguir, parar)." extends=vvbuilder order=158
+  node request "Request" type=request
+    request method=POST url=/api/projetos/{projeto_id}/recursos
+      body decisao=prototipar descricao=string item=string ref=string tipo=produto
+      bodySchema: RecursoInput
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/projetos/{projeto_id}/recursos" hash=b009c3cbd1f4e20c operationId=post_recurso

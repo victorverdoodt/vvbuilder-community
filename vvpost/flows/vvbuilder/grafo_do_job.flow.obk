@@ -1,0 +1,9 @@
+openbackend 1 grafo_do_job
+
+flow vvbuilder.grafo_do_job "Grafo Do Job" extends=vvbuilder order=122
+  node request "Request" type=request request={"method":"GET","url":"/api/jobs/{job_id}/grafo"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/jobs/{job_id}/grafo" hash=172e67a5414f79a6 operationId=grafo_do_job

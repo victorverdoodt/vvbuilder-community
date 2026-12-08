@@ -1,0 +1,7 @@
+openbackend 1 armazenamento
+
+flow vvbuilder.armazenamento "Armazenamento" extends=vvbuilder order=9
+  node request "Request" type=request request={"method":"GET","url":"/api/anexos/armazenamento"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/anexos/armazenamento" hash=a2fc909011501204 operationId=armazenamento

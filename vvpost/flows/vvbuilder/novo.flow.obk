@@ -1,0 +1,12 @@
+openbackend 1 novo
+
+flow vvbuilder.novo "Novo" description="Um fato de quem acompanha o projeto: o que mediu fora da esteira, ou o fato que caiu (caiu: true, com o motivo)." extends=vvbuilder order=154
+  node request "Request" type=request
+    request method=POST url=/api/projetos/{projeto_id}/fatos
+      body by=api caiu=false fonte="" item=string medido=false motivo="" texto=string
+      bodySchema: Fato
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/projetos/{projeto_id}/fatos" hash=36bbccc85c40d1bb operationId=novo

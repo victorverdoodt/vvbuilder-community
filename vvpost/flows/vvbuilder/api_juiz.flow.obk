@@ -1,0 +1,7 @@
+openbackend 1 api_juiz
+
+flow vvbuilder.api_juiz "Api Juiz" description="O juiz único em sombra: por alvo em guarda, o veredito da guarda de hoje e o do juiz, e a concordância." extends=vvbuilder order=75
+  node request "Request" type=request request={"method":"GET","url":"/api/esteira/nucleo/juiz"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/esteira/nucleo/juiz" hash=6e19ef6e829ee17b operationId=api_juiz

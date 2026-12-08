@@ -1,0 +1,12 @@
+openbackend 1 post_propor
+
+flow vvbuilder.post_propor "Post Propor" extends=vvbuilder order=18
+  node request "Request" type=request
+    request method=POST url=/api/autoajuste/propor
+      body agente={"agent":"string","model":"string"} dias=30 k=4 repeticoes=2 teto_usd=1 validar=false
+      bodySchema: ProporInput
+  example ok-201 "201 Successful Response" status=201 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/autoajuste/propor" hash=902ea5a099c538a2 operationId=post_propor

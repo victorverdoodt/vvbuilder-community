@@ -1,0 +1,7 @@
+openbackend 1 FeitoDoWorker
+
+schema required=["pedido","name"] title=FeitoDoWorker type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"8bdd30c8f2ae4b88"}
+  properties
+    name maxLength=200 title=Name type=string
+    pedido minimum=1 title=Pedido type=integer
+    por default=vigia-worker maxLength=120 title=Por type=string

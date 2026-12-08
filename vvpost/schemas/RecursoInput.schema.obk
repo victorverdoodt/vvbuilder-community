@@ -1,0 +1,9 @@
+openbackend 1 RecursoInput
+
+schema description="O gerente atende um pedido da esteira (faltantes.py): registra um recurso (tipo e ref) ou decide sem registrar." title=RecursoInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"85f17af733ffa03f"}
+  properties
+    decisao anyOf=[{"examples":["prototipar"],"pattern":"^(prototipar|seguir|parar)$","type":"string"},{"type":"null"}] title=Decisao
+    descricao anyOf=[{"maxLength":300,"type":"string"},{"type":"null"}] title=Descricao
+    item anyOf=[{"maxLength":40,"type":"string"},{"type":"null"}] title=Item
+    ref anyOf=[{"maxLength":500,"type":"string"},{"type":"null"}] title=Ref
+    tipo anyOf=[{"examples":["produto"],"pattern":"^(produto|repositorio|pagina|arquivo|credencial_demo|voz|midia_terceiro|ambiente)$","type":"string"},{"type":"null"}] title=Tipo

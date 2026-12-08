@@ -1,0 +1,11 @@
+openbackend 1 worker_ler
+
+flow vvbuilder.worker_ler "Worker Ler" extends=vvbuilder order=193
+  node request "Request" type=request
+    request method=GET url=/api/worker/canal/{job_id}/mensagens query={"desde":"0"}
+      param "tipo"
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/worker/canal/{job_id}/mensagens" hash=3c5d495d4bc51ddd operationId=worker_ler

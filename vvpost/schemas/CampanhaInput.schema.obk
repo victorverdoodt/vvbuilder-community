@@ -1,0 +1,10 @@
+openbackend 1 CampanhaInput
+
+schema required=["agentes"] title=CampanhaInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"68e99c02ce7da00c"}
+  properties
+    agentes items={"$ref":"schema:AgenteInput"} maxItems=6 minItems=1 title=Agentes type=array
+    bracos anyOf=[{"items":{"type":"string"},"type":"array"},{"type":"null"}] title=Bracos
+    casos anyOf=[{"items":{"type":"string"},"type":"array"},{"type":"null"}] title=Casos
+    paralelo default=2 maximum=8 minimum=1 title=Paralelo type=integer
+    repeticoes default=1 maximum=5 minimum=1 title=Repeticoes type=integer
+    teto_usd default=60 exclusiveMinimum=0 maximum=1000 title="Teto Usd" type=number

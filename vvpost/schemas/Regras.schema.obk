@@ -1,0 +1,5 @@
+openbackend 1 Regras
+
+schema title=Regras type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"c451cda6a272928b"}
+  properties
+    regras items={"additionalProperties":true,"type":"object"} maxItems=20 title=Regras type=array

@@ -1,0 +1,7 @@
+openbackend 1 github_hook
+
+flow vvbuilder.github_hook "Github Hook" extends=vvbuilder order=101
+  node request "Request" type=request request={"method":"POST","url":"/api/hooks/github"}
+  example ok-202 "202 Successful Response" status=202 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="POST /api/hooks/github" hash=84e9246befc99aa8 operationId=github_hook

@@ -1,0 +1,7 @@
+openbackend 1 api_entrega
+
+flow vvbuilder.api_entrega "Api Entrega" extends=vvbuilder order=61
+  node request "Request" type=request request={"method":"GET","url":"/api/esteira/entrega"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Entrega Api Esteira Entrega Get"}
+  source operation="GET /api/esteira/entrega" hash=488aec2b663b6d28 operationId=api_entrega

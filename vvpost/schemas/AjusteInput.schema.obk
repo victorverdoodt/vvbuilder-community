@@ -1,0 +1,22 @@
+openbackend 1 AjusteInput
+
+schema additionalProperties=false title=AjusteInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"ab28e81175ae9eca"}
+  properties
+    adiantar_conflitos anyOf=[{"type":"boolean"},{"type":"string"},{"type":"null"}] title="Adiantar Conflitos"
+    aprovacao_automatica anyOf=[{"examples":["nunca"],"pattern":"^(|nunca|sem_importantes|sem_bloqueantes)$","type":"string"},{"type":"null"}] title="Aprovacao Automatica"
+    cache_gates anyOf=[{"type":"boolean"},{"type":"string"},{"type":"null"}] title="Cache Gates"
+    esteira_nova anyOf=[{"items":{"type":"string"},"type":"array"},{"type":"null"}] title="Esteira Nova"
+    juntar_com_gates anyOf=[{"type":"boolean"},{"type":"string"},{"type":"null"}] title="Juntar Com Gates"
+    max_itens anyOf=[{"maximum":200,"minimum":1,"type":"integer"},{"type":"null"}] title="Max Itens"
+    model anyOf=[{"maxLength":120,"pattern":"^[A-Za-z0-9._:/-]*$","type":"string"},{"type":"null"}] title=Model
+    modelo_revisor anyOf=[{"maxLength":120,"pattern":"^[A-Za-z0-9._:/-]*$","type":"string"},{"type":"null"}] title="Modelo Revisor"
+    modelo_revisor_itens anyOf=[{"additionalProperties":{"type":"string"},"type":"object"},{"type":"null"}] title="Modelo Revisor Itens"
+    modelo_visao anyOf=[{"maxLength":120,"pattern":"^[A-Za-z0-9._:/-]*$","type":"string"},{"type":"null"}] title="Modelo Visao"
+    paralelo anyOf=[{"maximum":4,"minimum":1,"type":"integer"},{"type":"null"}] title=Paralelo
+    revisor_paralelo anyOf=[{"type":"boolean"},{"type":"null"}] title="Revisor Paralelo"
+    revisor_passadas anyOf=[{"examples":["1"],"pattern":"^(|1|2|auto)$","type":"string"},{"type":"null"}] title="Revisor Passadas"
+    teto_usd anyOf=[{"exclusiveMinimum":0,"maximum":5000,"type":"number"},{"type":"null"}] title="Teto Usd"
+    trem anyOf=[{"type":"boolean"},{"type":"null"}] title=Trem
+    trem_espera_s anyOf=[{"maximum":86400,"minimum":0,"type":"integer"},{"type":"null"}] title="Trem Espera S"
+    trem_lote anyOf=[{"maximum":16,"minimum":0,"type":"integer"},{"type":"null"}] title="Trem Lote"
+    visao_max anyOf=[{"maximum":300,"minimum":0,"type":"integer"},{"type":"null"}] title="Visao Max"

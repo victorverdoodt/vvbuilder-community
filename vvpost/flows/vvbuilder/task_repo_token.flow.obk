@@ -1,0 +1,12 @@
+openbackend 1 task_repo_token
+
+flow vvbuilder.task_repo_token "Task Repo Token" extends=vvbuilder order=215
+  description |
+    Um token novo do repositório do passo, para o worker que o roda: o do claim pode vencer numa espera longa (o
+    preparo do repositório antes do passo, preparo.py).
+  node request "Request" type=request request={"method":"GET","url":"/api/worker/tasks/{task_id}/repo-token"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/worker/tasks/{task_id}/repo-token" hash=784089577cd6ded3 operationId=task_repo_token

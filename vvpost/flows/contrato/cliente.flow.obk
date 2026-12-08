@@ -1,0 +1,21 @@
+openbackend 1 cliente
+
+flow vvbuilder.contrato.cliente "Cliente: cadastra, lê e remove" description="O PUT do cliente cadastra (e pode rodar de novo), o GET devolve o que foi gravado e, depois do DELETE, o cliente some (404)." extends=vvbuilder
+  node cadastra "Cadastra" type=request
+    request method=PUT url=/api/clients/contrato-{{$timestamp}} body={"display_name":"Contrato"}
+  node cadastrado "Cadastrado" type=condition condition={"target":"$nodes.Cadastra.status","operator":"equals","expected":200} failWhenFalse=true
+  node le "Le" type=request request={"method":"GET","url":"/api/clients/{{ $nodes.Cadastra.data.name }}"}
+  node mesmo_nome "MesmoNome" type=condition failWhenFalse=true
+    condition target=$nodes.Le.data.display_name operator=equals expected=Contrato
+  node remove "Remove" type=request request={"method":"DELETE","url":"/api/clients/{{ $nodes.Cadastra.data.name }}"}
+  node removido "Removido" type=condition condition={"target":"$nodes.Remove.status","operator":"equals","expected":200} failWhenFalse=true
+  node some "Some" type=request
+    request method=GET url="/api/clients/{{ $nodes.Cadastra.data.name }}" ignoreHttpErrors=true
+  node nao_existe "NaoExiste" type=condition condition={"target":"$nodes.Some.status","operator":"equals","expected":404} failWhenFalse=true
+  edge from=cadastra to=cadastrado
+  edge from=cadastrado to=le
+  edge from=le to=mesmo_nome
+  edge from=mesmo_nome to=remove
+  edge from=remove to=removido
+  edge from=removido to=some
+  edge from=some to=nao_existe

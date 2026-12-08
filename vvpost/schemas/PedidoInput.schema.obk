@@ -1,0 +1,8 @@
+openbackend 1 PedidoInput
+
+schema required=["alvo","acao"] title=PedidoInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"227399d762dddc67"}
+  properties
+    acao title=Acao type=string
+    alvo maxLength=300 minLength=1 title=Alvo type=string
+    texto default="" maxLength=4000 title=Texto type=string
+    valor anyOf=[{"additionalProperties":true,"type":"object"},{"type":"null"}] title=Valor

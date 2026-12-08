@@ -1,0 +1,9 @@
+openbackend 1 listar_jobs_notas
+
+flow vvbuilder.listar_jobs_notas "Listar" extends=vvbuilder order=125
+  node request "Request" type=request request={"method":"GET","url":"/api/jobs/{job_id}/notas"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/jobs/{job_id}/notas" hash=88645a09e37f93d7 operationId=listar_jobs_notas

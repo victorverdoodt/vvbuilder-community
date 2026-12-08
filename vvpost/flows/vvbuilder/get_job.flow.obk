@@ -1,0 +1,13 @@
+openbackend 1 get_job
+
+flow vvbuilder.get_job "Get Job" extends=vvbuilder order=106
+  node request "Request" type=request request={"method":"GET","url":"/api/jobs/{job_id}","query":{"after":"0"}}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/jobs/{job_id}" hash=2aebd75928c8787a operationId=get_job
+  scenario inexistente "Execução que não existe: 404"
+    overrides
+      pathParams job_id="999999"
+    assert target=status operator=equals expected=404

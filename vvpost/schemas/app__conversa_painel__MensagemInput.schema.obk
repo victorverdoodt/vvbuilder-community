@@ -1,0 +1,6 @@
+openbackend 1 app__conversa_painel__MensagemInput
+
+schema required=["texto"] title=MensagemInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"c17ca9eb75cd1e86"}
+  properties
+    por default=painel maxLength=120 title=Por type=string
+    texto maxLength=20000 minLength=1 title=Texto type=string

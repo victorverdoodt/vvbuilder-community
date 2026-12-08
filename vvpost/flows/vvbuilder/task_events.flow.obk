@@ -1,0 +1,12 @@
+openbackend 1 task_events
+
+flow vvbuilder.task_events "Task Events" extends=vvbuilder order=213
+  node request "Request" type=request
+    request method=POST url=/api/worker/tasks/{task_id}/events body={"lines":["string"]}
+      param "worker"
+      bodySchema: Lines
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/worker/tasks/{task_id}/events" hash=ce7c79cd56d95662 operationId=task_events

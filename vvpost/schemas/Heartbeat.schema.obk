@@ -1,0 +1,19 @@
+openbackend 1 Heartbeat
+
+schema required=["name"] title=Heartbeat type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"90a8cbf89d06b5f4"}
+  properties
+    arch anyOf=[{"type":"string"},{"type":"null"}] title=Arch
+    boot anyOf=[{"type":"string"},{"type":"null"}] title=Boot
+    capabilities default=[] items={"additionalProperties":true,"type":"object"} title=Capabilities type=array
+    carga anyOf=[{"additionalProperties":true,"type":"object"},{"type":"null"}] title=Carga
+    chaves additionalProperties={"additionalProperties":true,"type":"object"} default={} title=Chaves type=object
+    comporta_mb anyOf=[{"type":"integer"},{"type":"null"}] title="Comporta Mb"
+    drenando anyOf=[{"type":"boolean"},{"type":"null"}] title=Drenando
+    limites default=[] items={"additionalProperties":true,"type":"object"} title=Limites type=array
+    name title=Name type=string
+    pastas default=[] items={"type":"integer"} title=Pastas type=array
+    pausando anyOf=[{"type":"boolean"},{"type":"null"}] title=Pausando
+    public_key anyOf=[{"type":"string"},{"type":"null"}] title="Public Key"
+    repos default=[] items={"type":"string"} title=Repos type=array
+    sandboxes default=[] items={"type":"integer"} title=Sandboxes type=array
+    tenant anyOf=[{"type":"boolean"},{"type":"null"}] title=Tenant

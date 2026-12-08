@@ -1,0 +1,7 @@
+openbackend 1 get_sugestoes
+
+flow vvbuilder.get_sugestoes "Get Sugestoes" extends=vvbuilder order=19
+  node request "Request" type=request request={"method":"GET","url":"/api/autoajuste/sugestoes"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/autoajuste/sugestoes" hash=22af848c8f4fc6be operationId=get_sugestoes
