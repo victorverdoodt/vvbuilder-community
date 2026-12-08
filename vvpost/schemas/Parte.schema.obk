@@ -1,0 +1,11 @@
+openbackend 1 Parte
+
+schema required=["ref","head","part","parts","data"] title=Parte type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"b8774c6c89b352c5"}
+  example data="UEFSVEU=" head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa part=0 parts=1 ref=main
+  properties
+    data title=Data type=string
+    head pattern=^[0-9a-f]{40,64}$ title=Head type=string
+    part exclusiveMaximum=128 minimum=0 title=Part type=integer
+    parts maximum=128 minimum=1 title=Parts type=integer
+    ref pattern=^[\w./-]{1,100}$ title=Ref type=string
+    since anyOf=[{"pattern":"^[0-9a-f]{40,64}$","type":"string"},{"type":"null"}] title=Since

@@ -1,0 +1,10 @@
+openbackend 1 guardar_bundle_job
+
+flow vvbuilder.guardar_bundle_job "Guardar Bundle Job" description="A branch entregue do job num bundle (worker repo_vvpost.entregar), para a página do VVPost trazer." extends=vvbuilder order=225
+  node request "Request" type=request
+    request method=PUT url=/api/worker/jobs/{job_id}/vvpost query={"branch":"","head":""}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="PUT /api/worker/jobs/{job_id}/vvpost" hash=36a0f443a1fd604f operationId=guardar_bundle_job

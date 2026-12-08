@@ -26,7 +26,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import agent_keys, agente_remoto, ajuste, audio, cache_gates, canal, carga, codigo, conexao, disco, drenagem, gateway, limites, machine, mcps, notas_gerente, observe, oraculo, ponte, preparo, rodada, sandbox, segredos_vvpost, steps, visao
+from . import agent_keys, agente_remoto, ajuste, audio, cache_gates, canal, carga, codigo, conexao, disco, drenagem, gateway, limites, machine, mcps, notas_gerente, observe, oraculo, ponte, preparo, repo_vvpost, rodada, sandbox, segredos_vvpost, steps, visao
 from .agents import capabilities
 from .util import Cancelled, HttpError, Pausado, TaskLog, arquivo_de_pausa, http_json, onde_falhou, use_cloud, use_job, use_retomada, watch_cancel, watch_pause
 
@@ -225,6 +225,7 @@ def execute(task: dict) -> None:
                          visao.teto_do_passo(projeto.get("visao_max"), (task.get("limits") or {}).get("max_turns")))
         audio.configurar(int(task["job"]["id"]), projeto.get("audio_max"))
         restore_checkpoint(task, log)
+        repo_vvpost.sincronizar(task, api, api_bytes, log)  # o repositório que vem do VVPost, antes do clone
         steps.atualizar_da_principal(task, log)
         if step in ("code", "fix") and (pendente := steps.conflitos_pendentes(steps.workdir_path(task))) and pendente[0]:
             task["prompt"] = steps.aviso_conflito(*pendente) + task["prompt"]  # o conflito com a principal, na base certa
@@ -279,6 +280,8 @@ def execute(task: dict) -> None:
                     refresher = sandbox.TokenRefresher(int(task["job"]["id"]), tenant.token)
             result = steps.dispatch(task, log, upload)
             chaves = task.get("_cache_chaves") or {}
+        if step == "deliver":
+            result = repo_vvpost.entregar(task, result, api_bytes, log)  # a branch volta ao VVPost pelo orquestrador
         if step == "gates" and chaves:
             cache_gates.gravar(chaves, result, int(task["job"]["id"]))
         conta = oraculo.resumo_do_job(int(task["job"]["id"]))

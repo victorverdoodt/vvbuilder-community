@@ -1,0 +1,17 @@
+openbackend 1 cadastrar_repo_vvpost
+
+flow vvbuilder.cadastrar_repo_vvpost "Cadastrar Repo Vvpost" description="Cadastra o workspace aberto no VVPost como repositório (o mesmo nome de novo devolve o que existe)." extends=vvbuilder order=222
+  node request "Request" type=request
+    request method=POST url=/api/repos/vvpost
+      body default_branch=main name=projeto remote=https://github.com/dono/projeto.git
+      bodySchema: RepoVvpost
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/repos/vvpost" hash=3fe644a217c5e31c operationId=cadastrar_repo_vvpost
+  scenario sem_nome "Sem o nome do repositório: 422 com os campos"
+    overrides
+      body
+    assert target=status operator=equals expected=422
+    assert target=body.detail operator=exists

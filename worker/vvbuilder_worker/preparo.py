@@ -192,7 +192,7 @@ def _fonte(task: dict, log: Log) -> str:
     """A cópia da principal do worker, atualizada com o token: o agente nunca a toca."""
     from . import sandbox, steps
     cfg = task["repo"]
-    url = steps.bench_repo(cfg) if cfg["kind"] == "bench" else cfg["clone_url"] if cfg["kind"] != "local" else f"{DATA}/repos/{cfg['name']}.git"
+    url = steps.bench_repo(cfg) if cfg["kind"] == "bench" else cfg["clone_url"] if cfg["kind"] not in ("local", "vvpost") else f"{DATA}/repos/{cfg['name']}.git"
     fonte = os.path.join(pasta(cfg["name"]), "fonte")
     if not os.path.isdir(os.path.join(fonte, ".git")):
         shutil.rmtree(fonte, ignore_errors=True)

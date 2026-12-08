@@ -1,0 +1,13 @@
+openbackend 1 estado_repo_vvpost
+
+flow vvbuilder.estado_repo_vvpost "Estado Repo Vvpost" description="O commit que o orquestrador já tem da branch principal: a página manda só o que veio depois (since)." extends=vvbuilder order=223
+  node request "Request" type=request request={"method":"GET","url":"/api/repos/{nome}/vvpost"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/repos/{nome}/vvpost" hash=f2ec171f96188bda operationId=estado_repo_vvpost
+  scenario inexistente "Repositório não cadastrado: 404"
+    overrides
+      pathParams nome=nao-existe
+    assert target=status operator=equals expected=404

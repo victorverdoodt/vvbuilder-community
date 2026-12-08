@@ -103,4 +103,8 @@ class Tabela(unittest.TestCase):
         self.assertIn("poda", sr.tabela(r))
         with contextlib.redirect_stdout(io.StringIO()) as saida:
             self.assertEqual(sr.main(["--mistura", "operador", "--tarefas", "20", "--sementes", "1", "--json"]), 0)
-        self.assertEqual(json.loads(saida.getvalue())["misturas"][0]["mistura"], "operador")
+        # O redirect_stdout vale para o processo: uma thread de outro teste (o "[registro] ..." do benchmark) pode
+        # escrever antes do JSON. Só as linhas de log saem; o JSON começa na primeira linha com "{".
+        linhas = saida.getvalue().splitlines()
+        texto = "\n".join(linhas[next(i for i, l in enumerate(linhas) if l.startswith("{")):])
+        self.assertEqual(json.loads(texto)["misturas"][0]["mistura"], "operador")

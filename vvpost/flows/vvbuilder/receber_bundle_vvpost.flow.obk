@@ -1,0 +1,16 @@
+openbackend 1 receber_bundle_vvpost
+
+flow vvbuilder.receber_bundle_vvpost "Receber Bundle Vvpost" description="Uma parte do bundle (vvpost.repo.send). A última fecha o bundle, que os workers aplicam na ordem." extends=vvbuilder order=224
+  node request "Request" type=request
+    request method=POST url=/api/repos/{nome}/vvpost
+      body data="UEFSVEU=" head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa part=0 parts=1 ref=main
+      bodySchema: Parte
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/repos/{nome}/vvpost" hash=222417a60a9e97ca operationId=receber_bundle_vvpost
+  scenario inexistente "Parte para um repositório não cadastrado: 404"
+    overrides
+      pathParams nome=nao-existe
+    assert target=status operator=equals expected=404
