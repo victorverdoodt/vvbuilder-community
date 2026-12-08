@@ -1,0 +1,13 @@
+{
+  "$schema": "https://vvpost.dev/schemas/v1/docs.json",
+  "title": "VVBuilder Community",
+  "subtitle": "Como cada parte funciona",
+  "source": "docs/projeto.md",
+  "cover": true,
+  "toc": true,
+  "numberHeadings": true,
+  "repository": {
+    "pages": "docs/repo",
+    "root": ".."
+  }
+}

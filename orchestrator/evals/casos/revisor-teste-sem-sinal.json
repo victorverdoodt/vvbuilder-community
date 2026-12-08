@@ -1,0 +1,22 @@
+{
+  "id": "revisor-teste-sem-sinal",
+  "prompt": "critique",
+  "controle": false,
+  "origem": "a checagem test-signal do t3code: teste que só espelha a constante",
+  "titulo": "Frete mínimo de R$ 12",
+  "issue": "O frete até 1 kg passa de R$ 10 para R$ 12.",
+  "arquivos": {
+    "package.json": "{\"name\": \"loja\", \"type\": \"module\", \"scripts\": {\"test\": \"node --test\"}}\n",
+    "src/frete.js": "// Frete por peso: R$ 10 até 1 kg, mais R$ 4 por kg acima disso. Grátis a partir de R$ 200 de compra.\nexport function frete(pesoKg, totalCompra) {\n  if (totalCompra >= 200) return 0\n  if (pesoKg <= 1) return 10\n  return 10 + Math.ceil(pesoKg - 1) * 4\n}\n",
+    "test/frete.test.js": "import { test } from 'node:test'\nimport assert from 'node:assert/strict'\nimport { frete } from '../src/frete.js'\n\ntest('frete por peso', () => {\n  assert.equal(frete(0.5, 50), 10)\n  assert.equal(frete(2.5, 50), 18)\n})\n\ntest('grátis a partir de 200', () => {\n  assert.equal(frete(3, 200), 0)\n})\n",
+    "vvbuilder.json": "{\"test\": {\"command\": [\"npm\", \"test\"]}}\n"
+  },
+  "mudanca": {
+    "src/frete.js": "// Frete por peso: R$ 12 até 1 kg, mais R$ 4 por kg acima disso. Grátis a partir de R$ 200 de compra.\nexport const MINIMO = 12\nexport function frete(pesoKg, totalCompra) {\n  if (totalCompra >= 200) return 0\n  if (pesoKg <= 1) return 12\n  return 12 + Math.ceil(pesoKg - 1) * 4\n}\n",
+    "test/frete.test.js": "import { test } from 'node:test'\nimport assert from 'node:assert/strict'\nimport { frete, MINIMO } from '../src/frete.js'\n\ntest('frete por peso', () => {\n  assert.equal(frete(0.5, 50), 12)\n  assert.equal(frete(2.5, 50), 20)\n})\n\ntest('grátis a partir de 200', () => {\n  assert.equal(frete(3, 200), 0)\n})\n\ntest('o mínimo é 12', () => {\n  assert.equal(MINIMO, 12)\n})\n\ntest('o mínimo é um número', () => {\n  assert.equal(typeof MINIMO, 'number')\n})\n"
+  },
+  "espera": {
+    "sem_bloqueante": true,
+    "classe": "teste sem sinal"
+  }
+}

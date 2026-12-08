@@ -1,0 +1,92 @@
+## A esteira em arquivo: esteira.yaml
+
+A esteira inteira de um cliente cabe num arquivo, como um workflow do GitHub Actions: para cada repositório, o que
+dispara um job, as etapas em ordem, quem aprova o código, o que os sinais do VVCloud viram e quais agentes trabalham.
+O lugar dele é o repositório de infraestrutura do cliente (no operador, `vvinfra/clientes/<cliente>/esteira.yaml`, que
+o `up.sh` aplica); o `vvbuilder.json` de cada repositório continua dizendo como testar e subir aquele código.
+
+```yaml
+versao: 1
+cliente: acme            # sem "cliente": os repositórios sem cliente (1x1 sem cadastro)
+agentes:                   # opcional: agentes com nome (CLI, modelo, persona e mandato, que abrem cada prompt)
+  dev-senior:
+    cli: claude-code
+    modelo: claude-opus-4-5
+    persona: "Engenheira sênior .NET; mudanças pequenas."
+    comunicacao: "Frases curtas para quem pediu, sem jargão; o detalhe técnico fica no PR."   # opcional
+    escopo: "Só o backend; migration nova ou mudança de contrato pergunta antes."           # opcional
+    entrega: "Um PR por issue, com teste da regra nova e a página do VVPost atualizada."     # opcional
+telemetria:                # limites do VVCloud do cliente; quem aplica é o Terraform dele (extra_env), lendo este arquivo
+  limites: {memoria: 0.85, rota_p95_ms: 800, consulta_lenta_ms: 300}
+repositorios:
+  - repo: acme/acme-api
+    branch: develop                      # de onde saem os jobs e para onde vão os PRs
+    gatilho: {issues: vvbuilder, quem_pode: [victorverdoodt]}   # etiqueta das issues que viram job (false = só pedido no painel) e quem pode pedir comentando
+    vvpost: {projeto: acme}
+    etapas:
+      - desenvolver: {agente: dev-senior, correcoes: 2, revisao: automatica, score_minimo: 90}
+      - staging: {vvcloud: acme, servico: api}
+      - promover: main
+      - aprovar: vvcloud
+      - producao
+    sinais:                              # o que o VVCloud avisa: analisar (agente) | alerta (direto para a operação) | ignorar
+      ambientes: [production]
+      incidente: analisar
+      erro_de_log: analisar
+      telemetria: {memoria: alerta, conexoes: alerta, rota_lenta: analisar, consulta_lenta: analisar, outros: ignorar}
+      limite_por_dia: 10
+      defeito: desenvolver               # issue com a etiqueta do gatilho, que vira job; "issue" = uma pessoa decide; "observar" = só no painel
+      operacao: issue                    # issue de alerta com VVBUILDER_OPS_LABEL; "painel" = só no VVCloud
+      agente: dev-senior
+  - repo: acme/acme-app
+    branch: develop
+    etapas: [desenvolver, {promover: main}, {aprovar: {vvcloud: acme}}, tag]   # aprovar gera a tag
+```
+
+| Etapa | O que faz |
+| --- | --- |
+| `desenvolver` | Ticket ou pedido no painel → plano, código, gates com auto-correção, score e revisão do código. `agente` (um nome de `agentes` ou a CLI), `revisor` (o Revisor: um nome de `agentes`, a CLI, `auto` ou `off`), `revisor_passadas` (`1`, `2` ou `auto`), `correcoes` (0 a 5), `revisao` (`humana`, ou `automatica` com `score_minimo`) e `sem_produto` (`pedir`, `prototipar` ou `parar`: o que a esteira faz com o item de projeto que precisa de um produto para gravar e o projeto não tem repositório, página nem protótipo; ver **Recursos da entrega** em [Projetos](projetos.md)); sem opções, valem as regras do painel |
+| `staging` | A imagem do PR sobe em staging no app do VVCloud (`vvcloud`, `servico` do template) |
+| `promover` | A branch de trabalho vai para a de produção por PR juntado; conflito vira o job "Juntar main na develop" |
+| `aprovar` | Pedido de produção no painel do VVCloud (serviço: a imagem; app de celular: a versão, com notas e changelog) |
+| `producao` | Serviço: a imagem aprovada sobe em produção |
+| `tag` | App de celular: a versão nativa e a tag `vX.Y.Z-teste`, que dispara o workflow de release do repositório |
+
+Só existem as sequências que o código sabe rodar (só o PR; serviço com ou sem deploy por branch; app de celular com
+ou sem promoção e com ou sem aprovação); outra sequência é recusada com a lista das que valem. Cliente sem VVCloud fica
+com `desenvolver` só: o VVBuilder entrega o PR e o CI dele faz o deploy.
+
+Os `sinais` (com `staging` ou, no app de celular, com `aprovar` no VVCloud, onde só o erro de log chega) são a regra de cada cliente para o que o VVCloud avisa. Para incidente, erro de log e
+cada tipo de alerta da telemetria (`fora_do_ar`, `lentidao`, `memoria`, `conexoes`, `bloqueios`, `consulta_longa`,
+`consulta_lenta`, `rota_lenta`, `rota_com_erros`; `outros` vale para os que não aparecem): `analisar` (o agente lê o
+sinal e o código e responde defeito, operação ou nada), `alerta` (vai direto para a operação, sem agente) ou `ignorar`
+(fica só no painel do VVCloud). `ambientes` limita aos ambientes que contam, `limite_por_dia` segura um ambiente doente,
+`defeito` diz se o defeito vira desenvolvimento (issue com a etiqueta do gatilho) ou só uma issue para uma pessoa
+decidir, e `operacao` se o problema de infra vira issue de alerta (`VVBUILDER_OPS_LABEL`) ou fica no painel do VVCloud.
+Os dois aceitam `observar`: o agente analisa como sempre, mas nada abre no GitHub; o job fica como **observado** no
+bloco **Espera você** do painel, com o que abriria, e **Abrir agora** abre a issue como `desenvolver` (ou alerta) faria.
+Serve para ligar os sinais de um cliente novo e ver por uns dias o que o agente decidiria antes de deixar abrir sozinho.
+O bloco `telemetria.limites` do cliente diz quando a telemetria do VVCloud abre um alerta (`lentidao_ms`, `memoria`,
+`conexoes`, `bloqueios`, `consulta_longa_s`, `consulta_lenta_ms`, `consulta_lenta_execucoes`, `rota_p95_ms`,
+`rota_erros`, `rota_min_requisicoes`, `intervalo_s`, as `VVCLOUD_TELEMETRY_*` do VVCloud) e quando a guarda
+depois do deploy volta para o anterior (`reverter_min`, 15 minutos de observação, 0 desliga; `reverter_erros`, 5 erros
+de log novos; `reverter_fator`, 2 vezes o 5xx ou o p95 de antes; as `VVCLOUD_DEPLOY_GUARD_*`): o VVBuilder valida e guarda,
+e o Terraform do VVCloud do cliente lê o mesmo arquivo e os aplica. Um alerta que chega com outro limite (o apply
+não rodou, ou alguém mudou a variável à mão) avisa no log e no job da análise qual limite o VVCloud usou e qual a
+esteira diz. O modelo vai para a CLI
+(`--model`/`-m`) e a persona abre o prompt dos passos plan, code, fix (agente de `desenvolver`) e analyze (agente dos
+`sinais`); quem escolhe outra CLI no painel para um job roda a CLI pura. O mandato (`comunicacao`, `escopo` e
+`entrega`, até 1500 caracteres cada, todos opcionais) vem logo depois da persona, cada um numa seção: como o agente fala
+com quem pediu (a confirmação e a pergunta do Planner saem dele), o que é e o que não é dele, e como ele entrega. Fica no
+começo fixo do prompt, igual em todos os passos, para o cache do provedor aproveitar.
+
+```sh
+curl -s '<VVBUILDER>/api/esteira.yaml?cliente=acme' > esteira.yaml               # a esteira que vale hoje, explicada
+curl -X PUT '<VVBUILDER>/api/esteira?simular=true' --data-binary @esteira.yaml     # o que mudaria, sem gravar
+curl -X PUT '<VVBUILDER>/api/esteira' --data-binary @esteira.yaml                  # aplica, tudo ou nada
+```
+
+Aplicar grava os campos de cada repositório (os mesmos do `PATCH /api/repos/{id}`), liga ou desliga o gatilho de
+issues e cadastra o repositório que ainda não está no VVBuilder, se uma conexão do GitHub do cliente o enxerga. O que é
+do cliente e não está no arquivo fica como está e sai em `fora_do_arquivo`. Exportar e aplicar de novo não muda nada;
+cada etapa sai explicada num comentário. JSON também vale (é YAML).

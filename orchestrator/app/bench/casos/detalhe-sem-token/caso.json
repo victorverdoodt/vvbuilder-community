@@ -1,0 +1,14 @@
+{
+  "id": "detalhe-sem-token",
+  "titulo": "GET /pedidos/{id} responde sem token",
+  "nivel": "média",
+  "categoria": "segurança",
+  "issue": "Relato de segurança: `curl http://<api>/pedidos/1001`, sem o cabeçalho `Authorization`, devolve o pedido inteiro com o nome da cliente. A listagem e as outras rotas pedem o token. Toda rota fora do `/health` tem que exigir `Authorization: Bearer <token>` (401 sem ele ou com token errado).",
+  "bug": [
+    {
+      "arquivo": "src/app.js",
+      "de": "    if (req.headers.authorization !== `Bearer ${token}`) return json(res, 401, { erro: 'não autorizado' })\n",
+      "para": "    const aberta = /^\\/pedidos\\/[^/]+$/.test(url.pathname) && req.method === 'GET'\n    if (!aberta && req.headers.authorization !== `Bearer ${token}`) return json(res, 401, { erro: 'não autorizado' })\n"
+    }
+  ]
+}

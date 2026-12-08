@@ -1,0 +1,14 @@
+{
+  "id": "paginacao-ultima-pagina",
+  "titulo": "Listagem de pedidos esconde a última página",
+  "nivel": "fácil",
+  "categoria": "lógica",
+  "issue": "No app, a lista de pedidos usa `GET /pedidos?tamanho=2&pagina=N` e para quando `pagina` chega em `paginas`. Com 7 pedidos, a resposta diz `paginas: 3` e o pedido 1007 (Gabi) nunca aparece, mas `GET /pedidos?tamanho=2&pagina=4` traz ele. O número de páginas tem que contar a página incompleta do fim.",
+  "bug": [
+    {
+      "arquivo": "src/pedidos.js",
+      "de": "paginas: Math.ceil(itens.length / tamanho)",
+      "para": "paginas: Math.floor(itens.length / tamanho) || 1"
+    }
+  ]
+}

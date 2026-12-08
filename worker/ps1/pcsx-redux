@@ -1,0 +1,27 @@
+#!/bin/sh
+# PCSX-Redux sem tela (worker/ps1/Dockerfile, estágio ps1-emu), com as bibliotecas que vieram com ele. Sem -no-ui, abriria a
+# janela, que o sandbox não tem.
+#
+#   pcsx-redux -no-ui -bios /entrada/SCPH1001.BIN -iso "/entrada/jogo.cue" -run -exec "dofile('/caminho/script.lua')"
+#
+# No Lua: PCSX.getMemPtr() (os 2 MB de RAM, ler e escrever), PCSX.GPU.takeScreenShot() (o frame), PCSX.Events
+# .createEventListener('GPU::Vsync', f) (a cada quadro) e PCSX.quit(código).
+export SDL_AUDIO_DRIVER="${SDL_AUDIO_DRIVER:-dummy}" SDL_VIDEO_DRIVER="${SDL_VIDEO_DRIVER:-dummy}"
+# No ARM, o dynarec gera instruções que o Neoverse-N1 do operador não tem (SIGILL): lá vai o interpretador.
+# VVBUILDER_PCSX_INTERPRETER=1 força em qualquer máquina.
+if [ "$(uname -m)" = aarch64 ] || [ "${VVBUILDER_PCSX_INTERPRETER:-}" = 1 ]; then
+  set -- -interpreter "$@"
+fi
+# Sem tela não há quem assista: por padrão o emulador roda sem o limitador de quadros (o relógio dele é a saída de áudio,
+# e SPU.Speed <= 0 a drena o mais rápido que der), e milhares de quadros do boot levam segundos em vez de minutos. O jogo
+# vê o mesmo tempo emulado (Vsync, contadores e CD andam pelos ciclos), então gravação e RAM saem iguais.
+# VVBUILDER_PCSX_VELOCIDADE=1 volta ao tempo real; N > 1 roda N vezes mais rápido. Vai num -exec antes dos do chamador.
+VELOCIDADE="${VVBUILDER_PCSX_VELOCIDADE:-0}"
+case "$VELOCIDADE" in
+  ''|*[!0-9]*) VELOCIDADE=0 ;;
+esac
+set -- -exec "PCSX.settings.spu.Speed = $VELOCIDADE" "$@"
+# As bibliotecas do emulador (com o glibc dele) só no exec: qualquer comando do sistema antes disto, como o uname,
+# quebra com elas no caminho. O version.json só sai nos builds de release do projeto: sem ele, -version avisa que não
+# o achou, e o emulador roda igual.
+LD_LIBRARY_PATH=/opt/pcsx-redux/lib exec /opt/pcsx-redux/bin/pcsx-redux "$@"

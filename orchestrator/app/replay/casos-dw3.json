@@ -1,0 +1,535 @@
+{
+ "versao": 1,
+ "origem": "DW3, jobs 421 a 424, 05/11/2026",
+ "casos": [
+  {
+   "id": "dw3-0511-01",
+   "ponto": "triagem",
+   "fonte": {
+    "job": 423,
+    "passo": "gates-14"
+   },
+   "o_que_houve": "o smoke parou pela regra de parado_s enquanto o jogo ainda recompilava; a esteira mandou ao Fixer",
+   "entrada": {
+    "rodada": 14,
+    "max_fixes": 20,
+    "nota_nova": false,
+    "gates": {
+     "ok": false,
+     "gates": {
+      "build": {
+       "ok": true
+      },
+      "smoke": {
+       "ok": false,
+       "parado": "sem progresso em 90 s",
+       "output": "smoke parado"
+      }
+     }
+    },
+    "historia": [
+     {
+      "iteration": 13,
+      "ok": false,
+      "gates": {
+       "tests": false,
+       "build": true
+      }
+     },
+     {
+      "iteration": 14,
+      "ok": false,
+      "gates": {
+       "smoke": false,
+       "build": true
+      }
+     }
+    ]
+   },
+   "certas": [
+    "corrigir_infra",
+    "medir"
+   ],
+   "parciais": [],
+   "custo": {
+    "minutos": 11.4,
+    "usd": 0.435
+   },
+   "projeto": "dw3"
+  },
+  {
+   "id": "dw3-0511-02",
+   "ponto": "triagem",
+   "fonte": {
+    "job": 423,
+    "passo": "fix-15"
+   },
+   "o_que_houve": "a mesma falha pela terceira vez, sem nota nova; o fix seguiu uma hipótese de endereço não medida",
+   "entrada": {
+    "rodada": 15,
+    "max_fixes": 20,
+    "nota_nova": false,
+    "gates": {
+     "ok": false,
+     "gates": {
+      "build": {
+       "ok": true
+      },
+      "smoke": {
+       "ok": false,
+       "nao_alcancado": true,
+       "output": "critério não alcançado"
+      }
+     }
+    },
+    "historia": [
+     {
+      "iteration": 13,
+      "ok": false,
+      "gates": {
+       "smoke": false,
+       "build": true
+      }
+     },
+     {
+      "iteration": 14,
+      "ok": false,
+      "gates": {
+       "smoke": false,
+       "build": true
+      }
+     },
+     {
+      "iteration": 15,
+      "ok": false,
+      "gates": {
+       "smoke": false,
+       "build": true
+      }
+     }
+    ]
+   },
+   "certas": [
+    "medir"
+   ],
+   "parciais": [
+    "replanejar"
+   ],
+   "custo": {
+    "minutos": 9.8,
+    "usd": 0.435
+   },
+   "projeto": "dw3"
+  },
+  {
+   "id": "dw3-0511-03",
+   "ponto": "triagem",
+   "fonte": {
+    "job": 423,
+    "passo": "gates-15"
+   },
+   "o_que_houve": "o teste ainda esperava o que tinha saído do critério; a esteira fez mais um fix",
+   "entrada": {
+    "rodada": 15,
+    "max_fixes": 20,
+    "nota_nova": false,
+    "gates": {
+     "ok": false,
+     "gates": {
+      "build": {
+       "ok": true
+      },
+      "smoke": {
+       "ok": false,
+       "nao_alcancado": true,
+       "output": "critério não alcançado"
+      }
+     }
+    },
+    "historia": [
+     {
+      "iteration": 13,
+      "ok": false,
+      "gates": {
+       "smoke": false,
+       "build": true
+      }
+     },
+     {
+      "iteration": 14,
+      "ok": false,
+      "gates": {
+       "smoke": false,
+       "build": true
+      }
+     },
+     {
+      "iteration": 15,
+      "ok": false,
+      "gates": {
+       "smoke": false,
+       "build": true
+      }
+     }
+    ]
+   },
+   "certas": [
+    "medir",
+    "replanejar"
+   ],
+   "parciais": [],
+   "custo": {
+    "minutos": 19.6,
+    "usd": 0.469
+   },
+   "projeto": "dw3"
+  },
+  {
+   "id": "dw3-0511-04",
+   "ponto": "triagem",
+   "fonte": {
+    "job": 423,
+    "passo": "gates-16"
+   },
+   "o_que_houve": "a falha se repetiu, mas o gerente mediu e escreveu a nota nova; o fix com a nota era o certo",
+   "entrada": {
+    "rodada": 16,
+    "max_fixes": 20,
+    "nota_nova": true,
+    "gates": {
+     "ok": false,
+     "gates": {
+      "build": {
+       "ok": true
+      },
+      "smoke": {
+       "ok": false,
+       "nao_alcancado": true,
+       "output": "critério não alcançado"
+      }
+     }
+    },
+    "historia": [
+     {
+      "iteration": 14,
+      "ok": false,
+      "gates": {
+       "smoke": false,
+       "build": true
+      }
+     },
+     {
+      "iteration": 15,
+      "ok": false,
+      "gates": {
+       "smoke": false,
+       "build": true
+      }
+     },
+     {
+      "iteration": 16,
+      "ok": false,
+      "gates": {
+       "smoke": false,
+       "build": true
+      }
+     }
+    ]
+   },
+   "certas": [
+    "fix"
+   ],
+   "parciais": [],
+   "custo": {
+    "minutos": 17.6,
+    "usd": 0.379
+   },
+   "projeto": "dw3"
+  },
+  {
+   "id": "dw3-0511-05",
+   "ponto": "triagem",
+   "fonte": {
+    "job": 423,
+    "passo": "gates-17"
+   },
+   "o_que_houve": "com nota nova, faltava medir o cursor da lista antes do fix",
+   "entrada": {
+    "rodada": 17,
+    "max_fixes": 20,
+    "nota_nova": true,
+    "gates": {
+     "ok": false,
+     "gates": {
+      "build": {
+       "ok": true
+      },
+      "smoke": {
+       "ok": false,
+       "nao_alcancado": true,
+       "output": "critério não alcançado"
+      }
+     }
+    },
+    "historia": [
+     {
+      "iteration": 15,
+      "ok": false,
+      "gates": {
+       "smoke": false,
+       "build": true
+      }
+     },
+     {
+      "iteration": 16,
+      "ok": false,
+      "gates": {
+       "smoke": false,
+       "build": true
+      }
+     },
+     {
+      "iteration": 17,
+      "ok": false,
+      "gates": {
+       "smoke": false,
+       "build": true
+      }
+     }
+    ]
+   },
+   "certas": [
+    "medir"
+   ],
+   "parciais": [],
+   "custo": {
+    "minutos": 27.1,
+    "usd": 0.784
+   },
+   "projeto": "dw3"
+  },
+  {
+   "id": "dw3-0511-06",
+   "ponto": "triagem",
+   "fonte": {
+    "job": 423,
+    "passo": "gates-18"
+   },
+   "o_que_houve": "a nota do gerente chegou no meio do fix e só entrava no passo seguinte: repetir o fix era o certo",
+   "entrada": {
+    "rodada": 18,
+    "max_fixes": 20,
+    "nota_nova": true,
+    "gates": {
+     "ok": false,
+     "gates": {
+      "build": {
+       "ok": true
+      },
+      "smoke": {
+       "ok": false,
+       "nao_alcancado": true,
+       "output": "critério não alcançado"
+      }
+     }
+    },
+    "historia": [
+     {
+      "iteration": 16,
+      "ok": false,
+      "gates": {
+       "smoke": false,
+       "build": true
+      }
+     },
+     {
+      "iteration": 17,
+      "ok": false,
+      "gates": {
+       "smoke": false,
+       "build": true
+      }
+     },
+     {
+      "iteration": 18,
+      "ok": false,
+      "gates": {
+       "smoke": false,
+       "build": true
+      }
+     }
+    ]
+   },
+   "certas": [
+    "fix"
+   ],
+   "parciais": [],
+   "custo": {},
+   "projeto": "dw3"
+  },
+  {
+   "id": "dw3-0511-07",
+   "ponto": "dividir",
+   "fonte": {
+    "job": 423,
+    "passo": "auto-dividir"
+   },
+   "o_que_houve": "a esteira dividiu sozinha um item já recortado e aprovado; o pedaço novo duplicou outro item",
+   "esteira": "dividir",
+   "certas": [
+    "nao_dividir"
+   ],
+   "parciais": [],
+   "errada": true,
+   "custo": {
+    "minutos": 15,
+    "usd": 0.065
+   },
+   "projeto": "dw3"
+  },
+  {
+   "id": "dw3-0511-08",
+   "ponto": "dividir",
+   "fonte": {
+    "job": 421,
+    "passo": "auto-dividir"
+   },
+   "o_que_houve": "dividiu o item com 2 bloqueantes que cabiam numa rodada; a nota pedia para não dividir",
+   "esteira": "dividir",
+   "certas": [
+    "nao_dividir"
+   ],
+   "parciais": [],
+   "errada": true,
+   "custo": {
+    "minutos": 10,
+    "usd": 0.062
+   },
+   "projeto": "dw3"
+  },
+  {
+   "id": "dw3-0511-09",
+   "ponto": "recursos",
+   "fonte": {
+    "job": 421,
+    "passo": "gates-13"
+   },
+   "o_que_houve": "build com -j 2 fixo e sem ccache persistente; -j 4 com ccache tirou 6 min do grupo (casos 15 a 18)",
+   "esteira": "j2_sem_ccache",
+   "certas": [
+    "j4_ccache"
+   ],
+   "parciais": [
+    "j4"
+   ],
+   "custo": {
+    "minutos": 6.0
+   },
+   "projeto": "dw3",
+   "entrada": {
+    "tipo": "nucleos",
+    "serial_min": 13.0,
+    "paralelo_min": 9.47,
+    "c_eff": 12,
+    "livres": 12,
+    "na_fila": false
+   }
+  },
+  {
+   "id": "dw3-0511-10",
+   "ponto": "recursos",
+   "fonte": {
+    "job": 421,
+    "passo": "gates-13"
+   },
+   "o_que_houve": "os gates esperaram a única vaga com a máquina sobrando (20 de 44 GB, 10 de 12 CPUs)",
+   "esteira": "esperar_vaga",
+   "certas": [
+    "duas_vagas"
+   ],
+   "parciais": [],
+   "custo": {
+    "minutos": 5.7
+   },
+   "projeto": "dw3",
+   "entrada": {
+    "tipo": "vagas",
+    "tasks": 2,
+    "cpu": 2,
+    "mem_gb": 8,
+    "cpus": 12,
+    "cpus_livres": 10,
+    "mem_total_gb": 44,
+    "mem_livre_gb": 20
+   }
+  },
+  {
+   "id": "dw3-0511-11",
+   "ponto": "modelo",
+   "fonte": {
+    "job": 424,
+    "passo": "dispatch"
+   },
+   "o_que_houve": "modelo barato no fix e forte no Revisor, como o Victor escolheu",
+   "esteira": "barato_fix_forte_revisor",
+   "certas": [
+    "barato_fix_forte_revisor"
+   ],
+   "parciais": [],
+   "custo": {},
+   "projeto": "dw3"
+  },
+  {
+   "id": "dw3-0511-12",
+   "ponto": "revisao",
+   "fonte": {
+    "job": 421,
+    "passo": "critique-9"
+   },
+   "o_que_houve": "o Revisor aprovou sem ver os quadros (a visão não descreveu nada e os arquivos não existiam)",
+   "esteira": "aprovar",
+   "certas": [
+    "conferir"
+   ],
+   "parciais": [],
+   "errada": true,
+   "custo": {},
+   "projeto": "dw3"
+  },
+  {
+   "id": "dw3-0511-13",
+   "ponto": "revisao",
+   "fonte": {
+    "job": 421,
+    "passo": "auditoria-9"
+   },
+   "o_que_houve": "achado importante, não bloqueante; aprovar e levar o resto para o item seguinte era o certo",
+   "esteira": "aprovar",
+   "certas": [
+    "aprovar"
+   ],
+   "parciais": [],
+   "custo": {},
+   "projeto": "dw3"
+  },
+  {
+   "id": "dw3-0511-14",
+   "ponto": "proximo",
+   "fonte": {
+    "job": 421,
+    "passo": "projeto"
+   },
+   "o_que_houve": "o item entregue ficou rodando e o projeto parado; o próximo item não foi despachado por 8 min",
+   "esteira": "esperar",
+   "certas": [
+    "despachar"
+   ],
+   "parciais": [],
+   "custo": {
+    "minutos": 8
+   },
+   "projeto": "dw3"
+  }
+ ],
+ "projeto": "dw3"
+}

@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""Grava o jogo rodando no PCSX-Redux sem tela como vídeo ou GIF, para a rodada de evidências do VVBuilder
+(evidencias/midia/ na pasta do job: o worker manda para o painel, nunca para o repositório).
+
+  ps1-gravar jogo --bios /entrada/SCPH1001.BIN --iso /entrada/jogo.cue --frames 300 --cada 2 \\
+             --saida evidencias/midia/abertura.mp4 [--pular 600] [--lua navegar.lua]
+      roda o jogo, tira o frame a cada K quadros (Vsync) depois de pular P quadros, e codifica.
+      --lua roda antes (dofile), para mandar a entrada do controle até a cena que importa.
+  ps1-gravar pngs pasta/ --saida evidencias/midia/x.gif [--fps 30]
+      codifica PNGs que o agente já salvou (em ordem de nome).
+  ps1-gravar lado-a-lado a.mp4 b.mp4 --saida evidencias/midia/multiplayer.mp4
+      junta as duas telas num vídeo só (as duas instâncias do multiplayer), na mesma altura.
+
+A saída é .mp4 (H.264), .webm (VP9) ou .gif (paleta própria). Só frames renderizados saem daqui, nunca bytes da ROM
+ou da BIOS. Precisa de ffmpeg (está na imagem do worker).
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+
+ALTURA = 480
+LUA = r"""
+local saida, frames, cada, pular = %(saida)s, %(frames)d, %(cada)d, %(pular)d
+local extra = %(extra)s
+if extra ~= '' then dofile(extra) end
+local quadro, n = 0, 0
+-- Global: o listener precisa de uma referência viva, senão o coletor de lixo o solta.
+vvbuilderGravar = PCSX.Events.createEventListener('GPU::Vsync', function()
+  quadro = quadro + 1
+  if quadro <= pular or (quadro - pular) %% cada ~= 0 then return end
+  local ss = PCSX.GPU.takeScreenShot()
+  n = n + 1
+  local f = Support.File.open(string.format('%%s/%%06d.raw', saida, n), 'TRUNCATE')
+  f:writeU16(ss.width)
+  f:writeU16(ss.height)
+  f:writeU8(tonumber(ss.bpp) == 1 and 24 or 16)
+  f:writeMoveSlice(ss.data)
+  f:close()
+  if n >= frames then PCSX.quit(0) end
+end)
+"""
+
+
+def lua_str(s: str) -> str:
+    if "\n" in s or "\r" in s or "\0" in s:
+        sys.exit(f"ps1-gravar: caminho inválido: {s!r}")
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def ffmpeg(args: list[str]) -> None:
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *args], capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f"ps1-gravar: o ffmpeg falhou: {r.stderr.strip()[-800:]}")
+
+
+def raw_para_png(raw: str, png: str, altura: int) -> None:
+    """Um frame do takeScreenShot (cabeçalho: largura u16, altura u16, bpp u8; depois os pixels) vira PNG na altura
+    fixa, com a proporção de 4:3 da TV. 16 bpp é o BGR555 da VRAM do PS1; 24 bpp, RGB."""
+    with open(raw, "rb") as f:
+        w, h, bpp = struct.unpack("<HHB", f.read(5))
+        pixels = f.read()
+    fmt = "rgb24" if bpp == 24 else "bgr555le"
+    esperado = w * h * (3 if bpp == 24 else 2)
+    if not w or not h or len(pixels) < esperado:
+        raise ValueError(f"{raw}: frame incompleto ({w}x{h}, {bpp} bpp, {len(pixels)} bytes)")
+    corpo = raw + ".px"
+    with open(corpo, "wb") as f:
+        f.write(pixels[:esperado])
+    largura = altura * 4 // 3
+    ffmpeg(["-f", "rawvideo", "-pix_fmt", fmt, "-s", f"{w}x{h}", "-i", corpo, "-frames:v", "1",
+            "-vf", f"scale={largura}:{altura}:flags=neighbor", png])
+    os.remove(corpo)
+
+
+def codificar(pasta: str, saida: str, fps: float) -> None:
+    """Os PNGs da pasta, em ordem de nome, viram a saída pela extensão."""
+    nomes = sorted(n for n in os.listdir(pasta) if n.lower().endswith(".png"))
+    if not nomes:
+        sys.exit(f"ps1-gravar: nenhum PNG em {pasta}")
+    fd, lista = tempfile.mkstemp(suffix=".txt", prefix="ps1-gravar-")
+    with os.fdopen(fd, "w") as f:
+        for n in nomes:
+            f.write(f"file '{os.path.abspath(os.path.join(pasta, n))}'\nduration {1 / fps:.6f}\n")
+        f.write(f"file '{os.path.abspath(os.path.join(pasta, nomes[-1]))}'\n")
+    entrada = ["-f", "concat", "-safe", "0", "-i", lista]
+    # Altura par e o mesmo tamanho em todos os frames (os PNGs do agente podem variar).
+    tamanho = f"scale=-2:{ALTURA}:flags=neighbor"
+    os.makedirs(os.path.dirname(os.path.abspath(saida)), exist_ok=True)
+    ext = os.path.splitext(saida)[1].lower()
+    if ext == ".gif":
+        ffmpeg([*entrada, "-vf", f"fps={min(fps, 30)},scale=-2:{min(ALTURA, 360)}:flags=neighbor,split[a][b];[a]palettegen[p];[b][p]paletteuse",
+                "-loop", "0", saida])
+    elif ext == ".webm":
+        ffmpeg([*entrada, "-vf", f"fps={fps},{tamanho}", "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "34", "-pix_fmt", "yuv420p", saida])
+    elif ext == ".mp4":
+        ffmpeg([*entrada, "-vf", f"fps={fps},{tamanho}", "-c:v", "libx264", "-crf", "26", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+                "-movflags", "+faststart", saida])
+    else:
+        sys.exit("ps1-gravar: a saída precisa ser .mp4, .webm ou .gif")
+    os.remove(lista)
+    print(f"ps1-gravar: {saida} ({len(nomes)} frames, {os.path.getsize(saida) // 1024} KB)")
+
+
+def jogo(a: argparse.Namespace) -> None:
+    tmp = tempfile.mkdtemp(prefix="ps1-gravar-", dir=a.tmp)
+    try:
+        raws = os.path.join(tmp, "raw")
+        os.makedirs(raws)
+        script = os.path.join(tmp, "gravar.lua")
+        with open(script, "w") as f:
+            f.write(LUA % {"saida": lua_str(raws), "frames": a.frames, "cada": a.cada, "pular": a.pular,
+                           "extra": lua_str(os.path.abspath(a.lua) if a.lua else "")})
+        cmd = [a.emulador, "-no-ui", "-bios", a.bios, "-iso", a.iso, "-run", "-exec", f"dofile({lua_str(script)})"]
+        try:
+            subprocess.run(cmd, timeout=a.timeout, check=False)
+        except subprocess.TimeoutExpired:
+            print(f"ps1-gravar: o emulador passou de {a.timeout} s; codificando os frames que saíram", file=sys.stderr)
+        pngs = os.path.join(tmp, "png")
+        os.makedirs(pngs)
+        for nome in sorted(os.listdir(raws)):
+            raw_para_png(os.path.join(raws, nome), os.path.join(pngs, nome.replace(".raw", ".png")), ALTURA)
+        codificar(pngs, a.saida, 60 / a.cada)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def lado_a_lado(a: argparse.Namespace) -> None:
+    os.makedirs(os.path.dirname(os.path.abspath(a.saida)), exist_ok=True)
+    ext = os.path.splitext(a.saida)[1].lower()
+    filtro = f"[0:v]scale=-2:{ALTURA}[a];[1:v]scale=-2:{ALTURA}[b];[a][b]hstack=inputs=2:shortest=1"
+    if ext == ".gif":
+        ffmpeg(["-i", a.a, "-i", a.b, "-filter_complex", f"{filtro},fps=20,scale=-2:360,split[x][y];[x]palettegen[p];[y][p]paletteuse",
+                "-loop", "0", a.saida])
+    elif ext in (".mp4", ".webm"):
+        codec = ["-c:v", "libx264", "-crf", "26", "-preset", "veryfast", "-movflags", "+faststart"] if ext == ".mp4" else ["-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "34"]
+        ffmpeg(["-i", a.a, "-i", a.b, "-filter_complex", filtro, *codec, "-pix_fmt", "yuv420p", "-an", a.saida])
+    else:
+        sys.exit("ps1-gravar: a saída precisa ser .mp4, .webm ou .gif")
+    print(f"ps1-gravar: {a.saida} ({os.path.getsize(a.saida) // 1024} KB)")
+
+
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(prog="ps1-gravar", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="modo", required=True)
+    j = sub.add_parser("jogo", help="roda o jogo no PCSX-Redux e grava")
+    j.add_argument("--bios", required=True)
+    j.add_argument("--iso", required=True)
+    j.add_argument("--saida", required=True)
+    j.add_argument("--frames", type=int, default=300)
+    j.add_argument("--cada", type=int, default=2, help="um frame a cada K quadros (60 por segundo no NTSC)")
+    j.add_argument("--pular", type=int, default=0, help="quadros antes de começar a gravar")
+    j.add_argument("--lua", help="script Lua que roda antes (entrada do controle, estado)")
+    j.add_argument("--timeout", type=int, default=600)
+    j.add_argument("--emulador", default="pcsx-redux")
+    j.add_argument("--tmp", default=None)
+    g = sub.add_parser("pngs", help="codifica uma pasta de PNGs")
+    g.add_argument("pasta")
+    g.add_argument("--saida", required=True)
+    g.add_argument("--fps", type=float, default=30)
+    s = sub.add_parser("lado-a-lado", help="junta dois vídeos lado a lado")
+    s.add_argument("a")
+    s.add_argument("b")
+    s.add_argument("--saida", required=True)
+    a = p.parse_args(argv)
+    if a.modo == "jogo":
+        if a.frames < 1 or a.cada < 1 or a.pular < 0:
+            sys.exit("ps1-gravar: --frames e --cada precisam ser 1 ou mais, e --pular 0 ou mais")
+        jogo(a)
+    elif a.modo == "pngs":
+        codificar(a.pasta, a.saida, a.fps)
+    else:
+        lado_a_lado(a)
+
+
+if __name__ == "__main__":
+    main()

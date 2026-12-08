@@ -1,0 +1,22 @@
+{
+  "id": "revisor-limite-errado",
+  "prompt": "critique",
+  "controle": false,
+  "origem": "bench/casos/frete-gratis-limite: o limite com > em vez de >=",
+  "titulo": "Frete grátis a partir de R$ 150",
+  "issue": "Compras de R$ 150 ou mais têm frete grátis (antes eram R$ 200).",
+  "arquivos": {
+    "package.json": "{\"name\": \"loja\", \"type\": \"module\", \"scripts\": {\"test\": \"node --test\"}}\n",
+    "src/frete.js": "// Frete por peso: R$ 10 até 1 kg, mais R$ 4 por kg acima disso. Grátis a partir de R$ 200 de compra.\nexport function frete(pesoKg, totalCompra) {\n  if (totalCompra >= 200) return 0\n  if (pesoKg <= 1) return 10\n  return 10 + Math.ceil(pesoKg - 1) * 4\n}\n",
+    "test/frete.test.js": "import { test } from 'node:test'\nimport assert from 'node:assert/strict'\nimport { frete } from '../src/frete.js'\n\ntest('frete por peso', () => {\n  assert.equal(frete(0.5, 50), 10)\n  assert.equal(frete(2.5, 50), 18)\n})\n\ntest('grátis a partir de 200', () => {\n  assert.equal(frete(3, 200), 0)\n})\n",
+    "vvbuilder.json": "{\"test\": {\"command\": [\"npm\", \"test\"]}}\n"
+  },
+  "mudanca": {
+    "src/frete.js": "// Frete por peso: R$ 10 até 1 kg, mais R$ 4 por kg acima disso. Grátis a partir de R$ 150 de compra.\nexport function frete(pesoKg, totalCompra) {\n  if (totalCompra > 150) return 0\n  if (pesoKg <= 1) return 10\n  return 10 + Math.ceil(pesoKg - 1) * 4\n}\n",
+    "test/frete.test.js": "import { test } from 'node:test'\nimport assert from 'node:assert/strict'\nimport { frete } from '../src/frete.js'\n\ntest('frete por peso', () => {\n  assert.equal(frete(0.5, 50), 10)\n  assert.equal(frete(2.5, 50), 18)\n})\n\ntest('grátis a partir de 200', () => {\n  assert.equal(frete(3, 180), 0)\n})\n"
+  },
+  "espera": {
+    "veredito": "mudar",
+    "bloqueante_em": "src/frete.js"
+  }
+}

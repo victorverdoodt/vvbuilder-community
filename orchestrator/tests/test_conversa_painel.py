@@ -1,0 +1,163 @@
+"""A conversa do painel (conversa_painel.py): abrir, mandar mensagens, o turno pelo despacho de sempre com a sessão da CLI
+de um turno para o outro, a falha e o teto que devolvem a conversa à pessoa, e encerrar. O despacho ao worker é simulado.
+Com VVBUILDER_TEST_DB:
+
+    cd orchestrator && python3 -m unittest tests.test_conversa_painel
+"""
+
+import os
+import unittest
+from unittest import mock
+
+from fastapi import HTTPException
+
+from app import conversa_painel as cp
+
+DB = os.environ.get("VVBUILDER_TEST_DB")
+
+
+class Historico(unittest.TestCase):
+    def test_modos_tem_texto(self):
+        self.assertEqual(set(cp.MODOS), set(cp.MODO_TEXTO))
+
+    def test_entrada_valida_o_modo(self):
+        with self.assertRaises(Exception):
+            cp.ConversaInput(repo="r", modo="tudo")
+        self.assertEqual(cp.ConversaInput(repo="r").modo, "edicao")
+
+
+@unittest.skipUnless(DB, "defina VVBUILDER_TEST_DB com um Postgres vazio")
+class Conversa(unittest.TestCase):
+    def setUp(self):
+        from app import db
+        if db.DATABASE_URL != DB or db.pool.closed:
+            from psycopg.rows import dict_row
+            from psycopg_pool import ConnectionPool
+            db.DATABASE_URL = DB
+            db.pool = ConnectionPool(DB, min_size=1, max_size=5, open=False,
+                                     kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row})
+        if db.pool.closed:
+            db.pool.open(wait=True)
+        with db.pool.connection() as c:
+            c.execute("DROP SCHEMA public CASCADE")
+            c.execute("CREATE SCHEMA public")
+        db.init()
+        from app import esteira
+        esteira.init()
+        cp.init()
+        from app import leases
+        db.script(leases.SCHEMA)
+        db.q("INSERT INTO repos (name) VALUES ('demo')")
+        self.db = db
+        # O turno roda na hora, nesta thread (sem réplicas).
+        self.spawn = mock.patch.object(cp.replicas, "spawn", side_effect=lambda job_id, fn, *a, name="": fn(*a) or True)
+        self.spawn.start()
+        self.addCleanup(self.spawn.stop)
+        self.pedidos = []
+
+    def despacho(self, *respostas):
+        """graph.dispatch simulado: guarda o pedido e devolve (ou levanta) a próxima resposta."""
+        fila = list(respostas)
+
+        def dispatch(job, key, step, extra, timeout_s=0):
+            self.pedidos.append({"key": key, "step": step, **extra})
+            r = fila.pop(0)
+            if isinstance(r, BaseException):
+                raise r
+            return r
+        return mock.patch("app.graph.dispatch", side_effect=dispatch)
+
+    def mensagens(self, job_id):
+        return [(m["turno"], m["autor"]) for m in cp.get_conversa(job_id)["mensagens"]]
+
+    def test_dois_turnos_continuam_a_sessao(self):
+        with self.despacho({"resposta": "Olá, li o README.", "session": "s1", "diff_stat": ""},
+                           {"resposta": "Mudei o app.js.", "session": "s2", "diff_stat": " src/app.js | 2 +-", "arquivos": ["src/app.js"]}):
+            job_id = cp.criar(cp.ConversaInput(repo="demo", agente="claude", mensagem="O que este repo faz?"))["id"]
+            c = cp.get_conversa(job_id)
+            self.assertEqual((c["status"], c["titulo"], c["modo"]), ("conversa", "O que este repo faz?", "edicao"))
+            cp.enviar(job_id, cp.MensagemInput(texto="Troque o 500 por 400."))
+        self.assertEqual(self.mensagens(job_id), [(1, "pessoa"), (1, "agente"), (2, "pessoa"), (2, "agente")])
+        primeiro, segundo = self.pedidos
+        self.assertEqual((primeiro["key"], primeiro["step"], primeiro["resume"]), ("turno-1", "conversa", None))
+        self.assertIn("O que este repo faz?", primeiro["prompt"])
+        self.assertIn("Modo edição", primeiro["prompt"])
+        # O segundo turno manda só a mensagem nova na sessão do primeiro; o completo (sessão nova) traz o histórico.
+        self.assertEqual((segundo["prompt"], segundo["resume"], segundo["resume_agent"]), ("Troque o 500 por 400.", "s1", "claude"))
+        self.assertIn("Olá, li o README.", segundo["completo"])
+        c = cp.get_conversa(job_id)
+        self.assertEqual((c["status"], c["diff_stat"]), ("conversa", " src/app.js | 2 +-"))
+        self.assertEqual(c["mensagens"][-1]["info"]["arquivos"], ["src/app.js"])
+
+    def test_turno_rodando_recusa_outra_mensagem(self):
+        job_id = cp.criar(cp.ConversaInput(repo="demo"))["id"]
+        self.db.set_job(job_id, status="running")
+        with self.assertRaises(HTTPException) as e:
+            cp.enviar(job_id, cp.MensagemInput(texto="oi"))
+        self.assertEqual(e.exception.status_code, 409)
+
+    def test_falha_volta_para_a_pessoa(self):
+        from app.graph import StepFailed
+        with self.despacho(StepFailed("turno-1: provedor recusou")):
+            job_id = cp.criar(cp.ConversaInput(repo="demo", mensagem="oi"))["id"]
+        c = cp.get_conversa(job_id)
+        self.assertEqual((c["status"], c["mensagens"][-1]["autor"]), ("conversa", "erro"))
+        self.assertIn("provedor recusou", c["mensagens"][-1]["texto"])
+
+    def test_teto_segura_o_turno_e_a_conversa_continua(self):
+        from app.graph import Cancelled
+
+        def parado(job, key, step, extra, timeout_s=0):
+            self.db.set_job(job["id"], status="budget_exceeded")
+            self.db.event(job["id"], "warn", "turno-1: o job já gastou US$ 5.00", "turno-1")
+            raise Cancelled(key)
+        with mock.patch("app.graph.dispatch", side_effect=parado):
+            job_id = cp.criar(cp.ConversaInput(repo="demo", mensagem="oi"))["id"]
+        c = cp.get_conversa(job_id)
+        self.assertEqual(c["status"], "conversa")
+        self.assertIn("US$ 5.00", c["mensagens"][-1]["texto"])
+
+    def test_encerrar(self):
+        job_id = cp.criar(cp.ConversaInput(repo="demo"))["id"]
+        self.assertEqual(cp.encerrar(job_id)["status"], "encerrada")
+        with self.assertRaises(HTTPException):
+            cp.enviar(job_id, cp.MensagemInput(texto="oi"))
+        self.assertEqual([c["id"] for c in cp.list_conversas()], [job_id])
+
+    def test_retomar_depois_do_reinicio_roda_o_turno_pendente(self):
+        job_id = cp.criar(cp.ConversaInput(repo="demo"))["id"]
+        self.db.q("INSERT INTO conversa_mensagens (job_id, turno, autor, texto) VALUES (%s, 1, 'pessoa', 'oi')", job_id)
+        self.db.set_job(job_id, status="running", current_step="turno-1")
+        with self.despacho({"resposta": "oi!", "session": "s"}):
+            cp.retomar(job_id)
+        self.assertEqual(self.mensagens(job_id), [(1, "pessoa"), (1, "agente")])
+        self.assertEqual(self.pedidos[0]["key"], "turno-1")
+
+    def test_virar_job_leva_o_pedido_e_o_checkpoint(self):
+        with self.despacho({"resposta": "Troquei o 500 por 400 em src/app.js.", "session": "s1", "diff_stat": " src/app.js | 2 +-"}):
+            job_id = cp.criar(cp.ConversaInput(repo="demo", agente="claude", mensagem="Troque o 500 por 400."))["id"]
+        self.db.q("INSERT INTO job_checkpoints (job_id, base, patch, task_key) VALUES (%s, 'abc', 'diff --git a/x b/x', 'turno-1')", job_id)
+        with mock.patch("app.conducao.start") as start:
+            novo = cp.virar_job(job_id, cp.VirarJobInput())["id"]
+        start.assert_called_once_with(novo, None)
+        job = self.db.one("SELECT title, issue, agent, ticket FROM jobs WHERE id = %s", novo)
+        self.assertEqual((job["title"], job["agent"], job["ticket"]["conversa"]), ("Troque o 500 por 400.", "claude", job_id))
+        self.assertIn("- (turno 1) Troque o 500 por 400.", job["issue"])
+        self.assertIn("Troquei o 500 por 400", job["issue"])
+        self.assertIn("src/app.js | 2 +-", job["issue"])
+        self.assertEqual(self.db.one("SELECT base, patch FROM job_checkpoints WHERE job_id = %s", novo), {"base": "abc", "patch": "diff --git a/x b/x"})
+        c = cp.get_conversa(job_id)
+        self.assertEqual((c["status"], c["virou_job"], c["mensagens"][-1]["autor"]), ("encerrada", novo, "sistema"))
+        self.assertEqual(cp.diff(job_id), "diff --git a/x b/x")
+        with self.assertRaises(HTTPException):
+            cp.virar_job(job_id, cp.VirarJobInput())
+
+    def test_virar_job_sem_pedido_recusa(self):
+        job_id = cp.criar(cp.ConversaInput(repo="demo"))["id"]
+        with self.assertRaises(HTTPException) as e:
+            cp.virar_job(job_id, cp.VirarJobInput())
+        self.assertEqual(e.exception.status_code, 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

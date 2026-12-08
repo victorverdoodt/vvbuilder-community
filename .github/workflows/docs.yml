@@ -1,0 +1,63 @@
+name: docs
+
+# O README, o AGENTS.md e as páginas saem do projeto VVPost em vvpost/ (vvpost docs files; fontes em vvpost/docs/repo/),
+# com o CLI do VVPost Community montado da fonte. A página das variáveis sai de scripts/variaveis.py. Quando algo muda,
+# este job faz o commit no mesmo branch; o push com o GITHUB_TOKEN não dispara outro workflow, então não há laço.
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'vvpost/**'
+      - '**.md'
+      - 'orchestrator/app/config.py'
+      - 'worker/vvbuilder_worker/config.py'
+      - 'scripts/variaveis.py'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regenerar:
+    name: Regenerar a documentação
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: victorverdoodt/vvpost-community
+          path: .vvpost
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: CLI do VVPost
+        working-directory: .vvpost
+        run: npm ci --ignore-scripts && npm run build
+      - name: Gerar
+        run: |
+          python scripts/variaveis.py > vvpost/docs/variaveis.md
+          node .vvpost/out/main/cli.js docs files --workspace vvpost
+      - name: Commit do que mudou
+        run: |
+          git add -A -- '*.md' docs/assets
+          if git diff --cached --quiet; then
+            echo "Documentação em dia com o projeto."
+            exit 0
+          fi
+          git diff --cached --stat
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Documentação gerada pelo VVPost (vvpost docs files)"
+          git pull --rebase origin "$GITHUB_REF_NAME"  # o commit da versão pode ter entrado antes
+          git push origin "HEAD:$GITHUB_REF_NAME"
+      - name: Conferência
+        run: node .vvpost/out/main/cli.js docs files --workspace vvpost --check

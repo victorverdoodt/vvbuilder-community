@@ -1,0 +1,55 @@
+# Os testes do orquestrador e do worker e a fumaça (scripts/fumaca.py): os dois processos sobem como o Compose os sobe,
+# com toda variável opcional vazia, e conversam.
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: vvbuilder
+          POSTGRES_PASSWORD: vvbuilder
+          POSTGRES_DB: vvbuilder
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U vvbuilder" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://vvbuilder:vvbuilder@localhost:5432/vvbuilder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: orchestrator/requirements.txt
+      # O node da imagem do worker (o benchmark roda os oráculos com ele).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Dependências do orquestrador
+        run: python -m pip install -r orchestrator/requirements.txt
+      # Com VVBUILDER_TEST_DB, os cenários de ponta a ponta do ciclo de projeto (test_ciclo_projeto.py) rodam no Postgres
+      # do job (o banco é apagado a cada cenário; a fumaça vem depois e o recria).
+      - name: Testes do orquestrador
+        working-directory: orchestrator
+        env:
+          VVBUILDER_TEST_DB: postgresql://vvbuilder:vvbuilder@localhost:5432/vvbuilder
+        run: python -m unittest discover tests
+      - name: Testes do worker
+        working-directory: worker
+        run: python -m unittest discover tests
+      - name: Fumaça (orquestrador e worker com as variáveis do compose vazias)
+        run: python scripts/fumaca.py

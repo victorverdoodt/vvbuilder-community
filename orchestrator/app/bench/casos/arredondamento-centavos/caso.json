@@ -1,0 +1,19 @@
+{
+  "id": "arredondamento-centavos",
+  "titulo": "Total do carrinho com dízima (30.299999999999997)",
+  "nivel": "média",
+  "categoria": "numérico",
+  "issue": "O app mostra `R$ 30.299999999999997` no total. Carrinho: 1 caderno (P1), 1 caneta (P2) e 1 estojo (P5). O `POST /carrinho/total` devolve `subtotal` e `total` com sobra de ponto flutuante. Os valores têm que vir em centavos exatos (duas casas), também no total dos pedidos criados.",
+  "bug": [
+    {
+      "arquivo": "src/carrinho.js",
+      "de": "  subtotal = centavos(subtotal)\n",
+      "para": ""
+    },
+    {
+      "arquivo": "src/carrinho.js",
+      "de": "total: centavos(subtotal - desconto + frete)",
+      "para": "total: subtotal - desconto + frete"
+    }
+  ]
+}

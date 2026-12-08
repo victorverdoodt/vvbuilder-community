@@ -1,0 +1,63 @@
+## Escolher o modelo pela tarefa: o agente Automático
+
+Com o agente **Automático** (`auto`, no painel, nas regras ou na esteira), o roteador (`orchestrator/app/roteador.py`)
+escolhe a CLI e o modelo de cada passo: tarefa simples vai para um modelo barato, complexa para um forte, e a correção
+que não sai sobe de nível. Escolher não custa chamada de modelo.
+
+| Passo | Nível |
+| --- | --- |
+| Planner | `media`; o plano termina com `Complexidade: simples \| média \| complexa` |
+| Coder | etiqueta do ticket ou marcador na issue (`vvbuilder:simples`, `vvbuilder:media`, `vvbuilder:complexa`), senão `complexa` num conflito de merge, senão a linha do Planner, senão o texto da issue (segurança, migração, auth, concorrência, vários serviços puxam para cima; texto, rótulo, renomear, numa issue curta, puxam para baixo), e `media` na dúvida |
+| Fixer | o do Coder; tarefa `simples` que falhou nos gates sobe um nível já na 1ª correção, e da 2ª em diante cada rodada sobe um, até o teto (`maxima`) |
+| Revisor | os candidatos do Revisor (`claude-code:claude-sonnet-5-5`, `opencode:deepseek/deepseek-v4-pro`, `opencode:opencode-go/deepseek-v4-pro`), depois `media`, de preferência numa CLI diferente da que escreveu o código e, sem outra, noutro modelo. Vale também no job de projeto sem `modelo_revisor` |
+| Análise de sinal do VVCloud | `complexa` |
+
+| Nível | Candidatos padrão, em ordem |
+| --- | --- |
+| `simples` | `opencode:opencode-go/deepseek-v4.1-flash`, `opencode:deepseek/deepseek-flash`, `claude-code:claude-haiku-5-5` |
+| `media` | `opencode:opencode-go/deepseek-v4-pro`, `opencode:deepseek/deepseek-v4-pro`, `claude-code:claude-sonnet-5-5` |
+| `complexa` | `claude-code:claude-opus-5-5` |
+| `maxima` | `claude-code:claude-fable-5-1` (só pela escalada) |
+
+O DeepSeek escreve e o Sonnet revisa: no DW3 (102 jobs de item, 31/10 a 04/11) o Sonnet custou US$ 6,54 por item
+entregue no Coder, contra US$ 0,87 a 0,95 do DeepSeek, sem entregar mais; no Revisor, o DeepSeek deixou passar 6
+aprovações erradas e o Sonnet nenhuma. Sem saldo na conta do Claude, o Revisor cai no v4-pro.
+
+Fallback: candidato cuja CLI não está pronta no worker do job, ou, no OpenCode, cujo provedor não tem chave (o worker
+diz o nome das chaves que tem, nunca o valor) ou cujo modelo não está na lista de `opencode models` do worker, fica de
+fora; sem ninguém no nível, vale o de cima até o teto e depois o de baixo. Quando a cota acaba ou a chave é recusada, o
+worker falha o passo com `provedor: ...` e o passo roda de novo no próximo candidato (`<passo>-r2`, até
+`graph.ROTEADOR_TENTATIVAS`, padrão 3); a conta recusada (a chave da CLI, ou o provedor no OpenCode) fica de fora do
+resto do job. Quando a CLI sai sem fazer nada porque não conhece o modelo (o OpenCode só diz "Unexpected server error"),
+o worker falha com `provedor: ... recusou o modelo` e só aquele modelo sai do job; vale também para o Revisor. O Fixer só continua a sessão da rodada anterior quando a CLI
+é a mesma. Cada escolha fica no job (`result.rotas`: CLI, modelo, nível e motivo), na trilha e no Resumo da execução.
+
+Os níveis e o teto mudam nas regras do painel (Agentes e regras, ou `PUT /api/settings` com
+`{"roteador": {"niveis": {"simples": ["opencode:deepseek/deepseek-flash"]}, "teto": "complexa", "revisor": ["opencode:deepseek/deepseek-v4-pro"]}}`;
+o nível que não vem segue o padrão, e `"revisor": []` deixa o Revisor só com o nível médio) e, por repositório, num agente da esteira com `cli: auto`:
+
+```yaml
+agentes:
+  economico:
+    cli: auto
+    niveis:
+      simples: [opencode:deepseek/deepseek-flash]
+      complexa: [claude-code:claude-opus-5-5, opencode:deepseek/deepseek-v4-pro]
+    teto: complexa
+```
+
+No benchmark, `auto` é mais um agente da rodada: o roteador contra cada modelo fixo, nos mesmos casos.
+
+**Condutância das rotas (modo sombra).** `GET /api/roteador/condutancia` (`orchestrator/app/condutancia.py`, aba *Rotas
+do roteador* da mesa dos alvos, na Esteira com a lente núcleo) mede, por passo e nível (`code/simples`, `plan/media`, `fix/complexa`, `critique/media`), quanto cada candidato entrega e custa, e qual um roteador
+adaptativo (Thompson Sampling com decaimento) escolheria. Não muda nenhuma escolha. Entram os jobs roteados (`auto`, a
+rota gravada, peso 1), os de modelo fixo (o modelo de cada passo pelo `agent_runs`, no nível que o roteador teria dado,
+peso 0,5; o modelo que não é candidato desse nível entra no mais perto em que é, e o que não é candidato de nenhum
+aparece em `fora_dos_candidatos`) e o benchmark; cada braço mostra a quebra `roteado`, `fixo` e `benchmark`. A escolha
+do adaptativo sem nenhuma amostra do escolhido vem como `pelo_prior` (exploração), não como troca. O Coder responde pelo job inteiro
+(o Planner e o Revisor levam o mesmo resultado; a correção vale 1 se o job foi entregue):
+entregue de primeira vale 1, entregue depois de correção ou retomada 0,5, recusado ou parado nos gates 0 (falha de passo
+e cancelamento não contam); no benchmark, acertou 1, barrada 0,5, não corrigiu 0 e entrega errada 0 com peso 2, e o caso
+com modelo fixo entra em todo nível em que o modelo é candidato. Cada resultado perde metade do peso a cada 30 dias; sem
+dado, o primeiro da lista começa na frente (Beta(3, 1) contra Beta(1, 1)); nota = entrega − 0,2 × custo do job ÷ US$ 0,50.
+O contexto diz `trocaria` quando outro candidato passou o primeiro da lista e `explora` no que receberia o piso de 10%.

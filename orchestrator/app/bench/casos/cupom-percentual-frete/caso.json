@@ -1,0 +1,14 @@
+{
+  "id": "cupom-percentual-frete",
+  "titulo": "Cupom de 10% dá desconto também no frete",
+  "nivel": "média",
+  "categoria": "lógica",
+  "issue": "Com o cupom `DEZ` (10%) num carrinho de 2 cadernos (P1, subtotal R$ 25,80), o desconto veio R$ 4,08 e o total R$ 36,72. Pela regra, o desconto do cupom vale só sobre os produtos (R$ 2,58), o frete de R$ 15 não tem desconto, e o total seria R$ 38,22.",
+  "bug": [
+    {
+      "arquivo": "src/carrinho.js",
+      "de": "desconto = cupom.tipo === 'percentual' ? centavos((subtotal * cupom.valor) / 100) : Math.min(cupom.valor, subtotal)\n  }\n\n  const frete = subtotal >= FRETE_GRATIS_A_PARTIR_DE ? 0 : FRETE",
+      "para": "desconto = cupom.tipo === 'percentual' ? centavos(((subtotal + (subtotal >= FRETE_GRATIS_A_PARTIR_DE ? 0 : FRETE)) * cupom.valor) / 100) : Math.min(cupom.valor, subtotal)\n  }\n\n  const frete = subtotal >= FRETE_GRATIS_A_PARTIR_DE ? 0 : FRETE"
+    }
+  ]
+}

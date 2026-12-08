@@ -1,0 +1,24 @@
+#!/bin/sh
+# Narração offline com o Piper (camada kit-video): lê o texto da entrada padrão (ou de --texto arquivo) e grava um WAV.
+#   echo "texto" | vv-falar --saida fala.wav [--voz pt_BR-faber-medium]
+#   vv-falar --texto roteiro.txt --saida fala.wav
+# As vozes ficam em /opt/video/vozes/<voz>.onnx (+ .onnx.json); a padrão é a pt-BR da imagem.
+set -eu
+VOZ="${VV_PIPER_VOZ:-pt_BR-faber-medium}"
+SAIDA=""
+TEXTO=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --saida) SAIDA="$2"; shift 2 ;;
+    --voz) VOZ="$2"; shift 2 ;;
+    --texto) TEXTO="$2"; shift 2 ;;
+    *) echo "uso: vv-falar --saida arquivo.wav [--voz nome]" >&2; exit 2 ;;
+  esac
+done
+[ -n "$SAIDA" ] || { echo "falta --saida" >&2; exit 2; }
+MODELO="/opt/video/vozes/$VOZ.onnx"
+[ -f "$MODELO" ] || { echo "voz $VOZ não está na imagem (ls /opt/video/vozes)" >&2; exit 3; }
+if [ -n "$TEXTO" ]; then
+  exec /opt/video/bin/piper --model "$MODELO" --output_file "$SAIDA" < "$TEXTO"
+fi
+exec /opt/video/bin/piper --model "$MODELO" --output_file "$SAIDA"

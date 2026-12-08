@@ -1,0 +1,76 @@
+{
+  "app": {
+    "command": [
+      "python3",
+      "-m",
+      "uvicorn",
+      "--app-dir",
+      "orchestrator",
+      "app.main:app",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "{{port}}"
+    ],
+    "env": {
+      "DATABASE_URL": "{{postgres.url}}"
+    },
+    "health": "/api/state"
+  },
+  "services": {
+    "postgres": {}
+  },
+  "test": {
+    "command": [
+      "sh",
+      "-c",
+      "cd orchestrator && python3 -m unittest discover tests && cd ../worker && python3 -m unittest discover tests"
+    ],
+    "env": {
+      "VVBUILDER_TEST_DB": "{{postgres.url}}",
+      "DATABASE_URL": "{{postgres.url}}"
+    },
+    "timeoutSeconds": 1200,
+    "grupos": [
+      {
+        "nome": "orquestrador",
+        "depende": [
+          "orchestrator/**"
+        ],
+        "command": [
+          "sh",
+          "-c",
+          "cd orchestrator && python3 -m unittest discover tests"
+        ],
+        "env": {
+          "VVBUILDER_TEST_DB": "{{postgres.url}}",
+          "DATABASE_URL": "{{postgres.url}}"
+        }
+      },
+      {
+        "nome": "worker",
+        "depende": [
+          "worker/**",
+          "samples/**"
+        ],
+        "command": [
+          "sh",
+          "-c",
+          "cd worker && python3 -m unittest discover tests"
+        ]
+      }
+    ]
+  },
+  "forma": {
+    "tetoKb": 40,
+    "pastas": [
+      "orchestrator",
+      "worker",
+      "scripts",
+      "reviewbench"
+    ],
+    "extensoes": [
+      ".py"
+    ]
+  }
+}

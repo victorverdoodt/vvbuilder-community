@@ -1,0 +1,14 @@
+{
+  "id": "estoque-pedido-recusado",
+  "titulo": "Pedido recusado por falta de estoque baixa o estoque dos outros itens",
+  "nivel": "difícil",
+  "categoria": "consistência",
+  "issue": "Um pedido com 2 cadernos (P1) e 5 mochilas (P3, só há 2) volta 422 `estoque insuficiente para P3`, como esperado. Mas depois disso o estoque do caderno caiu de 10 para 8, sem pedido nenhum criado. Pedido recusado não pode mudar nada.",
+  "bug": [
+    {
+      "arquivo": "src/pedidos.js",
+      "de": "  for (const [id, quantidade] of quantidades) {\n    const produto = dados.produtos.find((p) => p.id === id)\n    if (produto.estoque < quantidade) throw new ErroDeValidacao(`estoque insuficiente para ${id}`, 422)\n  }\n  for (const [id, quantidade] of quantidades) {\n    dados.produtos.find((p) => p.id === id).estoque -= quantidade\n  }\n",
+      "para": "  for (const [id, quantidade] of quantidades) {\n    const produto = dados.produtos.find((p) => p.id === id)\n    if (produto.estoque < quantidade) throw new ErroDeValidacao(`estoque insuficiente para ${id}`, 422)\n    produto.estoque -= quantidade\n  }\n"
+    }
+  ]
+}

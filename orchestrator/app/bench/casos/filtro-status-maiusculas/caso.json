@@ -1,0 +1,14 @@
+{
+  "id": "filtro-status-maiusculas",
+  "titulo": "Filtro de status recusa \"Pago\" com maiúscula",
+  "nivel": "fácil",
+  "categoria": "entrada",
+  "issue": "O backoffice manda o filtro do jeito que mostra na tela: `GET /pedidos?status=Pago`. A API responde 400 `status inválido: Pago`, mas a documentação diz que o filtro não diferencia maiúsculas de minúsculas. `?status=pago` funciona.",
+  "bug": [
+    {
+      "arquivo": "src/pedidos.js",
+      "de": "const s = String(status).toLowerCase()",
+      "para": "const s = String(status)"
+    }
+  ]
+}

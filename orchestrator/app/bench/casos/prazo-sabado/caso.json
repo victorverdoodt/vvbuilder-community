@@ -1,0 +1,15 @@
+{
+  "id": "prazo-sabado",
+  "titulo": "Prazo de entrega conta o sábado como dia útil",
+  "nivel": "média",
+  "categoria": "datas",
+  "issue": "Pedido feito na sexta-feira 30/10/2026 com 1 dia útil de prazo: `GET /entrega/prazo?data=2026-10-30&dias=1` promete sábado (`2026-10-31`). O certo é segunda, 02/11. Dias úteis são de segunda a sexta.",
+  "bug": [
+    {
+      "arquivo": "src/entrega.js",
+      "de": "if (semana !== 0 && semana !== 6) contados++",
+      "para": "if (semana !== 0) contados++"
+    }
+  ],
+  "simulado": "erra"
+}

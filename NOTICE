@@ -1,0 +1,7 @@
+VVBuilder Community
+Copyright 2026 Victor Verdoodt
+
+Este produto é licenciado sob a Apache License 2.0 (veja LICENSE).
+
+As imagens do orquestrador e do worker instalam dependências de terceiros (requirements.txt, o CLI do VVPost Community e
+as CLIs de agente) sob as licenças delas: MIT, BSD, Apache 2.0 ou equivalentes.

@@ -1,0 +1,55 @@
+name: versao
+
+# Cada merge na main sobe a versão sozinho: patch por padrão, minor ou major quando o título do PR (a mensagem do commit
+# do merge) traz [minor] ou [major]. Grava o VERSION, cria a tag vX.Y.Z e o release com as notas geradas pelo GitHub.
+# O commit e a tag feitos com o GITHUB_TOKEN não disparam outro workflow.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: versao
+  cancel-in-progress: false
+
+jobs:
+  subir:
+    name: Subir a versão
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Próxima versão
+        id: versao
+        env:
+          MENSAGEM: ${{ github.event.head_commit.message }}
+        run: |
+          atual=$(cat VERSION)
+          if ! git ls-remote --exit-code --tags origin "refs/tags/v$atual" >/dev/null; then
+            echo "nova=$atual" >> "$GITHUB_OUTPUT"  # a versão do VERSION ainda não saiu: sai ela, sem subir
+            exit 0
+          fi
+          IFS=. read -r major minor patch <<< "$atual"
+          if grep -qi '\[major\]' <<< "$MENSAGEM"; then major=$((major + 1)); minor=0; patch=0
+          elif grep -qi '\[minor\]' <<< "$MENSAGEM"; then minor=$((minor + 1)); patch=0
+          else patch=$((patch + 1)); fi
+          echo "nova=$major.$minor.$patch" >> "$GITHUB_OUTPUT"
+      - name: Commit, tag e release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOVA: ${{ steps.versao.outputs.nova }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if [ "$(cat VERSION)" != "$NOVA" ]; then
+            echo "$NOVA" > VERSION
+            git commit -am "Versão $NOVA"
+            git pull --rebase origin main  # o commit da documentação pode ter entrado antes
+            git push origin HEAD:main
+          fi
+          git tag "v$NOVA"
+          git push origin "v$NOVA"
+          gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="v$NOVA" -f name="v$NOVA" -F generate_release_notes=true --silent
+          echo "Versão $NOVA lançada." >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,14 @@
+{
+  "id": "frete-gratis-limite",
+  "titulo": "Compra de exatamente R$ 200 paga frete",
+  "nivel": "fácil",
+  "categoria": "lógica",
+  "issue": "A regra da loja é frete grátis em compras **a partir de** R$ 200 (subtotal dos produtos). Uma cliente comprou 4 garrafas (P4, R$ 50 cada), subtotal R$ 200,00, e o `POST /carrinho/total` cobrou R$ 15 de frete (total 215). Acima de 200 funciona.",
+  "bug": [
+    {
+      "arquivo": "src/carrinho.js",
+      "de": "subtotal >= FRETE_GRATIS_A_PARTIR_DE",
+      "para": "subtotal > FRETE_GRATIS_A_PARTIR_DE"
+    }
+  ]
+}

@@ -1,0 +1,175 @@
+{
+  "$schema": "https://vvpost.dev/schemas/v1/connector.json",
+  "id": "pedidos",
+  "name": "Pedidos",
+  "version": "1.0.0",
+  "description": "API de pedidos da demo-api.",
+  "config": {
+    "baseUrl": "{{BASE_URL}}",
+    "auth": {
+      "type": "bearer",
+      "token": "{{API_TOKEN}}"
+    }
+  },
+  "endpoints": [
+    {
+      "id": "health",
+      "name": "Saúde",
+      "description": "Verificação de saúde, sem autenticação.",
+      "method": "GET",
+      "path": "/health",
+      "scenarios": [
+        {
+          "id": "ok",
+          "name": "Responde ok",
+          "assertions": [
+            {
+              "target": "status",
+              "operator": "equals",
+              "expected": 200
+            },
+            {
+              "target": "body.status",
+              "operator": "equals",
+              "expected": "ok"
+            }
+          ]
+        }
+      ],
+      "examples": [
+        {
+          "id": "ok",
+          "name": "Saudável",
+          "status": 200,
+          "body": {
+            "status": "ok"
+          },
+          "schema": {
+            "type": "object",
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "listar",
+      "name": "Listar pedidos",
+      "description": "Lista todos os pedidos.",
+      "method": "GET",
+      "path": "/pedidos",
+      "scenarios": [
+        {
+          "id": "ok",
+          "name": "Lista com token",
+          "assertions": [
+            {
+              "target": "status",
+              "operator": "equals",
+              "expected": 200
+            },
+            {
+              "target": "body.itens",
+              "operator": "exists"
+            }
+          ]
+        },
+        {
+          "id": "sem-token",
+          "name": "Sem token devolve 401",
+          "overrides": {
+            "headers": null
+          },
+          "assertions": [
+            {
+              "target": "status",
+              "operator": "equals",
+              "expected": 401
+            }
+          ]
+        }
+      ],
+      "examples": [
+        {
+          "id": "ok",
+          "name": "Lista",
+          "status": 200,
+          "body": {
+            "itens": [
+              {
+                "id": "1001",
+                "cliente": "Ana",
+                "total": 150.5,
+                "status": "pago"
+              }
+            ]
+          },
+          "schema": {
+            "type": "object",
+            "required": [
+              "itens"
+            ],
+            "properties": {
+              "itens": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "cliente",
+                    "total",
+                    "status"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "cliente": {
+                      "type": "string"
+                    },
+                    "total": {
+                      "type": "number"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pago",
+                        "pendente",
+                        "enviado"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "nao-autorizado",
+          "name": "Sem token",
+          "status": 401,
+          "body": {
+            "erro": "não autorizado"
+          },
+          "schema": {
+            "type": "object",
+            "required": [
+              "erro"
+            ],
+            "properties": {
+              "erro": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

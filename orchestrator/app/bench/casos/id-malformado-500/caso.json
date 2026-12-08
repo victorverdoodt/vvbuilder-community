@@ -1,0 +1,14 @@
+{
+  "id": "id-malformado-500",
+  "titulo": "Id malformado em GET /pedidos/{id} dá erro 500",
+  "nivel": "média",
+  "categoria": "robustez",
+  "issue": "O VVCloud abriu um alerta de erros 500: `GET /pedidos/%E0%A4` responde 500 `erro interno`, e o log mostra `URIError: URI malformed`. Id malformado é erro de quem chamou: tem que ser 400 com `{ erro }`, sem 500 e sem log de erro.",
+  "bug": [
+    {
+      "arquivo": "src/app.js",
+      "de": "      let id\n      try {\n        id = decodeURIComponent(porId[1])\n      } catch {\n        return json(res, 400, { erro: 'id inválido' })\n      }\n      const pedido = buscarPedido(dados, id)\n",
+      "para": "      const pedido = buscarPedido(dados, decodeURIComponent(porId[1]))\n"
+    }
+  ]
+}

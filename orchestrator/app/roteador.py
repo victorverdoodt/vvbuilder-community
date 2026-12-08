@@ -1,0 +1,355 @@
+"""Roteador de modelo: o job com o agente "auto" escolhe, a cada passo, a CLI e o modelo pela dificuldade da tarefa.
+
+Tarefa simples vai para um modelo barato, complexa para um forte, e a correção que não sai sobe de nível. A escolha
+não custa chamada de modelo: o sinal principal é o Planner, que já leu o código e fecha o plano com
+"Complexidade: simples | média | complexa".
+
+Nível do Coder, nesta ordem:
+    1. etiqueta no ticket ou marcador no texto da issue: vvbuilder:simples, vvbuilder:media, vvbuilder:complexa
+    2. job de conflito de merge: complexa
+    3. a linha "Complexidade:" do plano
+    4. sem plano (plan_step = nunca) ou sem a linha: o texto da issue (HEURISTICA_*), e "media" na dúvida
+
+Os outros passos: Planner e Revisor em "media", análise de sinal do VVCloud em "complexa". O Fixer parte do nível do
+Coder: tarefa simples que falhou nos gates sobe um nível já na primeira correção; da segunda correção em diante, sobe
+um nível por rodada, até o teto (padrão "maxima"). O Revisor tem candidatos próprios, antes dos níveis (REVISOR_PADRAO:
+o Sonnet e, sem ele, o DeepSeek v4-pro; chave "revisor" das regras), e prefere uma CLI diferente da que escreveu o
+código e, sem outra, um modelo diferente. Vale também no job de projeto sem modelo_revisor no item nem no projeto.
+
+Cada nível é uma lista de candidatos "cli:modelo" em ordem de preferência (NIVEIS_PADRAO; as regras do painel, chave
+"roteador", e o agente da esteira com cli: auto trocam os níveis). Fallback: o candidato cuja CLI não está pronta no
+worker do job (ou em nenhum worker vivo, antes de o job ter máquina), cujo provedor não tem chave ou, no OpenCode, cujo
+modelo não está na lista de `opencode models` do worker, fica de fora; sem candidato no nível, vale o de cima até o
+teto e depois o de baixo. O passo que falha porque a cota acabou ou a chave foi recusada ("provedor: ..." do worker)
+roda de novo no próximo candidato (graph.dispatch), sem nenhum candidato da mesma conta; o que falha porque o modelo
+não existe ("... recusou o modelo") tira só aquele candidato.
+"""
+
+from __future__ import annotations
+
+import re
+import time
+
+from . import cotas, db, limites
+
+AUTO = "auto"
+NIVEIS = ("simples", "media", "complexa", "maxima")
+NIVEIS_PADRAO: dict[str, list[str]] = {
+    # O DeepSeek pela assinatura do OpenCode (Go) vem antes do mesmo modelo pela chave do DeepSeek: sem OPENCODE_API_KEY
+    # no worker, o candidato do Go fica de fora e vale o de baixo.
+    "simples": ["opencode:opencode-go/deepseek-v4.1-flash", "opencode:deepseek/deepseek-flash", "claude-code:claude-haiku-5-5"],
+    # O DeepSeek também no médio: no DW3 (102 jobs de item, 31/10 a 04/11) o Sonnet custou US$ 6,54 por item entregue
+    # contra US$ 0,87 a 0,95 do DeepSeek, sem entregar mais. O Sonnet fica de reserva do nível.
+    "media": ["opencode:opencode-go/deepseek-v4-pro", "opencode:deepseek/deepseek-v4-pro", "claude-code:claude-sonnet-5-5"],
+    "complexa": ["claude-code:claude-opus-5-5"],
+    "maxima": ["claude-code:claude-fable-5-1"],
+}
+# Os candidatos do Revisor, antes dos níveis: um modelo forte que não escreveu o código. No DW3, o DeepSeek no Revisor
+# deixou passar 6 aprovações erradas, pegas à mão; o Sonnet, nenhuma. Sem saldo ou sem chave do Sonnet, vale o v4-pro.
+# Nenhum pronto: o nível médio, como antes.
+REVISOR_PADRAO = ["claude-code:claude-sonnet-5-5", "opencode:deepseek/deepseek-v4-pro", "opencode:opencode-go/deepseek-v4-pro"]
+CLIS = ("claude-code", "codex", "gemini", "opencode", "simulado")
+CANDIDATO = re.compile(r"^(claude-code|codex|gemini|opencode|simulado|acp-[a-z0-9][\w.-]{0,40})(?::([\w.:/@-]{1,100}))?$")
+# Passos em que o roteador escolhe. O Revisor (critique) escolhe pelo graph.reviewer_for.
+PASSOS = ("plan", "code", "fix", "analyze", "conversa")
+NIVEL_DO_PASSO = {"plan": "media", "critique": "media", "analyze": "complexa", "conversa": "media"}
+# Provedor do modelo do OpenCode ("deepseek/deepseek-flash") e a chave que o worker precisa ter.
+CHAVE_DO_PROVEDOR = {"deepseek": "DEEPSEEK_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY",
+                     "openrouter": "OPENROUTER_API_KEY", "google": "GOOGLE_GENERATIVE_AI_API_KEY",
+                     "opencode-go": "OPENCODE_API_KEY", "opencode": "OPENCODE_API_KEY", "nvidia": "NVIDIA_API_KEY"}
+
+PLANO = re.compile(r"complexidade\s*[:=]\s*\**\s*(simples|m[ée]dia|complexa)", re.I)
+MARCADOR = re.compile(r"\bvvbuilder:(simples|m[ée]dia|complexa)\b", re.I)
+HEURISTICA_COMPLEXA = re.compile(
+    r"seguran[çc]a|vulnerab|autentica|autoriza[çc]|permiss[õo]|criptograf|migra[çc][ãa]o|migration|concorr[êe]ncia|"
+    r"race condition|deadlock|transa[çc][ãa]o|arquitetura|refator|desempenho|performance|v[áa]rios servi[çc]os|"
+    r"multi-?tenant|vazamento|idempot", re.I)
+HEURISTICA_SIMPLES = re.compile(
+    r"\btypo\b|erro de digita[çc][ãa]o|ortografia|\btexto\b|r[óo]tulo|\blabel\b|renomear|\breadme\b|coment[áa]rio|"
+    r"documenta[çc][ãa]o|\bcopy\b|tradu[çc][ãa]o|\bbump\b|\bcor\b|espa[çc]amento|\bícone\b", re.I)
+# Issue grande demais para o modelo barato; pequena o bastante para ele, quando o texto também diz que é simples.
+LONGA = 4000
+CURTA = 800
+
+
+class SemCandidato(Exception):
+    pass
+
+
+def _norm(nivel: str) -> str:
+    n = nivel.lower().replace("é", "e")
+    return n if n in NIVEIS else "media"
+
+
+def _sobe(nivel: str, n: int, teto: str = "maxima") -> str:
+    i = min(NIVEIS.index(nivel) + n, NIVEIS.index(teto))
+    return NIVEIS[max(i, 0)]
+
+
+# ------------------------------------------------------------------ configuração
+
+def validar(cfg) -> dict:
+    """{niveis: {nivel: ["cli:modelo", ...]}, teto: nivel, revisor: ["cli:modelo", ...]}; o que falta vale o padrão.
+    ValueError com o motivo."""
+    if cfg is None:
+        return {}
+    if not isinstance(cfg, dict):
+        raise ValueError("roteador: {niveis: {simples, media, complexa, maxima}, teto}.")
+    extra = set(cfg) - {"niveis", "teto", "revisor"}
+    if extra:
+        raise ValueError(f"roteador: chave desconhecida {', '.join(sorted(extra))} (valem niveis, teto e revisor).")
+    out: dict = {}
+    if "teto" in cfg:
+        if cfg["teto"] not in NIVEIS:
+            raise ValueError(f"roteador.teto: um de {', '.join(NIVEIS)}.")
+        out["teto"] = cfg["teto"]
+    if "niveis" in cfg:
+        nv = cfg["niveis"]
+        if not isinstance(nv, dict) or set(nv) - set(NIVEIS):
+            raise ValueError(f"roteador.niveis: um objeto com {', '.join(NIVEIS)}.")
+        out["niveis"] = {}
+        for k, lista in nv.items():
+            if not isinstance(lista, list) or not lista or len(lista) > 6:
+                raise ValueError(f"roteador.niveis.{k}: de 1 a 6 candidatos \"cli:modelo\".")
+            for c in lista:
+                if not isinstance(c, str) or not CANDIDATO.match(c.strip()):
+                    raise ValueError(f"roteador.niveis.{k}: {c!r} não é \"cli:modelo\" (cli: {', '.join(CLIS)}).")
+            out["niveis"][k] = [c.strip() for c in lista]
+    if "revisor" in cfg:
+        lista = cfg["revisor"]
+        if not isinstance(lista, list) or len(lista) > 6:
+            raise ValueError("roteador.revisor: até 6 candidatos \"cli:modelo\" ([] vai direto ao nível médio).")
+        for c in lista:
+            if not isinstance(c, str) or not CANDIDATO.match(c.strip()):
+                raise ValueError(f"roteador.revisor: {c!r} não é \"cli:modelo\" (cli: {', '.join(CLIS)}).")
+        out["revisor"] = [c.strip() for c in lista]
+    return out
+
+
+def config(repo: str | None, job_id: int | None = None) -> dict:
+    """Os níveis que valem no repositório: o padrão, as regras do painel por cima e o agente da esteira (cli: auto) por cima.
+    Job do benchmark (repositório bench-<caso>) com "roteador" no ticket: o da rodada por cima de tudo (o braço do
+    autoajuste que testa outra ordem de candidatos)."""
+    from . import esteira
+
+    niveis = {k: list(v) for k, v in NIVEIS_PADRAO.items()}
+    teto = "maxima"
+    revisor = list(REVISOR_PADRAO)
+    camadas = [db.settings().get("roteador") or {}]
+    p = esteira.perfil(repo, "desenvolver")
+    if p and p.get("cli") == AUTO:
+        camadas.append(p.get("roteador") or {})
+    if job_id is not None and str(repo or "").startswith("bench-"):
+        ticket = (db.one("SELECT ticket FROM jobs WHERE id = %s", job_id) or {}).get("ticket") or {}
+        if ticket.get("kind") == "benchmark" and isinstance(ticket.get("roteador"), dict):
+            camadas.append(ticket["roteador"])
+    for c in camadas:
+        niveis.update(c.get("niveis") or {})
+        teto = c.get("teto") or teto
+        if isinstance(c.get("revisor"), list):
+            revisor = list(c["revisor"])
+    return {"niveis": niveis, "teto": teto, "revisor": revisor}
+
+
+def candidato(texto: str) -> tuple[str, str | None]:
+    m = CANDIDATO.match(texto.strip())
+    if not m:
+        raise ValueError(texto)
+    return m.group(1), m.group(2) or None
+
+
+# ------------------------------------------------------------------ classificação
+
+def classificar(job: dict, plano: str | None, ticket: dict | None = None) -> tuple[str, str]:
+    """O nível do Coder e o motivo, para o evento do job."""
+    ticket = ticket or {}
+    labels = [str(l).lower() for l in ticket.get("labels") or []]
+    for l in labels:
+        if m := MARCADOR.fullmatch(l):
+            return _norm(m.group(1)), f"etiqueta {l}"
+    if m := MARCADOR.search(job.get("issue") or ""):
+        return _norm(m.group(1)), f"marcador {m.group(0)} na issue"
+    if ticket.get("kind") == "merge_conflict":
+        return "complexa", "conflito de merge"
+    achados = PLANO.findall(plano or "")
+    if achados:
+        return _norm(achados[-1]), "o Planner classificou"
+    texto = f"{job.get('title') or ''}\n{job.get('issue') or ''}"
+    if len(texto) > LONGA:
+        return "complexa", f"issue longa ({len(texto)} caracteres)"
+    if m := HEURISTICA_COMPLEXA.search(texto):
+        return "complexa", f"a issue fala em \"{m.group(0)}\""
+    if len(texto) < CURTA and (m := HEURISTICA_SIMPLES.search(texto)):
+        return "simples", f"issue curta que fala em \"{m.group(0)}\""
+    return "media", "sem sinal claro na issue"
+
+
+def nivel_do_fix(base: str, rodada: int, teto: str = "maxima") -> tuple[str, str]:
+    """O nível da rodada de correção (1, 2, ...) a partir do nível do Coder."""
+    sobe = (rodada - 1) + (1 if base == "simples" else 0)
+    nivel = _sobe(base, sobe, teto)
+    if nivel == base:
+        return nivel, f"correção {rodada}, mesmo nível do Coder"
+    return nivel, f"correção {rodada}, sobe de {base} para {nivel}"
+
+
+# ------------------------------------------------------------------ o que está pronto
+
+def prontos(job_id: int | None) -> dict[str, dict]:
+    """As CLIs prontas no worker do job (ou em qualquer worker vivo, se o job ainda não tem máquina): id → capability."""
+    worker = (db.one("SELECT worker FROM jobs WHERE id = %s", job_id) or {}).get("worker") if job_id else None
+    rows = db.q("SELECT name, info FROM workers WHERE last_seen > now() - interval '60 seconds'")
+    if worker and any(r["name"] == worker for r in rows):
+        rows = [r for r in rows if r["name"] == worker]
+    out: dict[str, dict] = {}
+    for r in rows:
+        for c in (r["info"] or {}).get("capabilities", []):
+            if c.get("installed") and c.get("configured"):
+                out.setdefault(c["id"], c)
+    return out
+
+
+def _pronto(cli: str, model: str | None, caps: dict[str, dict]) -> bool:
+    cap = caps.get(cli)
+    if cap is None:
+        return False
+    if cli != "opencode" or not model or "/" not in model or "keys" not in cap or cap.get("login"):
+        return True  # worker antigo (sem a lista de chaves) ou login do OpenCode: confia na CLI
+    chave = CHAVE_DO_PROVEDOR.get(model.split("/", 1)[0])
+    if chave is not None and chave not in cap["keys"]:
+        return False
+    # Os modelos que o OpenCode do worker conhece (opencode models); worker antigo, sem a lista, confia no nome.
+    return not cap.get("models") or model in cap["models"]
+
+
+def conta(cli: str, model: str | None) -> str:
+    """De quem é a cota: a chave da CLI, ou, no OpenCode, a do provedor do modelo (deepseek/..., anthropic/...)."""
+    if cli == "opencode" and model and "/" in model:
+        return f"opencode:{model.split('/', 1)[0]}"
+    return cli
+
+
+def sem_cota() -> set[str]:
+    """Os provedores com a cota esgotada agora (cotas.ativas: o passo que bateu nela ou o teste da chave no worker,
+    até um teste seguinte passar)."""
+    try:
+        return {c["provedor"] for c in cotas.ativas()}
+    except Exception:  # noqa: BLE001 - sem o aviso, o roteador segue a lista
+        return set()
+
+
+def _perto() -> dict[str, str]:
+    try:
+        return limites.perto()
+    except Exception:  # noqa: BLE001 - sem a leitura, o roteador segue a lista
+        return {}
+
+
+def _outro_no_nivel(lista: list[str], texto: str, sem: set[str], perto: dict[str, str], evitar: set, caps: dict) -> bool:
+    """O plano perto do limite só cede a vez a outro candidato pronto do mesmo nível: perto não é recusado, e descer de
+    nível por isso trocaria o modelo que a tarefa pediu."""
+    return any(t != texto and candidato(t) not in evitar and not esgotado(*candidato(t), sem, perto) and _pronto(*candidato(t), caps)
+               for t in lista)
+
+
+def esgotado(cli: str, model: str | None, sem: set[str], perto: dict[str, str] | None = None) -> bool:
+    """A cota do candidato acabou (sem) ou o provedor disse que a janela do plano está no limite ou perto (perto:
+    limites.perto, pelo nome do portão)."""
+    p = cotas.provedor(cli, model)
+    return p in sem or bool(perto and limites.portao(p) in perto)
+
+
+def escolher(job: dict, nivel: str, motivo: str, evitar: set | None = None, outra_cli: str | None = None,
+             caps: dict[str, dict] | None = None, recusados: set | None = None, sem: set[str] | None = None,
+             revisor: bool = False) -> dict:
+    """O primeiro candidato pronto do nível; sem nenhum, o nível de cima até o teto e depois o de baixo. evitar:
+    candidatos (cli, modelo) que ficam de fora. recusados: candidatos cujo provedor recusou a cota ou a chave; todos os
+    da mesma conta ficam de fora; (cli, modelo, "modelo"), o modelo que não existe, tira só ele. outra_cli: prefere uma CLI diferente (o Revisor).
+    revisor: os candidatos do Revisor (config "revisor") vêm antes dos níveis, com o nível "revisor" na rota."""
+    cfg = config(job.get("repo"), job.get("id"))
+    caps = prontos(job.get("id")) if caps is None else caps
+    recusados = recusados or set()
+    contas = {conta(r[0], r[1]) for r in recusados if len(r) == 2}
+    evitar = {*(evitar or set()), *((r[0], r[1]) for r in recusados)}
+    teto = cfg["teto"]
+    nivel = _norm(nivel)
+    if NIVEIS.index(nivel) > NIVEIS.index(teto):
+        nivel, motivo = teto, f"{motivo}; limitado ao teto {teto}"
+    i = NIVEIS.index(nivel)
+    ordem = [*NIVEIS[i:NIVEIS.index(teto) + 1], *reversed(NIVEIS[:i])]
+    listas = [(n, cfg["niveis"].get(n) or []) for n in ordem]
+    if revisor and cfg.get("revisor"):
+        listas.insert(0, ("revisor", cfg["revisor"]))
+    # A janela do plano no limite ou perto dele (limites.py, o que o provedor diz) só conta quando o chamador não
+    # passa a lista de cotas: o teste que passa sem= decide sozinho.
+    perto = _perto() if sem is None else {}
+    sem = sem_cota() if sem is None else sem
+    # O provedor com a cota esgotada (cotas) fica para o fim: só vale quando nenhum outro candidato está pronto.
+    for pula_sem_cota in ((True, False) if sem or perto else (False,)):
+        for prefere_outra in ((True, False) if outra_cli else (False,)):
+            for n, lista in listas:
+                for texto in lista:
+                    cli, model = candidato(texto)
+                    if (cli, model) in evitar or conta(cli, model) in contas or (prefere_outra and cli == outra_cli) \
+                            or (pula_sem_cota and (esgotado(cli, model, sem) or (esgotado(cli, model, set(), perto)
+                                                                                and _outro_no_nivel(lista, texto, sem, perto, evitar, caps)))) \
+                            or not _pronto(cli, model, caps):
+                        continue
+                    if n == "revisor":
+                        m = f"{motivo}; candidato do Revisor"
+                    elif n == nivel:
+                        m = motivo
+                    else:
+                        m = f"{motivo}; nada pronto em {nivel}, vai {n}"
+                    antes = [candidato(t) for t in lista[:lista.index(texto)]]
+                    pulados = {cotas.provedor(*c) for c in antes if esgotado(*c, sem)}
+                    if pulados:
+                        m += "; cota esgotada em " + ", ".join(sorted(pulados))
+                    if limite := sorted({perto[g] for c in antes if (g := limites.portao(cotas.provedor(*c))) in perto
+                                         and cotas.provedor(*c) not in sem}):
+                        m += "; limite do plano: " + "; ".join(limite)
+                    return {"agent": cli, "model": model, "nivel": n, "motivo": m}
+    tentados = ", ".join(f"{c}:{m}" if m else c for c, m in evitar)
+    raise SemCandidato(f"nenhuma CLI do roteador está pronta para o nível {nivel}"
+                       + (f" (já falharam: {tentados})" if tentados else "") + "; confira as chaves em Agentes e regras")
+
+
+# ------------------------------------------------------------------ registro
+
+def registrar(job_id: int, key: str, rota: dict) -> None:
+    """A escolha de cada passo fica no job (result.rotas) e na trilha de eventos."""
+    rota = {**rota, "em": time.time()}
+    db.q("""UPDATE jobs SET result = jsonb_set(coalesce(result, '{}'), '{rotas}', coalesce(result->'rotas', '{}') || %s),
+            updated_at = now() WHERE id = %s""", db.j({key: rota}), job_id)
+    quem = rota["agent"] + (f" com {rota['model']}" if rota.get("model") else "")
+    db.event(job_id, "info", f"{key}: o roteador escolheu {quem} (nível {rota['nivel']}: {rota['motivo']})", key)
+
+
+def ultima(job_id: int, passos: tuple[str, ...] = ("code", "fix")) -> dict | None:
+    """A rota do último passo que escreveu código (o Revisor evita essa CLI)."""
+    rotas = ((db.one("SELECT result->'rotas' AS r FROM jobs WHERE id = %s", job_id) or {}).get("r")) or {}
+    feitas = [r for k, r in rotas.items() if k.split("-")[0] in passos]
+    return max(feitas, key=lambda r: r.get("em") or 0) if feitas else None
+
+
+def recusar(job_id: int, rota: dict, erro: str | None = None) -> tuple:
+    """O provedor recusou o candidato: ele fica de fora dos próximos passos do mesmo job. Cota ou chave tiram a conta
+    inteira; o modelo que não existe (erro com "recusou o modelo") tira só ele. Devolve a entrada de recusados."""
+    r = (rota["agent"], rota.get("model"), *(("modelo",) if recusa_do_modelo(erro) else ()))
+    db.q("""UPDATE jobs SET result = jsonb_set(coalesce(result, '{}'), '{recusados}', coalesce(result->'recusados', '[]') || %s),
+            updated_at = now() WHERE id = %s""", db.j([list(r)]), job_id)
+    return r
+
+
+def recusados(result: dict | None) -> set:
+    return {tuple(r) for r in ((result or {}).get("recusados") or [])}
+
+
+def recusa_do_provedor(erro: str | None) -> bool:
+    """O passo falhou porque a cota acabou ou a chave foi recusada (agents.ProviderRefused do worker)."""
+    return (erro or "").startswith("provedor:")
+
+
+def recusa_do_modelo(erro: str | None) -> bool:
+    """O provedor (ou a CLI) não conhece o modelo: os outros modelos da mesma conta continuam valendo."""
+    return recusa_do_provedor(erro) and "recusou o modelo" in (erro or "")

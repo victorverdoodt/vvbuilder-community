@@ -1,0 +1,11 @@
+{
+  "name": "loja-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "API de uma loja pequena: produtos, carrinho, pedidos e prazo de entrega. Sem dependências.",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  }
+}
