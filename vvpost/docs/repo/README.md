@@ -28,18 +28,15 @@ O sandbox do job é um contêiner só daquele job, sem chaves e sem internet: a 
 
 ## Subir na sua máquina
 
-Pré-requisitos: Docker e o VVPost Community como pasta irmã.
-
-```text
-pasta/
-├── vvbuilder-community/   (este repositório)
-└── vvpost-community/      git clone https://github.com/victorverdoodt/vvpost-community
-```
+Pré-requisito: Docker. As imagens do orquestrador e do worker saem prontas no `ghcr.io` a cada versão.
 
 ```bash
 ./setup.sh --local                                   # gera o .env com as chaves locais
-docker compose -f docker-compose.local.yml up -d --build
+docker compose -f docker-compose.local.yml up -d     # baixa as imagens; --build monta do código
 ```
+
+Montar do código (`--build`) pede o VVPost Community como pasta irmã (`git clone
+https://github.com/victorverdoodt/vvpost-community ../vvpost-community`).
 
 A API fica em `http://localhost:8090`. Ponha a chave de pelo menos um agente no `.env` (`ANTHROPIC_API_KEY`,
 `OPENAI_API_KEY`, `GEMINI_API_KEY` ou `CLAUDE_CODE_OAUTH_TOKEN`). O passo a passo está em

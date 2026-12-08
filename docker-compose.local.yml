@@ -22,6 +22,9 @@
 
 name: vvbuilder-local
 
+# As imagens do orquestrador e do worker saem prontas no ghcr.io a cada versão (workflow versao): o `up -d` baixa a
+# latest, ou a de VVBUILDER_VERSAO (ex.: v0.3.0) no .env. `up -d --build` monta do código desta pasta, com o
+# vvpost-community ao lado (VVPOST_CORE_DIR): é o caminho com o kit de PS1 ou com mudança local no código.
 x-worker-build: &worker-build
   context: .
   dockerfile: worker/Dockerfile
@@ -51,7 +54,7 @@ services:
       retries: 20
 
   orchestrator:
-    image: vvbuilder-orchestrator:local
+    image: ghcr.io/victorverdoodt/vvbuilder-orchestrator:${VVBUILDER_VERSAO:-latest}
     build: ./orchestrator
     restart: unless-stopped
     depends_on:
@@ -65,7 +68,7 @@ services:
       VVBUILDER_GITHUB_WEBHOOKS: ${VVBUILDER_GITHUB_WEBHOOKS:-auto}
       GITHUB_URL: ${GITHUB_URL:-https://github.com}
       GITHUB_API_URL: ${GITHUB_API_URL:-https://api.github.com}
-      VVBUILDER_WORKER_IMAGE: vvbuilder-worker:local
+      VVBUILDER_WORKER_IMAGE: ghcr.io/victorverdoodt/vvbuilder-worker:${VVBUILDER_VERSAO:-latest}
       VVBUILDER_PRECOS: ${VVBUILDER_PRECOS:-}
       VVBUILDER_RETENCAO_DIAS: ${VVBUILDER_RETENCAO_DIAS:-}
       VVBUILDER_AVISOS_URL: ${VVBUILDER_AVISOS_URL:-}
@@ -96,7 +99,7 @@ services:
       - "${VVBUILDER_PORT:-8090}:8090"
 
   worker:
-    image: vvbuilder-worker:local
+    image: ghcr.io/victorverdoodt/vvbuilder-worker:${VVBUILDER_VERSAO:-latest}
     build: *worker-build
     restart: unless-stopped
     depends_on:
@@ -130,7 +133,7 @@ services:
       # Sandbox por job: um contêiner irmão numa rede interna só dele, ligada só a este worker (o portão na 8399, pelo
       # nome "worker"). Os nomes abaixo seguem o "name: vvbuilder-local" deste arquivo.
       VVBUILDER_SANDBOX: ${VVBUILDER_SANDBOX:-auto}
-      VVBUILDER_SANDBOX_IMAGE: vvbuilder-worker:local
+      VVBUILDER_SANDBOX_IMAGE: ghcr.io/victorverdoodt/vvbuilder-worker:${VVBUILDER_VERSAO:-latest}
       VVBUILDER_SANDBOX_VOLUME: vvbuilder-local_worker-data
       VVBUILDER_SANDBOX_ATTACH: vvbuilder-local-worker-1
       VVBUILDER_SANDBOX_GATEWAY_HOST: worker
@@ -165,7 +168,7 @@ services:
   # GITHUB_URL=http://localhost:8095 e GITHUB_API_URL=http://fake-github:8095/api/v3 no .env.
   fake-github:
     profiles: ["dev"]
-    image: vvbuilder-worker:local
+    image: ghcr.io/victorverdoodt/vvbuilder-worker:${VVBUILDER_VERSAO:-latest}
     command: ["python3", "/opt/fake-github/server.py"]
     environment:
       FAKE_GITHUB_WEB: http://localhost:8095

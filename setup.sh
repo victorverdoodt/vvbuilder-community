@@ -3,7 +3,7 @@
 # Rodar de novo só preenche o que faltar (não troca o que já existe). Depois: docker compose up -d --build
 # (com o kit de PS1, VVBUILDER_KIT_PS1=1 no .env: scripts/kit-ps1.sh antes do build).
 # Modo local (--local): só o VVBuilder e o vvpost-community, sem o tenant; gera só o que o docker-compose.local.yml usa.
-# Depois: docker compose -f docker-compose.local.yml up -d --build
+# Depois: docker compose -f docker-compose.local.yml up -d (baixa as imagens do ghcr.io; --build monta do código)
 set -eu
 cd "$(dirname "$0")"
 local_mode=
@@ -46,7 +46,7 @@ fi
 chmod 600 .env
 if [ -n "$local_mode" ]; then
   [ -d "${VVPOST_CORE_DIR:-../vvpost-community}" ] || echo "aviso: falta o vvpost-community em ${VVPOST_CORE_DIR:-../vvpost-community} (git clone https://github.com/victorverdoodt/vvpost-community)"
-  echo "Pronto (modo local). Suba com: docker compose -f docker-compose.local.yml up -d --build  e abra http://localhost:8090"
+  echo "Pronto (modo local). Suba com: docker compose -f docker-compose.local.yml up -d  (baixa as imagens prontas; --build monta do código) e abra http://localhost:8090"
   exit 0
 fi
 echo "Pronto. Logins do tenant (admin@, dev@ e auditor@vvbuilder.local), do Keycloak (admin) e do Langfuse (LANGFUSE_ADMIN_*): senhas no .env."
