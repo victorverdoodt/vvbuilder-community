@@ -20,7 +20,7 @@ O painel abre em http://localhost:8090 (`VVBUILDER_PORT` no `.env` para outra po
 | --- | --- | --- |
 | Repositórios | vvbuilder, vvpost-community e vvpost-enterprise | vvbuilder e vvpost-community |
 | Serviços | banco, orquestrador, worker, Keycloak, Control Plane, Execution Runner, tenant-setup (Langfuse opcional) | banco, orquestrador, worker |
-| Cenários do contrato | no Execution Runner, com os segredos do broker | no CLI do VVPost dentro do sandbox do job (`steps.contract_local`), com os segredos do ambiente |
+| Cenários do contrato | no Execution Runner, com os segredos do broker | no CLI do VVPost dentro do sandbox do job (`steps.contract_local`), com os segredos que a rodada gera e os do cofre do VVPost da máquina ([abaixo](#segredos-dos-cenários-pelo-vvpost)) |
 | MCP do VVPost para os agentes | entra no tenant: política do agente e trilha de cada chamada | modo restrito, sem tenant |
 | Auditoria central | trilha encadeada por hash no Control Plane | não há; o painel guarda os passos e os logs |
 | Sandbox dos agentes | um contêiner por job, sem chaves e sem internet, saída pelo portão do worker | o mesmo |
@@ -37,6 +37,22 @@ O GitHub continua sendo de onde vêm as issues e para onde vão os PRs. Em `loca
 VVBuilder consulta as issues; para testar sem conta, o perfil `dev` sobe o GitHub simulado
 (`docker compose -f docker-compose.local.yml --profile dev up -d`, com `GITHUB_URL=http://localhost:8095` e
 `GITHUB_API_URL=http://fake-github:8095/api/v3` no `.env`; veja [Testar sem conta no GitHub](#testar-sem-conta-no-github)).
+
+### Segredos dos cenários pelo VVPost
+
+Sem o broker do Enterprise, o que o ambiente dos cenários marca como segredo (`__REQUIRED_SECRET__`) vem do cofre local
+do VVPost aberto na mesma máquina, pelo Secret Engine dele (a API do HashiCorp Vault na porta 4460):
+
+1. No workspace que o VVPost tem aberto, ligue os contêineres no `.vvpost/secrets-engine.json` (`"containers": true`,
+   com `localMock.activeEnvironment` no ambiente dos cenários) e o botão **Secrets** da barra de status.
+2. `vvpost secrets engine-token` mostra o token; ele vai no `.env` do VVBuilder como `VVPOST_SECRETS_ENGINE_TOKEN`.
+3. `docker compose -f docker-compose.local.yml up -d` de novo, para o worker pegar o token.
+
+Antes dos gates, o worker lê do engine, por `host.docker.internal`, só os nomes que o ambiente pede e que a rodada
+não gerou (`segredos_vvpost.py`). A leitura acontece fora do sandbox: o token não entra nele, e os valores vão só para
+o arquivo de segredos do `vvpost run`, que é apagado no fim. Os valores entram na máscara do log da aplicação, e o log
+do passo diz só os nomes lidos e os que ficaram sem valor. Sem o token, ou com o engine desligado, os cenários rodam
+só com o que a rodada gera, e o `vvpost doctor` aponta o que ficou faltando.
 
 Os ajustes finos (faixas do worker, autoajuste, condutor, Langfuse, VVCloud, máquinas extras) ficam só no
 `docker-compose.yml`; o modo local passa as chaves dos agentes e os limites do sandbox. Quem precisa de mais passa para

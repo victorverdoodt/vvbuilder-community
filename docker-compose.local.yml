@@ -111,6 +111,9 @@ services:
       TENANT_ENABLED: "false"
       VVPOST_ENTERPRISE_MODULE: ""
       DEMO_API_TOKEN: ${DEMO_API_TOKEN:-}
+      # Segredos dos cenários pelo Secret Engine do VVPost desta máquina (containers ligado no .vvpost/secrets-engine.json
+      # do workspace; o token está em .vvpost/secrets-engine.token). Sem o token, o contrato roda só com o que a rodada gera.
+      VVPOST_SECRETS_ENGINE_TOKEN: ${VVPOST_SECRETS_ENGINE_TOKEN:-}
       # Credenciais dos agentes: ficam só no worker e saem pelo portão (o sandbox não as vê).
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
@@ -151,6 +154,9 @@ services:
       VVBUILDER_VISAO_MODELO: ${VVBUILDER_VISAO_MODELO:-}
       VVBUILDER_VISAO_TETO: ${VVBUILDER_VISAO_TETO:-}
     group_add: ["${DOCKER_GID:-0}"]
+    # host.docker.internal também no Linux (o Docker Desktop já tem): é por ele que o worker chega ao VVPost.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - worker-data:/data
       - /var/run/docker.sock:/var/run/docker.sock

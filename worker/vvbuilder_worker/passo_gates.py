@@ -12,7 +12,7 @@ import subprocess
 import time
 from typing import Any, Callable
 
-from . import cache_gates, cmake_velho, entrada, forma, gravados_gates, manifest, paralelo, screenshots, steps, trem, vagas
+from . import cache_gates, cmake_velho, entrada, forma, gravados_gates, manifest, paralelo, screenshots, segredos_vvpost, steps, trem, vagas
 
 
 # ---------------------------------------------------------------- gates
@@ -588,6 +588,7 @@ def contract_against_app(task: dict, project: dict, repo: str, ws_rel: str, env_
     app = subprocess.Popen(ctx.command(spec.app), cwd=repo, env={**steps.child_env(), **ctx.env(spec.app)},
                            stdout=app_log, stderr=subprocess.STDOUT, text=True)
     secrets_values = {k: ctx.render(v) for k, v in spec.contract_secrets.items()}
+    secrets_values = segredos_vvpost.juntar(task, os.path.join(repo, ws_rel), env_id, secrets_values, ctx.secret_values, log)
     try:
         if not manifest.wait_health(f"http://127.0.0.1:{port}{spec.health}", lambda: app.poll() is None, spec.start_timeout):
             log(f"[gates] a aplicação não respondeu {spec.health} na porta {port} (veja o log da aplicação desta rodada)")

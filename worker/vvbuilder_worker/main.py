@@ -26,7 +26,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import agent_keys, agente_remoto, ajuste, audio, cache_gates, canal, carga, codigo, conexao, disco, drenagem, gateway, limites, machine, mcps, notas_gerente, observe, oraculo, ponte, preparo, rodada, sandbox, steps, visao
+from . import agent_keys, agente_remoto, ajuste, audio, cache_gates, canal, carga, codigo, conexao, disco, drenagem, gateway, limites, machine, mcps, notas_gerente, observe, oraculo, ponte, preparo, rodada, sandbox, segredos_vvpost, steps, visao
 from .agents import capabilities
 from .util import Cancelled, HttpError, Pausado, TaskLog, arquivo_de_pausa, http_json, onde_falhou, use_cloud, use_job, use_retomada, watch_cancel, watch_pause
 
@@ -265,6 +265,12 @@ def execute(task: dict) -> None:
                                     or (task.get("cache_gates") == "completo" and int(task.get("iteration") or 0))):
                 # O cache dos testes (cache_gates.py) é decidido aqui, fora do sandbox: o agente não chega nele.
                 chaves, inner["_cache_gates"] = consultar_cache(task, log)
+            if step == "gates" and segredos_vvpost.configurado():
+                # Os segredos dos cenários (segredos_vvpost.py) são lidos aqui, fora do sandbox: o token do VVPost não
+                # entra nele, e os valores vão só pelo stdin do passo, sem passar pelo disco.
+                projeto = steps.project_of(task)
+                inner["_segredos_vvpost"] = segredos_vvpost.buscar(
+                    os.path.join(steps.workdir_path(task), projeto.get("workspace", "vvpost")), projeto.get("environment", "vvbuilder"), log)
             result = sandbox.run_step(inner, log, upload, observe.bound(), tenant.token if tenant else None)
         else:
             if step in sandbox.STEPS:
