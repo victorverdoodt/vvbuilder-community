@@ -1,15 +1,18 @@
 ## Modo local: a esteira numa máquina só, com o VVPost community
 
 Para uma pessoa rodar o VVBuilder no próprio computador, sem o tenant do VVPost Enterprise: o
-`docker-compose.local.yml` sobe só o banco, o orquestrador (com o painel) e o worker. Precisa do Docker e do
-[vvpost-community](https://github.com/victorverdoodt/vvpost-community) como pasta irmã (ou em `VVPOST_CORE_DIR` no
-`.env`).
+`docker-compose.local.yml` sobe só o banco, o orquestrador (com o painel) e o worker. Precisa só do Docker: as imagens do
+orquestrador e do worker saem prontas no `ghcr.io` a cada versão.
 
 ```sh
-git clone https://github.com/victorverdoodt/vvpost-community ../vvpost-community
 ./setup.sh --local          # cria o .env com as quatro senhas do modo local; as chaves das CLIs são opcionais
-docker compose -f docker-compose.local.yml up -d --build
+docker compose -f docker-compose.local.yml up -d
 ```
+
+O `up -d` baixa a `latest` (`ghcr.io/victorverdoodt/vvbuilder-orchestrator` e `vvbuilder-worker`); para fixar uma
+versão, `VVBUILDER_VERSAO=v0.3.0` no `.env`. Para montar do código desta pasta (mudança local ou o kit de PS1), use
+`up -d --build` com o [vvpost-community](https://github.com/victorverdoodt/vvpost-community) como pasta irmã (ou em
+`VVPOST_CORE_DIR` no `.env`): o worker leva o CLI do VVPost.
 
 O painel abre em http://localhost:8090 (`VVBUILDER_PORT` no `.env` para outra porta). Depois: as chaves dos agentes no
 `.env` (ou no painel), **Conexões → Conectar GitHub** e o repositório, como na instalação completa.
