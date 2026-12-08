@@ -1,0 +1,10 @@
+openbackend 1 Instancia
+
+schema additionalProperties=true required=["instance_id","repo","base_commit","problem_statement"] title=Instancia type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"8d898d785116f3da"}
+  properties
+    base_commit title="Base Commit" type=string
+    difficulty anyOf=[{"type":"string"},{"type":"null"}] title=Difficulty
+    instance_id maxLength=200 minLength=3 title="Instance Id" type=string
+    problem_statement maxLength=200000 minLength=1 title="Problem Statement" type=string
+    repo maxLength=200 minLength=3 title=Repo type=string
+    version anyOf=[{"type":"string"},{"type":"null"}] title=Version

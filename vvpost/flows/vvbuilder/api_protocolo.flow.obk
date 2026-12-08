@@ -1,0 +1,14 @@
+openbackend 1 api_protocolo
+
+flow vvbuilder.api_protocolo "Api Protocolo" extends=vvbuilder order=84
+  description |
+    O protocolo em sombra: por aresta e por CLI, quantas passagens, a taxa de fora_do_esquema (o critério da fase 1 é
+    < 5% por CLI) e os caracteres medianos do texto de hoje e do pacote. E os esquemas e o vocabulário.
+  node request "Request" type=request
+    request method=GET url=/api/esteira/protocolo query={"dias":"30"}
+      param "repo"
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Protocolo Api Esteira Protocolo Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/protocolo" hash=f17968a1db10f10a operationId=api_protocolo

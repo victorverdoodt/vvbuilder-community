@@ -1,0 +1,7 @@
+openbackend 1 Esperar
+
+schema title=Esperar type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"f7a7505f86f152de"}
+  properties
+    agora default=true title=Agora type=boolean
+    auto anyOf=[{"maxLength":2000,"type":"string"},{"type":"null"}] title=Auto
+    by default=painel maxLength=120 title=By type=string

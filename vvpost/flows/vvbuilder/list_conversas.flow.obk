@@ -1,0 +1,9 @@
+openbackend 1 list_conversas
+
+flow vvbuilder.list_conversas "List Conversas" extends=vvbuilder order=43
+  node request "Request" type=request request={"method":"GET","url":"/api/conversas","query":{"limit":"50"}}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/conversas" hash=4e89f5b02c0d4f90 operationId=list_conversas

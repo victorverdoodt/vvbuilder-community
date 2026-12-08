@@ -1,0 +1,12 @@
+openbackend 1 get_predicoes
+
+flow vvbuilder.get_predicoes "Get Predicoes" extends=vvbuilder order=28
+  node request "Request" type=request
+    request method=GET url=/api/benchmarks/{run_id}/predicoes
+      param "agent"
+      param "model"
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/benchmarks/{run_id}/predicoes" hash=01b93f81fa2191d3 operationId=get_predicoes

@@ -1,0 +1,7 @@
+openbackend 1 list_clients
+
+flow vvbuilder.list_clients "List Clients" extends=vvbuilder order=30
+  node request "Request" type=request request={"method":"GET","url":"/api/clients"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/clients" hash=e7d87a03aca8293f operationId=list_clients

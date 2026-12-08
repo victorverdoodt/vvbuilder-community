@@ -1,0 +1,11 @@
+openbackend 1 painel_feito
+
+flow vvbuilder.painel_feito "Painel Feito" extends=vvbuilder order=220
+  node request "Request" type=request
+    request method=POST url=/api/workers/{name}/recuperacao/feito body={"pedido":1,"por":"vigia-worker"}
+      bodySchema: Feito
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/workers/{name}/recuperacao/feito" hash=12050e3f8e0f75c3 operationId=painel_feito

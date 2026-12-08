@@ -1,0 +1,7 @@
+openbackend 1 list_jobs
+
+flow vvbuilder.list_jobs "List Jobs" extends=vvbuilder order=103
+  node request "Request" type=request request={"method":"GET","url":"/api/jobs"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/jobs" hash=ed420664376623be operationId=list_jobs

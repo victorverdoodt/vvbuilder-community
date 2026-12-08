@@ -1,0 +1,11 @@
+openbackend 1 api_responder
+
+flow vvbuilder.api_responder "Api Responder" extends=vvbuilder order=79
+  node request "Request" type=request
+    request method=PATCH url=/api/esteira/nucleo/pedidos/{pid} body={"estado":"respondido","resposta":"string"}
+      bodySchema: RespostaInput
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Responder Api Esteira Nucleo Pedidos  Pid  Patch"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="PATCH /api/esteira/nucleo/pedidos/{pid}" hash=d4898d769715ae75 operationId=api_responder

@@ -1,0 +1,16 @@
+openbackend 1 revisar_de_novo
+
+flow vvbuilder.revisar_de_novo "Revisar De Novo" extends=vvbuilder order=127
+  description |
+    O job que chegou à aprovação sem a revisão independente (o Revisor caiu ou esgotou o tempo) revisa de novo, com o
+    código de agora, sem passar pelo Fixer nem pelos gates: o grafo volta à revisão como se a evidência tivesse acabado.
+    Vídeo, job 530 (10/11): três Revisores parados por tempo, e o único caminho era pedir mudança, que gastava uma rodada
+    do Fixer e os gates. A revisão anterior que esgotou o tempo faz esta começar enxuta (grafo_revisao.enxuta_de_cara).
+  node request "Request" type=request
+    request method=POST url=/api/jobs/{job_id}/revisar body={"by":"painel"}
+      bodySchema: any json{"anyOf":[{"$ref":"schema:Quem"},{"type":"null"}],"title":"Body"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/jobs/{job_id}/revisar" hash=7cf79385a5a75461 operationId=revisar_de_novo

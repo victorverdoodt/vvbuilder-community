@@ -1,0 +1,11 @@
+openbackend 1 answer
+
+flow vvbuilder.answer "Answer" description="A resposta à pergunta do Planner (Decisão:): o job volta para o Planner com ela." extends=vvbuilder order=108
+  node request "Request" type=request
+    request method=POST url=/api/jobs/{job_id}/answer body={"answer":"string","by":"painel"}
+      bodySchema: Answer
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/jobs/{job_id}/answer" hash=a1cd62dc5eff98f1 operationId=answer

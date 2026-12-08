@@ -1,0 +1,14 @@
+openbackend 1 repassar
+
+flow vvbuilder.repassar "Repassar" extends=vvbuilder order=189
+  description |
+    Um worker que tem a chave do painel a cifrou para outro que não tem. Só entra se o remetente tem a chave no
+    painel e se ainda falta no destino (a colada no painel depois passa por cima).
+  node request "Request" type=request
+    request method=POST url=/api/worker/agent-keys/{dest}/{var} body={"de":"string","sealed":{}}
+      bodySchema: Repasse
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/worker/agent-keys/{dest}/{var}" hash=c6f293d3876af86b operationId=repassar

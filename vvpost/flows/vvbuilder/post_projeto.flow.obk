@@ -1,0 +1,12 @@
+openbackend 1 post_projeto
+
+flow vvbuilder.post_projeto "Post Projeto" extends=vvbuilder order=144
+  node request "Request" type=request
+    request method=POST url=/api/projetos
+      body adiantar_conflitos=true agent=string aprovacao_automatica=nunca cache_gates=true esteira_nova=["string"] juntar_com_gates=true max_itens=30 model=string modelo_visao=string note=string objetivo=stringxxxx paralelo=1 repo=string revisor_passadas="1" teto_usd=1 trem=false trem_espera_s=0 trem_lote=1 visao_max=1
+      bodySchema: ProjetoInput
+  example ok-201 "201 Successful Response" status=201 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/projetos" hash=e6408f34b4950bf2 operationId=post_projeto

@@ -1,0 +1,9 @@
+openbackend 1 api_bracos
+
+flow vvbuilder.api_bracos "Api Bracos" extends=vvbuilder order=93
+  node request "Request" type=request request={"method":"GET","url":"/api/esteira/token-eficiente","query":{"limite":"10"}}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Bracos Api Esteira Token Eficiente Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/token-eficiente" hash=decbe11462109120 operationId=api_bracos

@@ -1,0 +1,12 @@
+openbackend 1 pessoa_postar
+
+flow vvbuilder.pessoa_postar "Pessoa Postar" description="A mensagem da pessoa: nota para todos ou para um papel, ou a resposta a uma pergunta (estado vale como o do MCP)." extends=vvbuilder order=111
+  node request "Request" type=request
+    request method=POST url=/api/jobs/{job_id}/canal
+      body anexos=["string"] estado=string para=todos por=pessoa responde_a=0 texto=string
+      bodySchema: PessoaInput
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/jobs/{job_id}/canal" hash=674fbb9cf9d56476 operationId=pessoa_postar

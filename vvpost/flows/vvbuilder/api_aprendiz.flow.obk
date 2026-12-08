@@ -1,0 +1,10 @@
+openbackend 1 api_aprendiz
+
+flow vvbuilder.api_aprendiz "Api Aprendiz" extends=vvbuilder order=67
+  description |
+    Cada ponto de decisão: as decisões fechadas, a média de cada opção na frota e o valor do aprendiz contra o da
+    regra, fora da política (aprendiz.py).
+  node request "Request" type=request request={"method":"GET","url":"/api/esteira/nucleo/aprendiz"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/esteira/nucleo/aprendiz" hash=18155d08206744c8 operationId=api_aprendiz

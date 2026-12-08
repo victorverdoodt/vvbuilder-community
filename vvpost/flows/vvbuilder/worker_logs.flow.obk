@@ -1,0 +1,11 @@
+openbackend 1 worker_logs
+
+flow vvbuilder.worker_logs "Worker Logs" extends=vvbuilder order=204
+  node request "Request" type=request
+    request method=POST url=/api/worker/logs query={"source":"worker","level":"info"} body={"lines":["string"]}
+      bodySchema: Lines
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/worker/logs" hash=6fa6791c7dae7d17 operationId=worker_logs

@@ -1,0 +1,11 @@
+openbackend 1 claim
+
+flow vvbuilder.claim "Claim" extends=vvbuilder order=197
+  node request "Request" type=request
+    request method=POST url=/api/worker/claim body={"name":"string","requeue":true,"steps":["string"]}
+      bodySchema: Claim
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/worker/claim" hash=458d8d2686967cb8 operationId=claim

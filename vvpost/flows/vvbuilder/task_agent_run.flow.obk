@@ -1,0 +1,11 @@
+openbackend 1 task_agent_run
+
+flow vvbuilder.task_agent_run "Task Agent Run" description="Uma execução do agente no passo (worker/observe.py): vai para o uso do painel e para o Langfuse." extends=vvbuilder order=207
+  node request "Request" type=request
+    request method=POST url=/api/worker/tasks/{task_id}/agent-runs body={}
+      bodySchema: {} json{"additionalProperties":true,"title":"Body"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/worker/tasks/{task_id}/agent-runs" hash=c3306702c3f102a8 operationId=task_agent_run

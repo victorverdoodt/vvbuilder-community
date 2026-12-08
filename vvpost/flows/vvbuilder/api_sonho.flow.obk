@@ -1,0 +1,11 @@
+openbackend 1 api_sonho
+
+flow vvbuilder.api_sonho "Api Sonho" extends=vvbuilder order=91
+  node request "Request" type=request
+    request method=GET url=/api/esteira/sonho query={"limite":"20"}
+      param "escopo"
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Sonho Api Esteira Sonho Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/sonho" hash=5d582ce512d3daff operationId=api_sonho

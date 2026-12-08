@@ -1,0 +1,9 @@
+openbackend 1 CicloInput
+
+schema required=["agente","propostas","teto_usd"] title=CicloInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"86666c4b637e988b"}
+  properties
+    agente $ref=schema:AgenteInput
+    note anyOf=[{"maxLength":200,"type":"string"},{"type":"null"}] title=Note
+    propostas items={"$ref":"schema:PropostaInput"} maxItems=4 minItems=1 title=Propostas type=array
+    repeticoes default=2 maximum=5 minimum=1 title=Repeticoes type=integer
+    teto_usd exclusiveMinimum=0 maximum=1000 title="Teto Usd" type=number

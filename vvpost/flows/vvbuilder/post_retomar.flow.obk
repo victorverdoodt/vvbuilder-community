@@ -1,0 +1,11 @@
+openbackend 1 post_retomar
+
+flow vvbuilder.post_retomar "Post Retomar" extends=vvbuilder order=159
+  node request "Request" type=request
+    request method=POST url=/api/projetos/{projeto_id}/retomar body={"teto_usd":1}
+      bodySchema: any json{"anyOf":[{"$ref":"schema:RetomarInput"},{"type":"null"}],"title":"Body"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/projetos/{projeto_id}/retomar" hash=26375bc74f8c1564 operationId=post_retomar

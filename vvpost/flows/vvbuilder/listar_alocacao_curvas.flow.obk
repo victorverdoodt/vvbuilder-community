@@ -1,0 +1,11 @@
+openbackend 1 listar_alocacao_curvas
+
+flow vvbuilder.listar_alocacao_curvas "Listar" extends=vvbuilder order=6
+  node request "Request" type=request
+    request method=GET url=/api/alocacao/curvas query={"dias":"30"}
+      param "repo"
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/alocacao/curvas" hash=512e1463b934459b operationId=listar_alocacao_curvas

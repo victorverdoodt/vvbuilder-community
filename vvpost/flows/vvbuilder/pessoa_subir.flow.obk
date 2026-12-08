@@ -1,0 +1,9 @@
+openbackend 1 pessoa_subir
+
+flow vvbuilder.pessoa_subir "Pessoa Subir" extends=vvbuilder order=112
+  node request "Request" type=request request={"method":"POST","url":"/api/jobs/{job_id}/canal/anexos","query":{"nome":""}}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/jobs/{job_id}/canal/anexos" hash=66b5220a1901e7e4 operationId=pessoa_subir

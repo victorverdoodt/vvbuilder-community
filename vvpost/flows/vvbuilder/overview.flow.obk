@@ -1,0 +1,7 @@
+openbackend 1 overview
+
+flow vvbuilder.overview "Overview" description="Os tetos e o gasto do mês de cada cliente, para o painel." extends=vvbuilder order=29
+  node request "Request" type=request request={"method":"GET","url":"/api/budget"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/budget" hash=925d56fdbf73231c operationId=overview

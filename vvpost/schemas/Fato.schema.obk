@@ -1,0 +1,11 @@
+openbackend 1 Fato
+
+schema required=["texto"] title=Fato type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"85baf8b3ceb18694"}
+  properties
+    by default=api maxLength=120 title=By type=string
+    caiu default=false title=Caiu type=boolean
+    fonte default="" maxLength=500 title=Fonte type=string
+    item anyOf=[{"maxLength":40,"type":"string"},{"type":"null"}] title=Item
+    medido default=false title=Medido type=boolean
+    motivo default="" maxLength=500 title=Motivo type=string
+    texto maxLength=2000 minLength=1 title=Texto type=string

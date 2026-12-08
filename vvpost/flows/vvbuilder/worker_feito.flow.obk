@@ -1,0 +1,11 @@
+openbackend 1 worker_feito
+
+flow vvbuilder.worker_feito "Worker Feito" extends=vvbuilder order=206
+  node request "Request" type=request
+    request method=POST url=/api/worker/recuperacao/feito body={"name":"string","pedido":1,"por":"vigia-worker"}
+      bodySchema: FeitoDoWorker
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/worker/recuperacao/feito" hash=90ebd5431e6cfafe operationId=worker_feito

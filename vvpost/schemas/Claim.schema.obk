@@ -1,0 +1,7 @@
+openbackend 1 Claim
+
+schema required=["name"] title=Claim type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"c5398a26ce179047"}
+  properties
+    name title=Name type=string
+    requeue default=true title=Requeue type=boolean
+    steps anyOf=[{"items":{"type":"string"},"type":"array"},{"type":"null"}] title=Steps

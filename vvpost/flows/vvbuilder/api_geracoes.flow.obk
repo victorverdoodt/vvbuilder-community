@@ -1,0 +1,11 @@
+openbackend 1 api_geracoes
+
+flow vvbuilder.api_geracoes "Api Geracoes" extends=vvbuilder order=71
+  node request "Request" type=request
+    request method=GET url=/api/esteira/nucleo/geracoes query={"limite":"2000"}
+      param "projeto"
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Geracoes Api Esteira Nucleo Geracoes Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/nucleo/geracoes" hash=9403c010c2e51c8f operationId=api_geracoes

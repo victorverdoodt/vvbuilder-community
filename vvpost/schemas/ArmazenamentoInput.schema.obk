@@ -1,0 +1,8 @@
+openbackend 1 ArmazenamentoInput
+
+schema required=["url","bucket","access_key","secret_key"] title=ArmazenamentoInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"793ad2d6334b0543"}
+  properties
+    access_key maxLength=200 minLength=1 title="Access Key" type=string
+    bucket pattern=^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ title=Bucket type=string
+    secret_key maxLength=400 minLength=1 title="Secret Key" type=string
+    url examples=["https://exemplo.com"] maxLength=300 pattern=^https?://[^/\s]+/?$ title=Url type=string

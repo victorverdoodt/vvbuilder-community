@@ -1,0 +1,9 @@
+openbackend 1 job_rounds
+
+flow vvbuilder.job_rounds "Job Rounds" description="As rodadas do VVBuilder: a mudança (code ou fix-N) e os gates que rodaram depois dela." extends=vvbuilder order=130
+  node request "Request" type=request request={"method":"GET","url":"/api/jobs/{job_id}/rounds"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/jobs/{job_id}/rounds" hash=b18c70bb03bf3c08 operationId=job_rounds

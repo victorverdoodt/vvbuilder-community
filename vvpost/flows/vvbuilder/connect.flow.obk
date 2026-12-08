@@ -1,0 +1,12 @@
+openbackend 1 connect
+
+flow vvbuilder.connect "Connect" extends=vvbuilder order=42
+  node request "Request" type=request
+    request method=POST url=/api/connections/{kind}
+      body base_url=https://exemplo.com client=string email=string name="" token="{{VVBUILDER_TOKEN}}"
+      bodySchema: TrackerConnect
+  example ok-201 "201 Successful Response" status=201 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/connections/{kind}" hash=95b20cc7e8389441 operationId=connect

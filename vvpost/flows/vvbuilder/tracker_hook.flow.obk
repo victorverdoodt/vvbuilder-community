@@ -1,0 +1,9 @@
+openbackend 1 tracker_hook
+
+flow vvbuilder.tracker_hook "Tracker Hook" description="Aviso do Jira, do Linear ou do GitLab: confere a assinatura e consulta as fontes da conexão na hora." extends=vvbuilder order=102
+  node request "Request" type=request request={"method":"POST","url":"/api/hooks/{kind}/{connection_id}"}
+  example ok-202 "202 Successful Response" status=202 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/hooks/{kind}/{connection_id}" hash=bd4e37d362ff4073 operationId=tracker_hook

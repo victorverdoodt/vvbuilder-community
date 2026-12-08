@@ -1,0 +1,7 @@
+openbackend 1 PauseInput
+
+schema required=["paused"] title=PauseInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"5f62fe2ae11bf5e5"}
+  properties
+    by default=painel maxLength=80 title=By type=string
+    client anyOf=[{"maxLength":60,"type":"string"},{"type":"null"}] title=Client
+    paused title=Paused type=boolean

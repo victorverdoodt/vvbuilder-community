@@ -1,0 +1,15 @@
+openbackend 1 api_real
+
+flow vvbuilder.api_real "Api Real" extends=vvbuilder order=88
+  description |
+    Sombra × real: a triagem por classe e a entrega por job, o sintético (política regra, a mistura pedida) contra o
+    que a esteira gravou nos últimos dias; o veredito por classe diz se convergem e o que recalibrar.
+  node request "Request" type=request
+    request method=GET url=/api/esteira/sintetico/real query={"dias":"30","mistura":"dw3","tarefas":"100","sementes":"2"}
+      param "projeto"
+      param "repo"
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Real Api Esteira Sintetico Real Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/sintetico/real" hash=6d87d4096720e6d1 operationId=api_real

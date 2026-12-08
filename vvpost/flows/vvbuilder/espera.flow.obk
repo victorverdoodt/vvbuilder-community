@@ -1,0 +1,9 @@
+openbackend 1 espera
+
+flow vvbuilder.espera "Espera" extends=vvbuilder order=54 source={"operation":"GET /api/espera","hash":"4051a240bd86a11b","operationId":"espera"}
+  description |
+    O que precisa de uma pessoa agora: jobs nas situações de ESPERA (as de falha e observação dos últimos 7 dias),
+    projetos parados e comentários no ticket que não saem. O total é o tamanho da lista.
+  node request "Request" type=request request={"method":"GET","url":"/api/espera"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any

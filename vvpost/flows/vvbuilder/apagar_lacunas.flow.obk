@@ -1,0 +1,14 @@
+openbackend 1 apagar_lacunas
+
+flow vvbuilder.apagar_lacunas "Apagar Lacunas" extends=vvbuilder order=8
+  description |
+    Tira as lacunas de uma máquina num repositório (ou só a de um grupo): quando a causa era do código e já foi
+    corrigida, para a máquina voltar a pegar os gates sem esperar os DIAS dias.
+  node request "Request" type=request
+    request method=DELETE url=/api/ambiente/lacunas query={"worker":"","repo":""}
+      param "grupo"
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Apagar Lacunas Api Ambiente Lacunas Delete"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="DELETE /api/ambiente/lacunas" hash=9b2ef1b4b1863214 operationId=apagar_lacunas

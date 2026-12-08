@@ -1,0 +1,9 @@
+openbackend 1 get_estado
+
+flow vvbuilder.get_estado "Get Estado" extends=vvbuilder order=15
+  node request "Request" type=request request={"method":"GET","url":"/api/autoajuste","query":{"limit":"10"}}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/autoajuste" hash=3e6db97c2e986cbe operationId=get_estado

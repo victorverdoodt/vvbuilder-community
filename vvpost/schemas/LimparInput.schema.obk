@@ -1,0 +1,6 @@
+openbackend 1 LimparInput
+
+schema title=LimparInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"35defd593b45407c"}
+  properties
+    by default="" maxLength=120 title=By type=string
+    simular default=true title=Simular type=boolean

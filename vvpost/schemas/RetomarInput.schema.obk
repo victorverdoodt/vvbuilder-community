@@ -1,0 +1,5 @@
+openbackend 1 RetomarInput
+
+schema title=RetomarInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"6631980eb999ed72"}
+  properties
+    teto_usd anyOf=[{"exclusiveMinimum":0,"maximum":5000,"type":"number"},{"type":"null"}] title="Teto Usd"

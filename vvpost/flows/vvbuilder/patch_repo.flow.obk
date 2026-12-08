@@ -1,0 +1,12 @@
+openbackend 1 patch_repo
+
+flow vvbuilder.patch_repo "Patch Repo" extends=vvbuilder order=170
+  node request "Request" type=request
+    request method=PATCH url=/api/repos/{repo_id}
+      body client=string default_branch=string deploy_branches={} mobile_release={} vvcloud_app=string vvcloud_service=string vvpost_environment=string vvpost_project=string vvpost_workspace=string
+      bodySchema: RepoPatch
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="PATCH /api/repos/{repo_id}" hash=3f3b01b01572b53d operationId=patch_repo

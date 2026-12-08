@@ -1,0 +1,9 @@
+openbackend 1 job_diagnostico
+
+flow vvbuilder.job_diagnostico "Job Diagnostico" description="Por que o job está parado e o tempo de cada passo, com a fila separada da execução (diagnostico.py)." extends=vvbuilder order=117
+  node request "Request" type=request request={"method":"GET","url":"/api/jobs/{job_id}/diagnostico"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/jobs/{job_id}/diagnostico" hash=0bd66a1b6998c31a operationId=job_diagnostico

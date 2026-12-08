@@ -1,0 +1,9 @@
+openbackend 1 api_fluxo
+
+flow vvbuilder.api_fluxo "Api Fluxo" extends=vvbuilder order=73
+  node request "Request" type=request request={"method":"GET","url":"/api/esteira/nucleo/historico/{hid}/fluxo"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Fluxo Api Esteira Nucleo Historico  Hid  Fluxo Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/nucleo/historico/{hid}/fluxo" hash=2b435dd0fb677b7f operationId=api_fluxo

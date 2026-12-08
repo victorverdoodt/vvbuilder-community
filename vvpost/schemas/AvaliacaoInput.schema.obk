@@ -1,0 +1,6 @@
+openbackend 1 AvaliacaoInput
+
+schema required=["avaliados"] title=AvaliacaoInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"0e7d89b177a261e6"}
+  properties
+    avaliados items={"$ref":"schema:Avaliado"} maxItems=5000 minItems=1 title=Avaliados type=array
+    harness default=swebench maxLength=120 title=Harness type=string

@@ -1,0 +1,11 @@
+openbackend 1 api_buscar_worker_buscar
+
+flow vvbuilder.api_buscar_worker_buscar "Api Buscar" extends=vvbuilder order=199
+  node request "Request" type=request
+    request method=POST url=/api/worker/codigo/buscar body={"commit":"string","consulta":"string","job_id":0,"n":8}
+      bodySchema: Busca
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Buscar Api Worker Codigo Buscar Post"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/worker/codigo/buscar" hash=95381b859f1d9bb9 operationId=api_buscar_worker_buscar

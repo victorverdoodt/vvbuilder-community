@@ -1,0 +1,7 @@
+openbackend 1 Nota
+
+schema required=["texto"] title=Nota type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"65a77aaf087f7c09"}
+  properties
+    by default=painel maxLength=120 title=By type=string
+    texto maxLength=4000 minLength=1 title=Texto type=string
+    urgente default=false title=Urgente type=boolean

@@ -1,0 +1,11 @@
+openbackend 1 get_gargalos
+
+flow vvbuilder.get_gargalos "Get Gargalos" extends=vvbuilder order=63
+  node request "Request" type=request
+    request method=GET url=/api/esteira/gargalos query={"dias":"7"}
+      param "repo"
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Get Gargalos Api Esteira Gargalos Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/gargalos" hash=86a8af9716ec3f1d operationId=get_gargalos

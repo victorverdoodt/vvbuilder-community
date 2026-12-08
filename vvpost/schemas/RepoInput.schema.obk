@@ -1,0 +1,11 @@
+openbackend 1 RepoInput
+
+schema required=["connection_id","full_name"] title=RepoInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"e5387251c2157dbb"}
+  properties
+    client anyOf=[{"maxLength":41,"type":"string"},{"type":"null"}] title=Client
+    connection_id title="Connection Id" type=integer
+    full_name examples=["dono/repo"] pattern=^[\w.-]+/[\w.-]+$ title="Full Name" type=string
+    issues_label anyOf=[{"maxLength":50,"type":"string"},{"type":"null"}] default=vvbuilder title="Issues Label"
+    vvpost_environment default=vvbuilder maxLength=100 title="Vvpost Environment" type=string
+    vvpost_project anyOf=[{"maxLength":100,"type":"string"},{"type":"null"}] title="Vvpost Project"
+    vvpost_workspace default=vvpost maxLength=200 title="Vvpost Workspace" type=string

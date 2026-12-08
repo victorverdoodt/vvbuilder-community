@@ -1,0 +1,9 @@
+openbackend 1 fichas
+
+flow vvbuilder.fichas "Fichas" extends=vvbuilder order=155
+  node request "Request" type=request request={"method":"GET","url":"/api/projetos/{projeto_id}/fichas"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/projetos/{projeto_id}/fichas" hash=a56fd9a4ea22e569 operationId=fichas

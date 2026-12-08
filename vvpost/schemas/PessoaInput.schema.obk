@@ -1,0 +1,10 @@
+openbackend 1 PessoaInput
+
+schema required=["texto"] title=PessoaInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"11dce11b5b5dcd91"}
+  properties
+    anexos items={"type":"string"} maxItems=20 title=Anexos type=array
+    estado anyOf=[{"type":"string"},{"type":"null"}] title=Estado
+    para default=todos maxLength=40 title=Para type=string
+    por default=pessoa maxLength=60 title=Por type=string
+    responde_a anyOf=[{"type":"integer"},{"type":"null"}] title="Responde A"
+    texto maxLength=16000 minLength=1 title=Texto type=string

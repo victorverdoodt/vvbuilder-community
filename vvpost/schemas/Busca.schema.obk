@@ -1,0 +1,8 @@
+openbackend 1 Busca
+
+schema required=["job_id","consulta"] title=Busca type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"470277cc4006bdf8"}
+  properties
+    commit anyOf=[{"maxLength":64,"type":"string"},{"type":"null"}] title=Commit
+    consulta maxLength=2000 minLength=1 title=Consulta type=string
+    job_id title="Job Id" type=integer
+    n default=8 maximum=20 minimum=1 title=N type=integer

@@ -1,0 +1,12 @@
+openbackend 1 post_externo
+
+flow vvbuilder.post_externo "Post Externo" extends=vvbuilder order=99
+  node request "Request" type=request
+    request method=POST url=/api/externos
+      body arquivos={} comando=["string"] env={} imagem=string note=string saidas=["string"] teto_usd=1 timeout_s=3600 titulo=string workdir=string
+      bodySchema: ExternoInput
+  example ok-201 "201 Successful Response" status=201 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/externos" hash=41c814341c2d31a0 operationId=post_externo

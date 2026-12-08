@@ -1,0 +1,9 @@
+openbackend 1 api_job_contexto
+
+flow vvbuilder.api_job_contexto "Api Job Contexto" extends=vvbuilder order=114
+  node request "Request" type=request request={"method":"GET","url":"/api/jobs/{job_id}/contexto"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Job Contexto Api Jobs  Job Id  Contexto Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/jobs/{job_id}/contexto" hash=5cff5fef01dd86df operationId=api_job_contexto

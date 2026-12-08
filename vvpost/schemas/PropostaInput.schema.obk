@@ -1,0 +1,10 @@
+openbackend 1 PropostaInput
+
+schema required=["superficie","delta","alvo","efeito"] title=PropostaInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"9ec0210fbb29ea9a"}
+  properties
+    alvo maxLength=300 minLength=1 title=Alvo type=string
+    autor default=painel maxLength=80 title=Autor type=string
+    delta title=Delta
+    efeito maxLength=500 minLength=1 title=Efeito type=string
+    risco default="" maxLength=500 title=Risco type=string
+    superficie examples=["mecanismos"] pattern=^(mecanismos|plano|max_fixes|roteador)$ title=Superficie type=string

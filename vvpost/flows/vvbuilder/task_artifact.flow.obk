@@ -1,0 +1,11 @@
+openbackend 1 task_artifact
+
+flow vvbuilder.task_artifact "Task Artifact" extends=vvbuilder order=210
+  node request "Request" type=request
+    request method=POST url=/api/worker/tasks/{task_id}/artifacts body={"content":"string","kind":"string","name":"string"}
+      bodySchema: ArtifactInput
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/worker/tasks/{task_id}/artifacts" hash=a57a66540fe5ba46 operationId=task_artifact

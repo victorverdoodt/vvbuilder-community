@@ -1,0 +1,9 @@
+openbackend 1 delete_key
+
+flow vvbuilder.delete_key "Delete Key" extends=vvbuilder order=3
+  node request "Request" type=request request={"method":"DELETE","url":"/api/agent-keys/{var}"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="DELETE /api/agent-keys/{var}" hash=4e141947f8e0adce operationId=delete_key

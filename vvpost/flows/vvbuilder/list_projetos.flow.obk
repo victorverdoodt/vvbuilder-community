@@ -1,0 +1,11 @@
+openbackend 1 list_projetos
+
+flow vvbuilder.list_projetos "List Projetos" extends=vvbuilder order=143
+  node request "Request" type=request request={"method":"GET","url":"/api/projetos","query":{"limit":"20"}}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/projetos" hash=c8d0358359bd7c63 operationId=list_projetos
+  scenario lista "Lista os projetos"
+    assert target=status operator=equals expected=200

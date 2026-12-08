@@ -1,0 +1,9 @@
+openbackend 1 list_externos
+
+flow vvbuilder.list_externos "List Externos" extends=vvbuilder order=98
+  node request "Request" type=request request={"method":"GET","url":"/api/externos","query":{"limit":"20"}}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/externos" hash=7ab312deece72b8b operationId=list_externos

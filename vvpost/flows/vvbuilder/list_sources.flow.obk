@@ -1,0 +1,7 @@
+openbackend 1 list_sources
+
+flow vvbuilder.list_sources "List Sources" extends=vvbuilder order=181
+  node request "Request" type=request request={"method":"GET","url":"/api/sources"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/sources" hash=465dce38b29b90d1 operationId=list_sources

@@ -1,0 +1,7 @@
+openbackend 1 SourcePatch
+
+schema title=SourcePatch type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"1297b589e46c88b5"}
+  properties
+    agent anyOf=[{"type":"string"},{"type":"null"}] title=Agent
+    enabled anyOf=[{"type":"boolean"},{"type":"null"}] title=Enabled
+    label anyOf=[{"maxLength":50,"type":"string"},{"type":"null"}] title=Label

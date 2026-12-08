@@ -1,0 +1,6 @@
+openbackend 1 ImportarInput
+
+schema required=["conjunto","instancias"] title=ImportarInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"77e60c91fec6bafb"}
+  properties
+    conjunto maxLength=80 minLength=1 pattern=^[a-z0-9-]+$ title=Conjunto type=string
+    instancias items={"$ref":"schema:Instancia"} maxItems=600 minItems=1 title=Instancias type=array

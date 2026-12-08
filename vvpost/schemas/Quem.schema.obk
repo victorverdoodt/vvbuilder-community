@@ -1,0 +1,5 @@
+openbackend 1 Quem
+
+schema title=Quem type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"fd3f9f524f56a4ae"}
+  properties
+    by default=painel maxLength=120 title=By type=string

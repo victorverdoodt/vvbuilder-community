@@ -1,0 +1,11 @@
+openbackend 1 task_checkpoint
+
+flow vvbuilder.task_checkpoint "Task Checkpoint" description="O estado da pasta do job depois de um passo (leases.py): base e patch, para outra máquina continuar." extends=vvbuilder order=211
+  node request "Request" type=request
+    request method=POST url=/api/worker/tasks/{task_id}/checkpoint body={"base":"string","merge_head":"string","patch":"","ref":"string"}
+      bodySchema: Checkpoint
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/worker/tasks/{task_id}/checkpoint" hash=fd319513437081ad operationId=task_checkpoint

@@ -1,0 +1,9 @@
+openbackend 1 desfazer
+
+flow vvbuilder.desfazer "Desfazer" description="Desfaz a drenagem. A fixa só sai com ?fixa=true: sem ele, a dela fica e só a parte de prazo e pausa sai." extends=vvbuilder order=218
+  node request "Request" type=request request={"method":"DELETE","url":"/api/workers/{name}/drenar","query":{"fixa":"false"}}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="DELETE /api/workers/{name}/drenar" hash=74110c1e4635b551 operationId=desfazer

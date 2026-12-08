@@ -1,0 +1,14 @@
+openbackend 1 ExternoInput
+
+schema required=["titulo","imagem"] title=ExternoInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"0f58b727b95c0381"}
+  properties
+    arquivos additionalProperties={"type":"string"} title=Arquivos type=object
+    comando items={"type":"string"} maxItems=60 title=Comando type=array
+    env additionalProperties={"type":"string"} title=Env type=object
+    imagem maxLength=300 minLength=1 title=Imagem type=string
+    note anyOf=[{"maxLength":300,"type":"string"},{"type":"null"}] title=Note
+    saidas items={"type":"string"} maxItems=20 title=Saidas type=array
+    teto_usd anyOf=[{"exclusiveMinimum":0,"maximum":1000,"type":"number"},{"type":"null"}] title="Teto Usd"
+    timeout_s default=3600 maximum=21600 minimum=60 title="Timeout S" type=integer
+    titulo maxLength=150 minLength=1 title=Titulo type=string
+    workdir anyOf=[{"maxLength":300,"type":"string"},{"type":"null"}] title=Workdir

@@ -314,7 +314,7 @@ _painel_cache: dict[tuple, tuple[float, dict[str, Any]]] = {}
 
 
 @router.get("/api/esteira/sintetico/nucleo")
-async def api_nucleo(mistura: str = "dw3", tarefas: int = 200, sementes: int = 2) -> dict[str, Any]:
+async def api_nucleo_sintetico(mistura: str = "dw3", tarefas: int = 200, sementes: int = 2) -> dict[str, Any]:
     chave = (mistura, max(10, min(tarefas, TAREFAS_MAX)), max(1, min(sementes, SEMENTES_MAX)))
     if mistura not in sn.MISTURAS:
         raise HTTPException(422, f"mistura desconhecida: {mistura}")

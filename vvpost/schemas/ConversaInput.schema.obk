@@ -1,0 +1,10 @@
+openbackend 1 ConversaInput
+
+schema required=["repo"] title=ConversaInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"438e3703325cdc45"}
+  properties
+    agente anyOf=[{"type":"string"},{"type":"null"}] title=Agente
+    mensagem default="" maxLength=20000 title=Mensagem type=string
+    modo default=edicao pattern=^(leitura|edicao)$ title=Modo type=string
+    por default=painel maxLength=120 title=Por type=string
+    repo title=Repo type=string
+    titulo default="" maxLength=200 title=Titulo type=string

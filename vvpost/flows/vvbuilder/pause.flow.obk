@@ -1,0 +1,14 @@
+openbackend 1 pause
+
+flow vvbuilder.pause "Pause" extends=vvbuilder order=4
+  description |
+    Liga ou desliga o botão de parar os agentes, de todos ou de um cliente. Ligado, tira da fila e para os passos de
+    agente que estão rodando; desligado, os jobs parados por ele continuam.
+  node request "Request" type=request
+    request method=POST url=/api/agents/pause body={"by":"painel","client":"string","paused":true}
+      bodySchema: PauseInput
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/agents/pause" hash=4c3fe754ecda36ca operationId=pause

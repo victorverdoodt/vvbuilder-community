@@ -1,0 +1,11 @@
+openbackend 1 api_forja
+
+flow vvbuilder.api_forja "Api Forja" extends=vvbuilder order=62
+  node request "Request" type=request
+    request method=GET url=/api/esteira/forja query={"dias":"30"}
+      param "repo"
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Forja Api Esteira Forja Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/forja" hash=da639c84305459a9 operationId=api_forja

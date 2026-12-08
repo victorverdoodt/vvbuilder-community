@@ -1,0 +1,10 @@
+openbackend 1 github_installed
+
+flow vvbuilder.github_installed "Github Installed" extends=vvbuilder order=38
+  node request "Request" type=request
+    request method=GET url=/api/connections/github/installed query={"connection":"","installation_id":"","setup_action":"install"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/connections/github/installed" hash=217b36bc34fc99be operationId=github_installed

@@ -1,0 +1,9 @@
+openbackend 1 api_buscar_repos_indice
+
+flow vvbuilder.api_buscar_repos_indice "Api Buscar" extends=vvbuilder order=166
+  node request "Request" type=request request={"method":"GET","url":"/api/repos/{name}/indice","query":{"q":"","k":"10"}}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Buscar Api Repos  Name  Indice Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/repos/{name}/indice" hash=b1612576281a8db1 operationId=api_buscar_repos_indice

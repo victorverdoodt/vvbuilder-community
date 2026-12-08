@@ -1,0 +1,9 @@
+openbackend 1 TrackerConnect
+
+schema required=["token"] title=TrackerConnect type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"777b2b14dcc27e90"}
+  properties
+    base_url anyOf=[{"examples":["https://exemplo.com"],"maxLength":300,"pattern":"^https?://[^\\s/]+(/[^\\s]*)?$","type":"string"},{"type":"null"}] title="Base Url"
+    client anyOf=[{"maxLength":41,"type":"string"},{"type":"null"}] title=Client
+    email anyOf=[{"maxLength":200,"type":"string"},{"type":"null"}] title=Email
+    name default="" maxLength=60 title=Name type=string
+    token maxLength=500 minLength=8 title=Token type=string

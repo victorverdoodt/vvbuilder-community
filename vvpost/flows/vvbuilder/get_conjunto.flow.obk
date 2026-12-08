@@ -1,0 +1,7 @@
+openbackend 1 get_conjunto
+
+flow vvbuilder.get_conjunto "Get Conjunto" extends=vvbuilder order=22
+  node request "Request" type=request request={"method":"GET","url":"/api/benchmarks/conjunto"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/benchmarks/conjunto" hash=1dfa1737aac836c7 operationId=get_conjunto

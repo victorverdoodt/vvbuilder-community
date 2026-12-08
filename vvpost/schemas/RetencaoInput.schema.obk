@@ -1,0 +1,5 @@
+openbackend 1 RetencaoInput
+
+schema title=RetencaoInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"b73c090bfb3e0a02"}
+  properties
+    simular default=true title=Simular type=boolean

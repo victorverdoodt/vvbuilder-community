@@ -1,0 +1,8 @@
+openbackend 1 app__drenagem__Pedido
+
+schema title=Pedido type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"6c6ed692d5411013"}
+  properties
+    by default=painel maxLength=120 title=By type=string
+    expira_s anyOf=[{"maximum":86400,"minimum":60,"type":"integer"},{"type":"null"}] title="Expira S"
+    fixa default=false title=Fixa type=boolean
+    pausar default=false title=Pausar type=boolean

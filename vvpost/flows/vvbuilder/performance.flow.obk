@@ -1,0 +1,9 @@
+openbackend 1 performance
+
+flow vvbuilder.performance "Performance" description="Desempenho da esteira no período (metrics.py): entregas, sem intervenção, reprovações em gate, tempo por job e passo." extends=vvbuilder order=140
+  node request "Request" type=request request={"method":"GET","url":"/api/metrics","query":{"days":"30"}}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/metrics" hash=264e8c76b21e2247 operationId=performance

@@ -1,0 +1,14 @@
+openbackend 1 cancel
+
+flow vvbuilder.cancel "Cancel" extends=vvbuilder order=113
+  description |
+    Encerra o job: os passos na fila saem dela e o worker que roda um passo dele para o processo do agente
+    (ele vê o cancelamento ao mandar o log). Um pedido de produção já aberto no VVCloud fica lá: recuse pelo VVCloud.
+  node request "Request" type=request
+    request method=POST url=/api/jobs/{job_id}/cancel body={"by":"painel"}
+      bodySchema: any json{"anyOf":[{"$ref":"schema:CancelInput"},{"type":"null"}],"title":"Body"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/jobs/{job_id}/cancel" hash=6ea69e5c0e2adb9a operationId=cancel

@@ -1,0 +1,11 @@
+openbackend 1 task_complete
+
+flow vvbuilder.task_complete "Task Complete" extends=vvbuilder order=212
+  node request "Request" type=request
+    request method=POST url=/api/worker/tasks/{task_id}/complete body={"error":"string","ok":true,"result":{},"worker":"string"}
+      bodySchema: Completion
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/worker/tasks/{task_id}/complete" hash=5389934d71fad1cc operationId=task_complete

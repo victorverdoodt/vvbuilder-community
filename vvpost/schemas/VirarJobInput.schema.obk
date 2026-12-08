@@ -1,0 +1,8 @@
+openbackend 1 VirarJobInput
+
+schema title=VirarJobInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"4e827bab0f0de3e0"}
+  properties
+    agente anyOf=[{"type":"string"},{"type":"null"}] title=Agente
+    pedido default="" maxLength=20000 title=Pedido type=string
+    por default=painel maxLength=120 title=Por type=string
+    titulo default="" maxLength=200 title=Titulo type=string

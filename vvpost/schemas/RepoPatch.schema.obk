@@ -1,0 +1,13 @@
+openbackend 1 RepoPatch
+
+schema title=RepoPatch type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"478ee7aaa137fb22"}
+  properties
+    client anyOf=[{"maxLength":41,"type":"string"},{"type":"null"}] title=Client
+    default_branch anyOf=[{"pattern":"^[\\w./-]{1,100}$","type":"string"},{"type":"null"}] title="Default Branch"
+    deploy_branches anyOf=[{"additionalProperties":{"type":"string"},"type":"object"},{"type":"null"}] title="Deploy Branches"
+    mobile_release anyOf=[{"additionalProperties":{"type":"string"},"type":"object"},{"type":"null"}] title="Mobile Release"
+    vvcloud_app anyOf=[{"pattern":"^([a-z][a-z0-9-]{0,40})?$","type":"string"},{"type":"null"}] title="Vvcloud App"
+    vvcloud_service anyOf=[{"pattern":"^[a-z][a-z0-9-]{0,40}$","type":"string"},{"type":"null"}] title="Vvcloud Service"
+    vvpost_environment anyOf=[{"type":"string"},{"type":"null"}] title="Vvpost Environment"
+    vvpost_project anyOf=[{"type":"string"},{"type":"null"}] title="Vvpost Project"
+    vvpost_workspace anyOf=[{"type":"string"},{"type":"null"}] title="Vvpost Workspace"

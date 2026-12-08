@@ -1,0 +1,11 @@
+openbackend 1 api_historico
+
+flow vvbuilder.api_historico "Api Historico" extends=vvbuilder order=72
+  node request "Request" type=request
+    request method=GET url=/api/esteira/nucleo/historico query={"limite":"200"}
+      param "alvo"
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Historico Api Esteira Nucleo Historico Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/nucleo/historico" hash=38eb9c4c5b13be9b operationId=api_historico

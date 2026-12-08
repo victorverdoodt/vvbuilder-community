@@ -1,0 +1,10 @@
+openbackend 1 limites_dos_planos
+
+flow vvbuilder.limites_dos_planos "Limites Dos Planos" extends=vvbuilder order=134
+  description |
+    Os limites de uso de cada plano que o provedor disse (limites.py): a janela, o uso, o reset e o saldo, com o motivo
+    quando o roteador deixa o provedor para o fim (ALTO por cento ou recusando).
+  node request "Request" type=request request={"method":"GET","url":"/api/limites"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Limites Dos Planos Api Limites Get"}
+  source operation="GET /api/limites" hash=b00e46cf859542f6 operationId=limites_dos_planos

@@ -1,0 +1,9 @@
+openbackend 1 api_estado
+
+flow vvbuilder.api_estado "Api Estado" description="Os índices do repositório: commit, estado, arquivos e trechos." extends=vvbuilder order=164
+  node request "Request" type=request request={"method":"GET","url":"/api/repos/{name}/codigo"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Estado Api Repos  Name  Codigo Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/repos/{name}/codigo" hash=20761997eb25d83a operationId=api_estado

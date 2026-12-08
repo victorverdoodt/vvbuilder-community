@@ -1,0 +1,11 @@
+openbackend 1 post_encerrar
+
+flow vvbuilder.post_encerrar "Post Encerrar" extends=vvbuilder order=47
+  node request "Request" type=request
+    request method=POST url=/api/conversas/{job_id}/encerrar body={"por":"painel"}
+      bodySchema: any json{"anyOf":[{"$ref":"schema:PorInput"},{"type":"null"}],"title":"Body"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/conversas/{job_id}/encerrar" hash=a2a01a73f33d149e operationId=post_encerrar

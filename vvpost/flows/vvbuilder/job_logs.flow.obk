@@ -1,0 +1,9 @@
+openbackend 1 job_logs
+
+flow vvbuilder.job_logs "Job Logs" extends=vvbuilder order=123
+  node request "Request" type=request request={"method":"GET","url":"/api/jobs/{job_id}/logs","query":{"step":"","after":"0"}}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/jobs/{job_id}/logs" hash=9e85ddbefc99694f operationId=job_logs

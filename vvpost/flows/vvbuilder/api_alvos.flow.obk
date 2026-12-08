@@ -1,0 +1,7 @@
+openbackend 1 api_alvos
+
+flow vvbuilder.api_alvos "Api Alvos" description="O catálogo dos alvos: quantas constantes de cada grupo, os estimadores e as decisões com a medida de cada um." extends=vvbuilder order=66
+  node request "Request" type=request request={"method":"GET","url":"/api/esteira/nucleo/alvos"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/esteira/nucleo/alvos" hash=64c58210cee437e0 operationId=api_alvos

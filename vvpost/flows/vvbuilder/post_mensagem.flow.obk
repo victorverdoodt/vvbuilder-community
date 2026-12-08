@@ -1,0 +1,11 @@
+openbackend 1 post_mensagem
+
+flow vvbuilder.post_mensagem "Post Mensagem" extends=vvbuilder order=48
+  node request "Request" type=request
+    request method=POST url=/api/conversas/{job_id}/mensagens body={"por":"painel","texto":"string"}
+      bodySchema: app__conversa_painel__MensagemInput
+  example ok-201 "201 Successful Response" status=201 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/conversas/{job_id}/mensagens" hash=ec372f464d46c3e4 operationId=post_mensagem

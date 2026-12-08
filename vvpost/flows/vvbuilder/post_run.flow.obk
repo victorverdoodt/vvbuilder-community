@@ -1,0 +1,12 @@
+openbackend 1 post_run
+
+flow vvbuilder.post_run "Post Run" extends=vvbuilder order=21
+  node request "Request" type=request
+    request method=POST url=/api/benchmarks
+      body agentes=[{"agent":"string","model":"string"}] casos=["string"] max_fixes=0 mecanismos={} note=string paralelo=2 plano=sempre repeticoes=1 revisor={"agent":"string","model":"string"} roteador={} swe=string teto_usd=1
+      bodySchema: RodadaInput
+  example ok-201 "201 Successful Response" status=201 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/benchmarks" hash=68dc2879074ea3de operationId=post_run

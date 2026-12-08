@@ -1,0 +1,11 @@
+openbackend 1 descartar
+
+flow vvbuilder.descartar "Descartar" description="Análise observada que não deve virar issue: fecha como \"não é defeito\", com quem decidiu." extends=vvbuilder order=116
+  node request "Request" type=request
+    request method=POST url=/api/jobs/{job_id}/descartar body={"by":"painel"}
+      bodySchema: any json{"anyOf":[{"$ref":"schema:Quem"},{"type":"null"}],"title":"Body"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/jobs/{job_id}/descartar" hash=2ea3278ae972eb3f operationId=descartar

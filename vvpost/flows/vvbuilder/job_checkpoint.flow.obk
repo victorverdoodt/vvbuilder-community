@@ -1,0 +1,9 @@
+openbackend 1 job_checkpoint
+
+flow vvbuilder.job_checkpoint "Job Checkpoint" extends=vvbuilder order=203
+  node request "Request" type=request request={"method":"GET","url":"/api/worker/jobs/{job_id}/checkpoint"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/worker/jobs/{job_id}/checkpoint" hash=53b795f05cf4423c operationId=job_checkpoint

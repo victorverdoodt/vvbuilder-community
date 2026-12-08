@@ -1,0 +1,6 @@
+openbackend 1 queue
+
+flow vvbuilder.queue "Queue" description="A fila do execution plane: o que roda em cada worker, desde quando, e o que vem depois (na ordem em que sai)." extends=vvbuilder order=161 source={"operation":"GET /api/queue","hash":"00cc4c326df0274d","operationId":"queue"}
+  node request "Request" type=request request={"method":"GET","url":"/api/queue"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any

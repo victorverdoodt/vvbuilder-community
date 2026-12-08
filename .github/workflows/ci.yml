@@ -53,3 +53,48 @@ jobs:
         run: python -m unittest discover tests
       - name: Fumaça (orquestrador e worker com as variáveis do compose vazias)
         run: python scripts/fumaca.py
+
+  # O contrato da API no VVPost (vvpost/, em .obk): spec e conector em dia, lint, e os cenários contra o orquestrador
+  # num banco vazio (scripts/contrato.py). O CLI do VVPost vem do vvpost-community.
+  contrato:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: vvbuilder
+          POSTGRES_PASSWORD: vvbuilder
+          POSTGRES_DB: vvbuilder
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U vvbuilder" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://vvbuilder:vvbuilder@localhost:5432/vvbuilder
+      VVPOST_CLI: .vvpost/out/main/cli.js
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: victorverdoodt/vvpost-community
+          path: .vvpost
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: orchestrator/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: CLI do VVPost
+        working-directory: .vvpost
+        run: npm ci --ignore-scripts && npm run build
+      - name: Dependências do orquestrador
+        run: python -m pip install -r orchestrator/requirements.txt
+      - name: Contrato
+        run: python scripts/contrato.py --junit contrato.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: contrato
+          path: contrato.xml

@@ -1,0 +1,12 @@
+openbackend 1 configurar
+
+flow vvbuilder.configurar "Configurar" description="Liga o bucket. Antes de valer, grava e lê um objeto de teste com a chave: a chave errada não troca nada." extends=vvbuilder order=10
+  node request "Request" type=request
+    request method=PUT url=/api/anexos/armazenamento
+      body access_key="{{VVBUILDER_ACCESS_KEY}}" bucket=string secret_key="{{VVBUILDER_SECRET_KEY}}" url=https://exemplo.com
+      bodySchema: ArmazenamentoInput
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="PUT /api/anexos/armazenamento" hash=ca8e3f966a782a7c operationId=configurar

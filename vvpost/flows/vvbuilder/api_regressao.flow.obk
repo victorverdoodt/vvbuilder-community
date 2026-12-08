@@ -1,0 +1,7 @@
+openbackend 1 api_regressao
+
+flow vvbuilder.api_regressao "Api Regressao" extends=vvbuilder order=85
+  node request "Request" type=request request={"method":"GET","url":"/api/esteira/regressao"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Regressao Api Esteira Regressao Get"}
+  source operation="GET /api/esteira/regressao" hash=fc89867f6c829612 operationId=api_regressao

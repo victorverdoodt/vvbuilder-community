@@ -1,0 +1,8 @@
+openbackend 1 Checkpoint
+
+schema required=["base"] title=Checkpoint type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"8a6ddfb253ce930c"}
+  properties
+    base title=Base type=string
+    merge_head anyOf=[{"type":"string"},{"type":"null"}] title="Merge Head"
+    patch default="" title=Patch type=string
+    ref anyOf=[{"type":"string"},{"type":"null"}] title=Ref

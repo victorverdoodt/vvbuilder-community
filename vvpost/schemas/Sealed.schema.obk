@@ -1,0 +1,5 @@
+openbackend 1 Sealed
+
+schema required=["sealed"] title=Sealed type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"e828881a88c59f3d"}
+  properties
+    sealed additionalProperties={"additionalProperties":true,"type":"object"} title=Sealed type=object

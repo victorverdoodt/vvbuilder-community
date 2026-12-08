@@ -1,0 +1,5 @@
+openbackend 1 Lines
+
+schema required=["lines"] title=Lines type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"300ea6dc45b4dc4d"}
+  properties
+    lines items={"type":"string"} title=Lines type=array

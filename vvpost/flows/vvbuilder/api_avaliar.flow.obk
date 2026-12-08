@@ -1,0 +1,9 @@
+openbackend 1 api_avaliar
+
+flow vvbuilder.api_avaliar "Api Avaliar" extends=vvbuilder order=64
+  node request "Request" type=request request={"method":"GET","url":"/api/esteira/indice","query":{"repo":"","k":"10"}}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Api Avaliar Api Esteira Indice Get"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/esteira/indice" hash=373d154e25421f00 operationId=api_avaliar
