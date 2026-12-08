@@ -63,6 +63,7 @@ ENGENHARIA = {
     "contexto/replay.py": "VERSAO",
     "anexos_s3.py": "TIMEOUT_S CACHE_S",
     "canal.py": "TEXTO_MAX NOME_MAX BLOCO_MAX",
+    "repo_vvpost.py": "MAX_PARTES",
     "canal_espera.py": "POR_PASSO ESPERA_MAX_S CHAMADA_MAX_S PEDIDO_MAX",
     "canal_retencao.py": "DIAS LOTE",
     "conversa_painel.py": "TURNO_TIMEOUT_S HISTORICO_MAX MENSAGEM_MAX PEDIDO_MAX",
