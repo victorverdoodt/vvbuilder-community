@@ -1638,6 +1638,66 @@
         "title": "Note",
         "type": "object"
       },
+      "Parte": {
+        "examples": [
+          {
+            "data": "UEFSVEU=",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "part": 0,
+            "parts": 1,
+            "ref": "main"
+          }
+        ],
+        "properties": {
+          "data": {
+            "title": "Data",
+            "type": "string"
+          },
+          "head": {
+            "pattern": "^[0-9a-f]{40,64}$",
+            "title": "Head",
+            "type": "string"
+          },
+          "part": {
+            "exclusiveMaximum": 128.0,
+            "minimum": 0.0,
+            "title": "Part",
+            "type": "integer"
+          },
+          "parts": {
+            "maximum": 128.0,
+            "minimum": 1.0,
+            "title": "Parts",
+            "type": "integer"
+          },
+          "ref": {
+            "pattern": "^[\\w./-]{1,100}$",
+            "title": "Ref",
+            "type": "string"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          }
+        },
+        "required": [
+          "ref",
+          "head",
+          "part",
+          "parts",
+          "data"
+        ],
+        "title": "Parte",
+        "type": "object"
+      },
       "Pausa": {
         "properties": {
           "arquivos": {
@@ -2485,6 +2545,45 @@
           }
         },
         "title": "RepoPatch",
+        "type": "object"
+      },
+      "RepoVvpost": {
+        "examples": [
+          {
+            "default_branch": "main",
+            "name": "projeto",
+            "remote": "https://github.com/dono/projeto.git"
+          }
+        ],
+        "properties": {
+          "default_branch": {
+            "default": "main",
+            "pattern": "^[\\w./-]{1,100}$",
+            "title": "Default Branch",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "remote": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remote"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "RepoVvpost",
         "type": "object"
       },
       "RespostaInput": {
@@ -9348,6 +9447,54 @@
         "summary": "Job Usage"
       }
     },
+    "/api/jobs/{job_id}/vvpost": {
+      "get": {
+        "description": "A branch do job num bundle, em partes de base64 (vvpost.repo.receive), depois da entrega.",
+        "operationId": "devolver_bundle_job",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "part",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Part",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Devolver Bundle Job"
+      }
+    },
     "/api/limites": {
       "get": {
         "description": "Os limites de uso de cada plano que o provedor disse (limites.py): a janela, o uso, o reset e o saldo, com o motivo\nquando o roteador deixa o provedor para o fim (ALTO por cento ou recusando).",
@@ -10645,6 +10792,43 @@
         "summary": "Add Repo"
       }
     },
+    "/api/repos/vvpost": {
+      "post": {
+        "description": "Cadastra o workspace aberto no VVPost como repositório (o mesmo nome de novo devolve o que existe).",
+        "operationId": "cadastrar_repo_vvpost",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepoVvpost"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cadastrar Repo Vvpost"
+      }
+    },
     "/api/repos/{name}/codigo": {
       "get": {
         "description": "Os índices do repositório: commit, estado, arquivos e trechos.",
@@ -10868,6 +11052,90 @@
           }
         },
         "summary": "Add Convention"
+      }
+    },
+    "/api/repos/{nome}/vvpost": {
+      "get": {
+        "description": "O commit que o orquestrador já tem da branch principal: a página manda só o que veio depois (since).",
+        "operationId": "estado_repo_vvpost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "nome",
+            "required": true,
+            "schema": {
+              "title": "Nome",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Estado Repo Vvpost"
+      },
+      "post": {
+        "description": "Uma parte do bundle (vvpost.repo.send). A última fecha o bundle, que os workers aplicam na ordem.",
+        "operationId": "receber_bundle_vvpost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "nome",
+            "required": true,
+            "schema": {
+              "title": "Nome",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Parte"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Receber Bundle Vvpost"
       }
     },
     "/api/repos/{repo_id}": {
@@ -12275,6 +12543,62 @@
         "summary": "Job Checkpoint"
       }
     },
+    "/api/worker/jobs/{job_id}/vvpost": {
+      "put": {
+        "description": "A branch entregue do job num bundle (worker repo_vvpost.entregar), para a página do VVPost trazer.",
+        "operationId": "guardar_bundle_job",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "branch",
+            "required": true,
+            "schema": {
+              "title": "Branch",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "head",
+            "required": true,
+            "schema": {
+              "title": "Head",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Guardar Bundle Job"
+      }
+    },
     "/api/worker/logs": {
       "post": {
         "operationId": "worker_logs",
@@ -12404,6 +12728,101 @@
           }
         },
         "summary": "Worker Feito"
+      }
+    },
+    "/api/worker/repos/{nome}/bundles": {
+      "get": {
+        "description": "Os bundles do repositório depois do último que o worker aplicou, na ordem.",
+        "operationId": "worker_bundles_vvpost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "nome",
+            "required": true,
+            "schema": {
+              "title": "Nome",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "After",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Worker Bundles Vvpost"
+      }
+    },
+    "/api/worker/repos/{nome}/bundles/{bundle_id}": {
+      "get": {
+        "description": "Um bundle em bytes, para o worker aplicar no repositório bare.",
+        "operationId": "worker_bundle_vvpost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "nome",
+            "required": true,
+            "schema": {
+              "title": "Nome",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "bundle_id",
+            "required": true,
+            "schema": {
+              "title": "Bundle Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Worker Bundle Vvpost"
       }
     },
     "/api/worker/tasks/{task_id}/agent-runs": {

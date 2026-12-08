@@ -83,7 +83,7 @@ def workdir(task: dict) -> str:
     if task.get("_prepared") and os.environ.get("VVBUILDER_INSIDE_SANDBOX"):
         # No sandbox: o worker já clonou, buscou e começou o merge (com o token, que não entra aqui).
         return repo
-    url = steps.bench_repo(cfg) if cfg["kind"] == "bench" else cfg["clone_url"] if cfg["kind"] != "local" else f"{steps.DATA}/repos/{cfg['name']}.git"
+    url = steps.bench_repo(cfg) if cfg["kind"] == "bench" else cfg["clone_url"] if cfg["kind"] not in ("local", "vvpost") else f"{steps.DATA}/repos/{cfg['name']}.git"
     if not os.path.isdir(f"{repo}/.git"):
         shutil.rmtree(repo, ignore_errors=True)
         os.makedirs(base, exist_ok=True)

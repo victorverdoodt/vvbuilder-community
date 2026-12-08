@@ -1,0 +1,9 @@
+openbackend 1 worker_bundles_vvpost
+
+flow vvbuilder.worker_bundles_vvpost "Worker Bundles Vvpost" description="Os bundles do repositório depois do último que o worker aplicou, na ordem." extends=vvbuilder order=226
+  node request "Request" type=request request={"method":"GET","url":"/api/worker/repos/{nome}/bundles","query":{"after":"0"}}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/worker/repos/{nome}/bundles" hash=102e29097728460c operationId=worker_bundles_vvpost

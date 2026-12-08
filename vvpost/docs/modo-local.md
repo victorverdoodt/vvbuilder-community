@@ -60,3 +60,22 @@ só com o que a rodada gera, e o `vvpost doctor` aponta o que ficou faltando.
 Os ajustes finos (faixas do worker, autoajuste, condutor, Langfuse, VVCloud, máquinas extras) ficam só no
 `docker-compose.yml`; o modo local passa as chaves dos agentes e os limites do sandbox. Quem precisa de mais passa para
 a instalação completa.
+
+### Repositório pelo VVPost, sem GitHub
+
+O repositório pode ser o workspace aberto no VVPost, com o Git e as credenciais da sua máquina: sem conexão do GitHub,
+sem GitHub App e sem token no VVBuilder. Quem leva o código é a página do plugin `vvpost-vvbuilder` no VVPost (precisa do
+VVPost com `vvpost.repo` nas páginas de plugin):
+
+1. Com o workspace do repositório aberto no VVPost, a página cadastra o repositório (`POST /api/repos/vvpost`, tipo
+   `vvpost`) e manda o histórico commitado da branch principal num bundle do Git (`POST /api/repos/{nome}/vvpost`, em
+   partes). Da segunda vez em diante vai só o que mudou desde o último commit que o orquestrador tem
+   (`GET /api/repos/{nome}/vvpost` devolve o `head`). O que não foi commitado não vai.
+2. Antes de cada passo de um job desse repositório, o worker aplica os bundles novos no repositório bare dele
+   (`/data/repos/<nome>.git`), e o job clona dali como de um repositório local. Sem nenhum bundle, o passo para e diz
+   para mandar o repositório pela página.
+3. Na entrega, a branch `vvbuilder/job-<id>` fica no bare e volta ao orquestrador num bundle só com o que o job fez. A
+   página traz a branch para o workspace (`GET /api/jobs/{id}/vvpost`), sem trocar a branch atual nem mexer nos
+   arquivos. O push e o PR ficam com você, pelo painel Git do VVPost.
+
+O job desse repositório não abre PR nem comenta em issue: a entrega termina com a branch pronta para o VVPost trazer.
