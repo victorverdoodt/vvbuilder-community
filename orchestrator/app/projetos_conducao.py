@@ -113,7 +113,7 @@ def _parar(p: dict, motivo: str) -> None:
 
 def _reler(p: dict, quando: str) -> None:
     """Relê o backlog da branch principal: os feitos e os rodando ficam; o resto (com o depende_de novo) vem do arquivo."""
-    repo = db.one("SELECT connection_id, full_name, default_branch FROM repos WHERE name = %s", p["repo"])
+    repo = db.one("SELECT id, name, kind, connection_id, full_name, default_branch FROM repos WHERE name = %s", p["repo"])
     fixos = [i["id"] for i in p["itens"] if i["status"] in projetos.FIXOS]
     projetos._relido[p["id"]] = time.monotonic()
     try:
@@ -139,7 +139,7 @@ def _atualizar_vivos(p: dict) -> None:
     (vvbuilder-DW3#72) seguiam pendentes, sem o 68 novo (DW3, 05/11)."""
     if not p["itens"] or not projetos._na_hora_de_reler(p):
         return
-    repo = db.one("SELECT connection_id, full_name, default_branch FROM repos WHERE name = %s", p["repo"])
+    repo = db.one("SELECT id, name, kind, connection_id, full_name, default_branch FROM repos WHERE name = %s", p["repo"])
     projetos._relido[p["id"]] = time.monotonic()
     fixos_st = (*projetos.FIXOS, "falhou")
     try:
@@ -257,7 +257,7 @@ def _tick_plano(p: dict) -> None:
         return
     if not projetos.entrou(job):
         return
-    repo = db.one("SELECT connection_id, full_name, default_branch FROM repos WHERE name = %s", p["repo"])
+    repo = db.one("SELECT id, name, kind, connection_id, full_name, default_branch FROM repos WHERE name = %s", p["repo"])
     try:
         itens = projetos.ler_backlog(projetos.backlog_do_repo(repo), p["max_itens"])
     except (projetos.BacklogInvalido, github.GitHubError, UnicodeDecodeError) as e:

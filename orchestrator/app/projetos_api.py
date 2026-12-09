@@ -50,8 +50,16 @@ def criar(body: ProjetoInput) -> dict:
     repo = db.one("SELECT kind, connection_id FROM repos WHERE name = %s", body.repo)
     if repo is None:
         raise HTTPException(400, f"Repositório {body.repo} não está cadastrado.")
-    if repo["kind"] != "github" or not repo["connection_id"]:
-        raise HTTPException(400, "O projeto precisa de um repositório do GitHub com conexão: o backlog é lido e os PRs entram por ela.")
+    if repo["kind"] == "vvpost":
+        # O workspace do VVPost (repo_vvpost.py): a principal fica no orquestrador, que lê o backlog e junta os itens
+        # (principal_vvpost.py). Sem nenhum commit ainda, o projeto pede o repositório vazio antes.
+        from . import principal_vvpost
+        if not principal_vvpost.head({"name": body.repo}):
+            raise HTTPException(409, f"{body.repo} ainda não tem a principal: mande o repositório pelo VVPost, ou cadastre-o vazio "
+                                     "(POST /api/repos/vvpost com vazio) para o projeto começar do zero.")
+    elif repo["kind"] != "github" or not repo["connection_id"]:
+        raise HTTPException(400, "O projeto precisa de um repositório com a principal que o VVBuilder junta: do GitHub com conexão, "
+                                 "ou o workspace do VVPost (ligado pela página do VVBuilder no VVPost).")
     if db.one("SELECT id FROM projetos WHERE repo = %s AND status IN ('planejando', 'executando')", body.repo):
         raise HTTPException(409, f"Já há um projeto em andamento em {body.repo}.")
     from . import esteira

@@ -165,8 +165,8 @@ def smoke_do_backlog(ticket: dict) -> dict | None:
     item = str(ticket.get("item") or "")
     try:
         p = db.one("SELECT repo FROM projetos WHERE id = %s", int(ticket.get("projeto")))
-        repo = db.one("SELECT connection_id, full_name, default_branch FROM repos WHERE name = %s", (p or {}).get("repo"))
-        if not item or not repo or not repo.get("connection_id"):
+        repo = db.one("SELECT id, name, kind, connection_id, full_name, default_branch FROM repos WHERE name = %s", (p or {}).get("repo"))
+        if not item or not repo or not (repo.get("connection_id") or repo.get("kind") == "vvpost"):
             return ticket.get("smoke_item")
         itens = (json.loads(projetos.backlog_do_repo(repo)) or {}).get("itens") or []
         it = next((i for k, i in enumerate(itens) if isinstance(i, dict) and str(i.get("id") or k + 1).strip() == item), None)
@@ -354,6 +354,10 @@ def espera_entrega(item: dict, itens: list[dict]) -> bool:
 
 
 def backlog_do_repo(repo: dict) -> str:
+    if repo.get("kind") == "vvpost":
+        # O repositório do workspace do VVPost: a principal fica no orquestrador (principal_vvpost.py), sem GitHub.
+        from . import principal_vvpost
+        return principal_vvpost.ler(repo, projetos.BACKLOG)
     token = github.installation_token(repo["connection_id"], repo["full_name"])
     r = github.call("GET", f"/repos/{repo['full_name']}/contents/{projetos.BACKLOG}?ref={repo['default_branch']}", token)
     return base64.b64decode(r.get("content") or "").decode()

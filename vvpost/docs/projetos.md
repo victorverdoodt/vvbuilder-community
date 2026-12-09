@@ -1,8 +1,8 @@
 ## Projetos: do objetivo ao fim, item a item
 
 Um **projeto** (`orchestrator/app/projetos.py`, aba Execuções, "Novo projeto", ou `POST /api/projetos`) leva um
-objetivo grande pela esteira num repositório do GitHub, vazio ou não, com o mesmo agente e modelo em todos os jobs e
-todos no modo de investigação:
+objetivo grande pela esteira num repositório do GitHub ou no workspace do VVPost (kind `vvpost`, abaixo), vazio ou
+não, com o mesmo agente e modelo em todos os jobs e todos no modo de investigação:
 
 ```json
 {"repo": "dono/dw3-online", "objetivo": "Multiplayer online para ...", "agent": "opencode",
@@ -375,3 +375,18 @@ As execuções de antes são medidas pelos eventos guardados (a mesma regra para
 primeira edição, das leituras e da duração. Redirecionar para um log, `/tmp` ou `/dev/null` não conta como edição.
 `GET /api/metricas/passagem/job/{id}` lista cada execução do job com a classe de cada chamada (leitura, edição, outro),
 para conferir a regra contra o log.
+
+### Projeto no workspace do VVPost, sem GitHub
+
+Num repositório kind `vvpost` ([modo local](modo-local.md#repositório-pelo-vvpost-sem-github)) o orquestrador faz o
+que no GitHub é da API: a principal fica num repositório bare dele, refeito da corrente de bundles do banco
+(`principal_vvpost.py`, com o `git` da imagem). O backlog e o `vvbuilder.json` são lidos com `git show`, e o item
+aprovado entra em squash por `git merge-tree --write-tree`, como o PR no GitHub, com a principal como único pai. A
+principal nova vai para a corrente com origem `vvbuilder`, que os workers aplicam antes do passo seguinte e que o
+workspace traz numa branch própria do VVBuilder (a principal, com o prefixo das branches do VVBuilder) (`GET /api/repos/{nome}/vvpost/principal`). Conflito com a principal segue o
+caminho do 405/409 do GitHub: o item volta para a fila sobre a principal nova, sem contar como falha.
+
+O projeto do zero começa com `POST /api/repos/vvpost` e `"vazio": true`: sem nenhum commit, o orquestrador grava o
+commit inicial (um `.gitignore` e o README) e o projeto já tem de onde sair. Sem principal e sem `vazio`, criar o projeto
+responde 409. Ficam só no GitHub o trem de merge, o ensaio do merge na espera da vez, a resolução do conflito no lugar do
+PR e a divisão de item por PR.

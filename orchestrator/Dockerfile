@@ -1,6 +1,8 @@
 # Control plane do VVBuilder: orquestração (LangGraph + checkpointer no Postgres), API e painel.
 FROM python:3.12-slim
 WORKDIR /app
+# O git monta a principal dos repositórios do VVPost (app/principal_vvpost.py): o backlog e o merge dos projetos sem GitHub.
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 # O modelo de embedding dos jobs parecidos (app/embedding.py) vem na imagem: baixado aqui, no build, e lido só do disco

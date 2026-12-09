@@ -16,7 +16,7 @@ import re
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import db
+from . import db, principal_vvpost
 from .api_worker import worker_auth
 
 router = APIRouter()
@@ -32,6 +32,9 @@ CREATE TABLE IF NOT EXISTS repo_bundles (
   criado_em timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS repo_bundles_repo ON repo_bundles (repo_id, id);
+-- De onde veio o bundle: "vvpost" (o workspace mandou) ou "vvbuilder" (o orquestrador juntou um item ou começou o
+-- repositório vazio, principal_vvpost.py). O workspace traz o que é do VVBuilder antes de mandar de novo.
+ALTER TABLE repo_bundles ADD COLUMN IF NOT EXISTS origem text NOT NULL DEFAULT 'vvpost';
 -- As partes de um envio em andamento (vvpost.repo.send manda em pedaços de 4 MB): somem quando o bundle fecha.
 CREATE TABLE IF NOT EXISTS repo_bundle_partes (
   repo_id int NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
@@ -81,7 +84,7 @@ def _repo(nome: str) -> dict:
 
 
 def _ultimo(repo_id: int) -> dict | None:
-    return db.one("SELECT id, ref, head, criado_em FROM repo_bundles WHERE repo_id = %s ORDER BY id DESC LIMIT 1", repo_id)
+    return db.one("SELECT id, ref, head, origem, criado_em FROM repo_bundles WHERE repo_id = %s ORDER BY id DESC LIMIT 1", repo_id)
 
 
 class RepoVvpost(BaseModel):
@@ -91,6 +94,9 @@ class RepoVvpost(BaseModel):
     default_branch: str = Field(default="main", pattern=r"^[\w./-]{1,100}$")
     # O origin do workspace, sem credencial (vvpost.repo.info): só para mostrar no painel.
     remote: str | None = Field(default=None, max_length=500)
+    # O workspace sem nenhum commit (ou que ainda não é Git): o VVBuilder começa o repositório com o commit inicial, e o
+    # workspace o traz de volta (GET /api/repos/{nome}/vvpost/principal). Num repositório que já tem principal, nada muda.
+    vazio: bool = False
 
 
 @router.post("/api/repos/vvpost")
@@ -102,10 +108,12 @@ def cadastrar_repo_vvpost(body: RepoVvpost, response: Response):
     if row is None:
         repo = _repo(body.name)
         response.status_code = 200
-        return {"id": repo["id"], "name": repo["name"], "criado": False}
+        inicial = principal_vvpost.iniciar_vazio(repo) if body.vazio else None
+        return {"id": repo["id"], "name": repo["name"], "criado": False, **({"inicial": inicial} if inicial else {})}
     db.log("connections", f"repositório {body.name} cadastrado do VVPost (o workspace aberto manda o histórico)")
     response.status_code = 201
-    return {"id": row["id"], "name": body.name, "criado": True}
+    inicial = principal_vvpost.iniciar_vazio({"id": row["id"], "name": body.name, "default_branch": body.default_branch}) if body.vazio else None
+    return {"id": row["id"], "name": body.name, "criado": True, **({"inicial": inicial} if inicial else {})}
 
 
 @router.get("/api/repos/{nome}/vvpost")
@@ -115,6 +123,11 @@ def estado_repo_vvpost(nome: str):
     ultimo = _ultimo(repo["id"])
     return {"name": nome, "default_branch": repo["default_branch"], "head": ultimo["head"] if ultimo else None,
             "ref": ultimo["ref"] if ultimo else None, "em": ultimo["criado_em"] if ultimo else None,
+            # "vvbuilder": a principal de agora foi o VVBuilder que fez (item juntado, repositório começado vazio); o
+            # workspace a traz (GET .../vvpost/principal) antes de mandar o que fez depois.
+            "origem": ultimo["origem"] if ultimo else None,
+            "projetos": [r["id"] for r in db.q("SELECT id FROM projetos WHERE repo = %s AND status IN ('planejando', 'executando') ORDER BY id",
+                                               nome)] if db.one("SELECT to_regclass('projetos') IS NOT NULL AS ok")["ok"] else [],
             "bundles": (db.one("SELECT count(*) AS n FROM repo_bundles WHERE repo_id = %s", repo["id"]) or {}).get("n", 0)}
 
 
@@ -155,12 +168,33 @@ def receber_bundle_vvpost(nome: str, body: Parte):
     if [p["parte"] for p in partes] != list(range(body.parts)):
         return {"recebido": body.part, "faltam": body.parts - len(partes)}
     bundle = b"".join(bytes(p["data"]) for p in partes)
+    if not body.since and (falta := principal_vvpost.contem_o_juntado(repo, bundle, body.ref)):
+        # O envio inteiro sem o que o VVBuilder juntou (o workspace não trouxe a principal) apagaria os itens entregues.
+        db.q("DELETE FROM repo_bundle_partes WHERE repo_id = %s AND head = %s", repo["id"], body.head)
+        raise HTTPException(409, f"A {body.ref} do workspace não tem {falta[:10]}, que o VVBuilder juntou: traga a principal "
+                                 f"(vvbuilder/principal) e junte na {body.ref} antes de mandar.")
     row = db.one("INSERT INTO repo_bundles (repo_id, ref, head, since, data) VALUES (%s, %s, %s, %s, %s) RETURNING id",
                  repo["id"], body.ref, body.head, body.since, bundle)
     db.q("DELETE FROM repo_bundle_partes WHERE repo_id = %s AND (head = %s OR criado_em < now() - interval '1 day')", repo["id"], body.head)
     db.log("connections", f"{nome}: {body.ref} @ {body.head[:10]} veio do VVPost ({len(bundle)} bytes"
            f"{', só o que mudou' if body.since else ', histórico inteiro'})")
     return {"bundle": row["id"], "head": body.head, "bytes": len(bundle)}
+
+
+@router.get("/api/repos/{nome}/vvpost/principal")
+def devolver_principal(nome: str, part: int = 0):
+    """A principal inteira num bundle de uma ref só, em partes de base64, para o workspace trazer como
+    vvbuilder/principal (vvpost.repo.receive): o que o VVBuilder juntou volta ao VVPost."""
+    repo = _repo(nome)
+    dados = principal_vvpost.bundle_da_principal(repo)
+    if not dados:
+        raise HTTPException(404, f"{nome} ainda não tem a principal.")
+    head, data = dados
+    partes = max(1, -(-len(data) // PARTE))
+    if part < 0 or part >= partes:
+        raise HTTPException(400, f"part vai de 0 a {partes - 1}")
+    return {"parts": partes, "part": part, "branch": "vvbuilder/principal", "head": head,
+            "data": base64.b64encode(data[part * PARTE:(part + 1) * PARTE]).decode()}
 
 
 @router.get("/api/jobs/{job_id}/vvpost")
