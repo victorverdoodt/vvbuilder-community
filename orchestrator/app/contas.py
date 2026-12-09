@@ -133,8 +133,14 @@ def geradas(workers: list[dict] | None = None) -> list[dict]:
             if not (cap.get("installed") and cap.get("configured")) or cap.get("id") == "simulado":
                 continue
             # As contas a mais da CLI nesta máquina (WORKER_LOGIN_CONTAS do worker): cli:modelo@<id> nas regras.
+            # A conta com chave no cofre (VAR@conta, agent_keys.py) é do tipo chave, com o nome da chave.
+            escopos = cap.get("escopos") or {}
             for cid in cap.get("contas") or []:
-                c = out.setdefault(cid, {"id": cid, "tipo": "login", "cli": cap["id"], "maquinas": []})
+                if cid in escopos:
+                    c = out.setdefault(cid, {"id": cid, "tipo": "chave", "chave": f"{escopos[cid][0]}@{cid}", "clis": [], "maquinas": []})
+                    c["clis"] = sorted({*c.get("clis", []), cap["id"]})
+                else:
+                    c = out.setdefault(cid, {"id": cid, "tipo": "login", "cli": cap["id"], "maquinas": []})
                 c["maquinas"] = sorted({*c["maquinas"], w["name"]})
             if cap.get("login"):
                 c = out.setdefault(cap["id"], {"id": cap["id"], "tipo": "login", "cli": cap["id"], "maquinas": []})

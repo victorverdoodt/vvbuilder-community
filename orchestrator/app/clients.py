@@ -172,10 +172,13 @@ def for_worker(client_id: int | None, step: str) -> dict | None:
     (o worker não cai no .env: um cliente sem a chave da documentação não publica no bucket de outro)."""
     if client_id is None:
         return None
-    row = db.one("SELECT id, name, config, secret FROM clients WHERE id = %s", client_id)
+    row = db.one("SELECT id, name, config, secret, limits FROM clients WHERE id = %s", client_id)
     if row is None:
         return None
     out: dict = {"name": row["name"]}
+    if (row.get("limits") or {}).get("so_chave_propria"):
+        # O portão do worker não usa a chave sem escopo no job deste cliente (agent_keys.py: @cliente:<nome>).
+        out["so_chave_propria"] = True
     if step in CLOUD_STEPS:
         secret = github.unseal(row["secret"])
         out["vvcloud"] = {**{k: v for k, v in row["config"].items() if k in PUBLIC},

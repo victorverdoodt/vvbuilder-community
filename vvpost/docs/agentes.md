@@ -29,6 +29,28 @@ recusa (DW3, 04/11). O worker testa as chaves do painel de novo a cada
 Venha do painel ou do `.env`, a chave fica no processo do worker e não entra no sandbox do job: o agente recebe um token
 do job no lugar dela e o portão troca um pelo outro a cada chamada ao modelo (veja [O portão](sandbox.md#o-portão-chaves-e-saída)).
 
+### Chave por conta e por cliente
+
+O nome da chave no cofre pode levar um escopo depois do `@`:
+
+- `ANTHROPIC_API_KEY@empresa` é a chave da conta `empresa`. A conta aparece em `GET /api/contas` como do tipo chave
+  (`chave: ANTHROPIC_API_KEY@empresa`) e a regra pede `claude-code:claude-opus-5-5@empresa`. Uma conta de
+  `WORKER_LOGIN_CONTAS` também pode ter chave: com ela, o passo dessa conta usa a API e não a pasta de login.
+- `ANTHROPIC_API_KEY@cliente:acme` é a chave do cliente `acme`: todo passo de um job dele usa essa chave, e o custo de
+  IA sai na conta dele no provedor.
+
+O painel cifra a chave com escopo para os workers como as outras (`PUT /api/agent-keys/ANTHROPIC_API_KEY@cliente:acme`;
+`GET /api/agent-keys` lista as contas e os clientes em `escopos`), e o repasse para a máquina nova vale igual. O worker
+guarda a chave com escopo só em memória, fora do ambiente do processo, e o portão escolhe a chave de cada chamada pelo
+passo: a da conta da rota, depois a do cliente do job, depois a sem escopo (a do painel ou a do `.env`). O teste da
+chave no provedor vale igual e não mistura a janela do plano dela com a da chave sem escopo.
+
+Para que o cliente nunca use a chave do operador, ligue `so_chave_propria` nos tetos dele
+(`PUT /api/clients/acme/limits {"so_chave_propria": true}`): o roteador só escolhe a CLI que tem a chave do cliente ou da
+conta, e o portão recusa a chamada sem ela em vez de cair na sem escopo. A chave do escopo vale mais que o login da CLI:
+no worker com `WORKER_LOGIN_CLI`, o passo do cliente ou da conta com chave roda com o token do job e o portão, sem a pasta
+de login e sem a vaga do plano pessoal.
+
 | CLI | No `.env` ou no painel | Ou monte o login (só com `VVBUILDER_SANDBOX=processo`) |
 | --- | --- | --- |
 | Claude Code | `ANTHROPIC_API_KEY`, ou `CLAUDE_CODE_OAUTH_TOKEN` (de `claude setup-token`, usa a assinatura) | `~/.claude` em `/home/worker/.claude` |

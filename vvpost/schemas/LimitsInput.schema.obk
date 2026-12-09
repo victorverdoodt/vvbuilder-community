@@ -1,6 +1,7 @@
 openbackend 1 LimitsInput
 
-schema title=LimitsInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"bc1ea785c5cc2f9a"}
+schema title=LimitsInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"4e037e78dc3cabd8"}
   properties
     job_usd anyOf=[{"minimum":0,"type":"number"},{"type":"null"}] title="Job Usd"
     month_usd anyOf=[{"minimum":0,"type":"number"},{"type":"null"}] title="Month Usd"
+    so_chave_propria anyOf=[{"type":"boolean"},{"type":"null"}] title="So Chave Propria"

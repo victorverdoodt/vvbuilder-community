@@ -28,7 +28,7 @@ from typing import Callable
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import audio, filtro_saida, limites, login_cli, medidor, visao, web
+from . import agent_keys, audio, filtro_saida, limites, login_cli, medidor, visao, web
 
 PORT = int(os.environ.get("VVBUILDER_GATEWAY_PORT") or "8399")
 
@@ -185,6 +185,7 @@ def revoke(job_id: int) -> None:
             del _tokens[t]
         _refused.pop(job_id, None)
         _extra_allow.pop(job_id, None)
+        _escopo.pop(job_id, None)
 
 
 def proxy_url(base: str, job_id: int) -> str:
@@ -290,15 +291,43 @@ def origin(provider: str) -> str:
     return PROVIDERS[provider][0]
 
 
-def real_key(provider: str) -> str | None:
+# O escopo da chave de cada job (cofre de chaves de IA, agent_keys.py): a conta da rota do passo e o cliente do job.
+# main.py define no começo de cada passo; o job sem escopo usa a chave sem escopo, como antes.
+_escopo: dict[int, dict] = {}
+
+
+def definir_escopo(job_id: int, conta: str | None = None, cliente: str | None = None, so_propria: bool = False) -> None:
+    with _lock:
+        if conta or cliente:
+            _escopo[job_id] = {"conta": conta, "cliente": cliente, "so_propria": bool(so_propria and cliente)}
+        else:
+            _escopo.pop(job_id, None)
+
+
+def escopo(job_id: int | None) -> dict:
+    with _lock:
+        return dict(_escopo.get(job_id) or {}) if job_id is not None else {}
+
+
+def real_key(provider: str, job_id: int | None = None) -> str | None:
+    """A chave real do provedor para o job: a da conta da rota, a do cliente e a sem escopo (agent_keys.chave). O
+    login do OpenCode vale como a sem escopo."""
     _, names = PROVIDERS[provider]
-    key = next((os.environ[n] for n in names if os.environ.get(n)), None)
-    return key or (opencode_login_key() if provider == "opencode" else None)
+    e = escopo(job_id)
+    key = next((k for n in names if (k := agent_keys.chave(n, e.get("conta"), e.get("cliente"), e.get("so_propria", False)))), None)
+    if key or e.get("so_propria"):
+        return key
+    return opencode_login_key() if provider == "opencode" else None
+
+
+def tem_chave(var: str) -> bool:
+    """A variável tem chave neste worker, com escopo ou sem (o token do job vai nela no sandbox)."""
+    return bool(os.environ.get(var)) or any(agent_keys.separar(n)[0] == var for n in agent_keys.escopadas())
 
 
 def segredos(job_id: int) -> list[str]:
     """O que nunca pode sair numa URL: as chaves reais do worker e os tokens de job vivos."""
-    out = [k for p in PROVIDERS for k in [real_key(p)] if k] + audio.segredos()
+    out = [k for p in PROVIDERS for k in [real_key(p)] if k] + agent_keys.valores_escopados() + audio.segredos()
     with _lock:
         out += [t for t in _tokens]
     return out
@@ -311,7 +340,7 @@ def sandbox_env(job_id: int, base: str) -> dict[str, str]:
     env: dict[str, str] = {}
     for provider, (_, names) in PROVIDERS.items():
         for n in names:
-            if os.environ.get(n):
+            if tem_chave(n):  # com escopo também: o portão escolhe a chave pelo passo (real_key)
                 env[n] = token
         if provider == "opencode" and names[0] not in env and opencode_login_key():
             env[names[0]] = token  # o login do worker vale como a chave: o sandbox recebe só o token
@@ -352,23 +381,32 @@ def opencode_providers(base: str | None) -> dict:
 
 
 def _swap_auth(provider: str, headers: dict[str, str], query: str) -> tuple[dict[str, str], str, int | None]:
-    """Acha o token do job onde a CLI pôs a chave (x-api-key, Authorization, x-goog-api-key ou ?key=) e põe a chave real."""
-    key = real_key(provider)
+    """Acha o token do job onde a CLI pôs a chave (x-api-key, Authorization, x-goog-api-key ou ?key=) e põe a chave real
+    do job (a da conta, a do cliente ou a sem escopo: real_key)."""
     lower = {k.lower(): k for k in headers}
     job: int | None = None
     for h in ("x-api-key", "x-goog-api-key"):
         if h in lower and job_of(headers[lower[h]]) is not None:
             job = job_of(headers[lower[h]])
-            headers[lower[h]] = key or ""
-    if "authorization" in lower:
+    if job is None and "authorization" in lower:
         value = headers[lower["authorization"]]
         if value.lower().startswith("bearer ") and job_of(value[7:].strip()) is not None:
             job = job_of(value[7:].strip())
-            headers[lower["authorization"]] = f"Bearer {key or ''}"
     params = urllib.parse.parse_qsl(query, keep_blank_values=True)
-    if any(k == "key" and job_of(v) is not None for k, v in params):
+    if job is None and any(k == "key" and job_of(v) is not None for k, v in params):
         job = next(job_of(v) for k, v in params if k == "key" and job_of(v) is not None)
-        query = urllib.parse.urlencode([(k, (key or "") if k == "key" else v) for k, v in params])
+    if job is None:
+        return headers, query, None
+    key = real_key(provider, job) or ""
+    for h in ("x-api-key", "x-goog-api-key"):
+        if h in lower and job_of(headers[lower[h]]) is not None:
+            headers[lower[h]] = key
+    if "authorization" in lower:
+        value = headers[lower["authorization"]]
+        if value.lower().startswith("bearer ") and job_of(value[7:].strip()) is not None:
+            headers[lower["authorization"]] = f"Bearer {key}"
+    if any(k == "key" and job_of(v) is not None for k, v in params):
+        query = urllib.parse.urlencode([(k, key if k == "key" and job_of(v) is not None else v) for k, v in params])
     return headers, query, job
 
 
@@ -451,7 +489,8 @@ class Handler(BaseHTTPRequestHandler):
         if length > 4 * visao.MAX_BYTES:
             self._json(413, {"erro": "pedido grande demais"})
             return
-        status, out = visao.atender(job, self.rfile.read(length) if length else b"", _chamar_provedor)
+        status, out = visao.atender(job, self.rfile.read(length) if length else b"",
+                                    lambda *a, **k: _chamar_provedor(*a, **k, job=job))
         self._json(status, out)
 
     # ------------------------------------------------------------ oráculo de projeto (oraculo.py)
@@ -601,14 +640,16 @@ class Handler(BaseHTTPRequestHandler):
             if provider not in PROVIDERS:
                 self._refuse(404, "vvbuilder: provedor desconhecido")
                 return
-            if real_key(provider) is None:
-                self._refuse(502, f"vvbuilder: o worker não tem chave de {provider}")
-                return
             rest_path, _, query = rest.partition("?")
             headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
             headers, query, job = _swap_auth(provider, headers, query)
             if job is None:
                 self._refuse(401, "vvbuilder: token do job inválido ou vencido")
+                return
+            if real_key(provider, job) is None:
+                e = escopo(job)
+                self._refuse(502, f"vvbuilder: o cliente {e['cliente']} só usa a chave dele e não tem chave de {provider}"
+                             if e.get("so_propria") else f"vvbuilder: o worker não tem chave de {provider}")
                 return
             origin_url, path = origin(provider), "/" + rest_path + (f"?{query}" if query else "")
             if (espera := esperar_vez(provider)) > 1:
@@ -676,10 +717,12 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_HEAD = do_OPTIONS = _forward
 
 
-def _chamar_provedor(provider: str, path: str, headers: dict, body: dict) -> tuple[int, object]:
-    """Um pedido do próprio portão a um provedor (a visão), com a chave real do worker."""
+def _chamar_provedor(provider: str, path: str, headers: dict, body: dict, job: int | None = None) -> tuple[int, object]:
+    """Um pedido do próprio portão a um provedor (a visão), com a chave real do worker para o job."""
     # Na Anthropic, só a chave de API (o token do Claude Code é da CLI, não de chamadas avulsas).
-    key = os.environ.get("ANTHROPIC_API_KEY") if provider == "anthropic" else real_key(provider) if provider in PROVIDERS else None
+    e = escopo(job)
+    key = agent_keys.chave("ANTHROPIC_API_KEY", e.get("conta"), e.get("cliente"), e.get("so_propria", False)) if provider == "anthropic" \
+        else real_key(provider, job) if provider in PROVIDERS else None
     if not key:
         return 502, f"o worker não tem chave de API de {provider}"
     headers = {**headers, "Content-Type": "application/json"}
