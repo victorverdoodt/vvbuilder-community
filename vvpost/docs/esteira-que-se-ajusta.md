@@ -93,23 +93,27 @@ um `POST` ou o condutor no `aplicar`, sempre com teto em dólar.
 | `plano` | `sempre` ou `nunca` | o passo do Planner |
 | `max_fixes` | 0 a 5 | as rodadas de correção |
 | `roteador` | `{"simples": ["cli:modelo", ...]}` | a ordem dos candidatos de um nível; só num ciclo com o agente `auto` |
+| `regras` | `[{"nome": "fixer forte", "quando": {"etapa": ["fix"], "rodada": 2}, "usar": ["codex:gpt-5"]}]` | regras do roteador ([Roteador](roteador.md)) que entram antes das de hoje, toda uma com nome (a de hoje com o mesmo nome sai); mudam um passo só sem mexer no nível inteiro; só com o agente `auto` |
 
 - **Ciclo:** `POST /api/autoajuste/ciclos` com o agente, o teto e até 4 propostas, cada uma com a auditoria (`alvo`,
   `efeito`, `risco`). A que não muda nada ou repete outra é recusada na hora. O benchmark roda a base e cada proposta nos
   mesmos casos, com 2 repetições, e o teto se divide entre as rodadas. A rodada leva `mecanismos`, `plano`, `max_fixes` e
-  `roteador` (este só nos jobs do benchmark, por cima das regras).
+  `roteador` ou `regras` (estes só nos jobs do benchmark, por cima das regras do painel).
 - **Divisão:** treino e prova fixos, um caso a cada três de cada nível na prova (hoje 6 e 3).
 - **Regra:** aceita quando nenhum grupo perde acerto, algum ganha e nenhum ganha entrega errada (o PR errado que
   passaria). Ganhar no treino e perder na prova é recusado, mesmo com o total maior. Rodada com combinações faltando não
   decide.
 - **Mescla:** as aceitas em chaves diferentes entram juntas; na mesma chave (o mesmo mecanismo, o mesmo nível do
-  roteador), fica a de maior ganho.
+  roteador, a regra com o mesmo nome), fica a de maior ganho.
 - **Proponente:** `POST /api/autoajuste/propor` com o agente (o mesmo do ciclo, como no paper) cria um job de um passo de
   leitura (`autoajuste_proponente.py`). O prompt (`autoajuste_prompt.md`, fora de `prompts/` para não mudar a versão que
   o benchmark compara) traz as superfícies, as fraquezas, o histórico dos ciclos e, com o agente `auto`, as sugestões da
   condutância. As propostas inválidas ficam no job com o motivo; com `validar` e `teto_usd`, as válidas viram um ciclo.
-- **Sugestões do roteador:** `GET /api/autoajuste/sugestoes` transforma a condutância que diverge da ordem de hoje no
-  Coder (sem contar a troca só pelo prior) em propostas `roteador` prontas.
+- **Sugestões do roteador:** `GET /api/autoajuste/sugestoes` transforma a condutância que diverge da ordem de hoje (sem
+  contar a troca só pelo prior) em propostas prontas: no Coder, `roteador` (a ordem do nível); no Planner, no Fixer e no
+  Revisor, uma regra `condutancia <passo>/<nível>` só daquele passo e nível; e no passo que uma regra com nome escolheu,
+  a mesma regra com o `usar` na nova ordem. A condutância mede essas regras no contexto `<passo>/regra:<nome>` (as de
+  `usar` só com `cli:modelo`; grupo e dificuldade ficam de fora).
 
 `GET /api/autoajuste` mostra o modo, a divisão e os ciclos com as propostas e a decisão de cada uma.
 

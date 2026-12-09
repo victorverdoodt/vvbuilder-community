@@ -19,7 +19,8 @@ poucos e com exploração; o autoajuste é a porta pela qual uma recomendação 
 que não regride.
 
 As superfícies desta versão são as que a rodada do benchmark já aceita por rodada: "mecanismos" (mecanismos.NOMES),
-"plano" (sempre ou nunca) e "max_fixes". Modos (VVBUILDER_AUTOAJUSTE):
+"plano" (sempre ou nunca) e "max_fixes"; "roteador" (a ordem dos candidatos de um nível) e "regras" (regras.py: uma
+lista de regras com nome, que entram antes das de hoje; a mesma regra pelo nome é trocada). Modos (VVBUILDER_AUTOAJUSTE):
 
     0         (padrão) nada roda; só a leitura das fraquezas e da divisão
     observar  POST /api/autoajuste/ciclos cria as rodadas e decide; nada muda nas regras
@@ -38,12 +39,12 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from . import benchmark, db, mecanismos, roteador
+from . import benchmark, db, mecanismos, regras, roteador
 
 router = APIRouter()
 
 MODOS = ("0", "observar", "aplicar")
-SUPERFICIES = ("mecanismos", "plano", "max_fixes", "roteador")
+SUPERFICIES = ("mecanismos", "plano", "max_fixes", "roteador", "regras")
 K_MAX = 4
 JANELA_DIAS = 30
 TICK_S = 30.0
@@ -223,6 +224,8 @@ def mesclar(aceitas: list[dict]) -> dict[str, Any]:
 
 
 def _chaves(superficie: str, delta: Any) -> list[tuple[tuple[str, str | None], Any]]:
+    if superficie == "regras":
+        return [((superficie, r["nome"]), r) for r in delta]
     if superficie in ("mecanismos", "roteador"):
         return [((superficie, k), v) for k, v in delta.items()]
     return [((superficie, None), delta)]
@@ -231,7 +234,7 @@ def _chaves(superficie: str, delta: Any) -> list[tuple[tuple[str, str | None], A
 # ------------------------------------------------------------------ ciclo
 
 class PropostaInput(BaseModel):
-    superficie: str = Field(pattern="^(mecanismos|plano|max_fixes|roteador)$")
+    superficie: str = Field(pattern="^(mecanismos|plano|max_fixes|roteador|regras)$")
     delta: Any
     # Auditoria: o grupo de falha que ataca (a assinatura de /fraquezas), o efeito esperado e o risco de regressão.
     alvo: str = Field(min_length=1, max_length=300)
@@ -252,7 +255,30 @@ def config_atual() -> dict:
     s = db.settings()
     return {"mecanismos": {**mecanismos.padrao(), **mecanismos.limpar(s.get("mecanismos"))},
             "plano": s.get("plan_step") or "sempre", "max_fixes": s.get("max_fixes"),
-            "roteador": roteador.config(None)["niveis"]}
+            "roteador": roteador.config(None)["niveis"], "regras": regras_de_hoje()}
+
+
+def regras_de_hoje() -> list[dict]:
+    """As regras do painel (as do formato antigo, convertidas, ficam de fora: elas mudam pela superfície roteador)."""
+    return list(((db.settings().get("roteador") or {}).get("regras")) or [])
+
+
+def _regras(delta: Any) -> list[dict]:
+    """As regras da proposta, validadas, cada uma com nome (é pelo nome que uma troca a outra); ValueError."""
+    if not isinstance(delta, list) or not delta:
+        raise ValueError("regras: delta tem de ser uma lista de regras [{nome, quando, usar, como...}]")
+    lista = regras.validar(delta, (db.settings().get("roteador") or {}).get("grupos") or {})
+    if any(not r.get("nome") for r in lista):
+        raise ValueError("regras: toda regra da proposta tem nome")
+    if len({r["nome"] for r in lista}) != len(lista):
+        raise ValueError("regras: dois nomes iguais na proposta")
+    return lista
+
+
+def com_regras(atuais: list[dict], novas: list[dict]) -> list[dict]:
+    """As novas antes das de hoje; a de hoje com o mesmo nome sai."""
+    nomes = {r["nome"] for r in novas}
+    return [*novas, *[r for r in atuais if r.get("nome") not in nomes]]
 
 
 def validar_proposta(p: PropostaInput, atual: dict, agente: str | None = None) -> str | None:
@@ -268,6 +294,16 @@ def validar_proposta(p: PropostaInput, atual: dict, agente: str | None = None) -
         if agente is not None and agente != roteador.AUTO:
             return "roteador: só muda alguma coisa com o agente auto"
         if all([c.strip() for c in v] == list((atual.get("roteador") or {}).get(k) or []) for k, v in p.delta.items()):
+            return "não muda nenhuma superfície"
+        return None
+    if p.superficie == "regras":
+        try:
+            lista = _regras(p.delta)
+        except ValueError as e:
+            return str(e)
+        if agente is not None and agente != roteador.AUTO:
+            return "regras: só muda alguma coisa com o agente auto"
+        if com_regras(atual.get("regras") or [], lista) == list(atual.get("regras") or []):
             return "não muda nenhuma superfície"
         return None
     if p.superficie == "mecanismos":
@@ -330,6 +366,9 @@ def criar(body: CicloInput) -> dict:
         cfg = {**atual, "mecanismos": {**atual["mecanismos"], **({k: bool(v) for k, v in p.delta.items()} if p.superficie == "mecanismos" else {})}}
         if p.superficie == "roteador":
             cfg["roteador_rodada"] = {"niveis": roteador.validar({"niveis": p.delta})["niveis"]}
+        elif p.superficie == "regras":
+            # A rodada leva as regras novas por cima (a camada do benchmark vem antes das do painel, roteador.config).
+            cfg["roteador_rodada"] = {"regras": _regras(p.delta)}
         elif p.superficie != "mecanismos":
             cfg[p.superficie] = p.delta
         run = _rodada(body, cfg, f"autoajuste #{ciclo['id']}: {p.superficie} {p.delta}", teto)
@@ -397,26 +436,53 @@ def _aplicar(mudanca: dict) -> None:
     if "roteador" in mudanca:
         r = s.get("roteador") or {}
         valores["roteador"] = {**r, "niveis": {**(r.get("niveis") or {}), **mudanca["roteador"]}}
+    if "regras" in mudanca:
+        r = valores.get("roteador") or s.get("roteador") or {}
+        valores["roteador"] = {**r, "regras": com_regras(list(r.get("regras") or []), list(mudanca["regras"].values()))}
     for k, v in valores.items():
         db.q("INSERT INTO settings (key, value) VALUES (%s, %s) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", k, db.j(v))
 
 
 # ------------------------------------------------------------------ sugestões do regulador contínuo
 
-def sugestoes(contextos: list[dict], niveis: dict[str, list[str]]) -> list[dict]:
-    """A condutância (condutancia.py) que diverge da ordem de hoje no Coder vira proposta da superfície roteador: o braço
-    que o adaptativo escolheria sobe para o primeiro do nível. Só o Coder (code/<nível>), que responde pelo job inteiro;
-    a troca só pelo prior (sem amostra do escolhido) não entra."""
+def sugestoes(contextos: list[dict], niveis: dict[str, list[str]], regras_: list[dict] | None = None) -> list[dict]:
+    """A condutância (condutancia.py) que diverge da ordem de hoje vira proposta: o braço que o adaptativo escolheria
+    sobe para o primeiro. No Coder (code/<nível>), que responde pelo job inteiro, a superfície roteador (a ordem do
+    nível, que vale para todos os passos); no Planner, no Fixer e no Revisor, uma regra só daquele passo e nível
+    ("condutancia <passo>/<nível>"), sem mexer nos outros. No passo que uma regra com nome escolheu (contexto
+    <passo>/regra:<nome>), a mesma regra com o "usar" na nova ordem. A troca só pelo prior (sem amostra do escolhido)
+    não entra."""
+    from . import condutancia
+
     out = []
+    por_nome = {r.get("nome"): r for r in regras_ or [] if r.get("nome")}
     for c in contextos:
-        if c.get("passo") != "code" or not c.get("diverge") or c.get("pelo_prior"):
+        if not c.get("diverge") or c.get("pelo_prior"):
+            continue
+        if c.get("regra") in por_nome:
+            r = {k: v for k, v in por_nome[c["regra"]].items() if not k.startswith("_")}
+            usar = [u for u in r.get("usar") or []]
+            # O escolhido sobe com o peso que tinha; os outros seguem na ordem de hoje.
+            de = {condutancia.sem_peso(u): u for u in usar}
+            nova = [de.get(c["escolheria"], c["escolheria"]), *[u for u in usar if condutancia.sem_peso(u) != c["escolheria"]]]
+            b = next((x for x in c.get("bracos") or [] if x["braco"] == c["escolheria"]), {})
+            out.append({"superficie": "regras", "delta": [{**r, "usar": nova}], "alvo": f"condutância {c['contexto']}",
+                        "efeito": f"{c['escolheria']} tem nota {b.get('nota')} contra {c['hoje']} hoje (entrega {b.get('entrega')}, custo {b.get('custo_usd')})",
+                        "risco": "a nota vem de poucas amostras ou de outro tipo de issue", "autor": "condutancia"})
+            continue
+        if c.get("nivel") not in roteador.NIVEIS:
             continue
         lista = list(niveis.get(c["nivel"]) or [])
         if c["escolheria"] not in lista:
             continue
         nova = [c["escolheria"], *[x for x in lista if x != c["escolheria"]]]
         b = next((x for x in c.get("bracos") or [] if x["braco"] == c["escolheria"]), {})
-        out.append({"superficie": "roteador", "delta": {c["nivel"]: nova}, "alvo": f"condutância {c['contexto']}",
+        if c.get("passo") == "code":
+            sup, delta = "roteador", {c["nivel"]: nova}
+        else:
+            sup, delta = "regras", [{"nome": f"condutancia {c['contexto']}", "quando": {"etapa": [c["passo"]], "nivel": [c["nivel"]]},
+                                     "usar": nova}]
+        out.append({"superficie": sup, "delta": delta, "alvo": f"condutância {c['contexto']}",
                     "efeito": f"{c['escolheria']} tem nota {b.get('nota')} contra {c['hoje']} hoje (entrega {b.get('entrega')}, custo {b.get('custo_usd')})",
                     "risco": "a nota vem de poucas amostras ou de outro tipo de issue", "autor": "condutancia"})
     return out
@@ -442,8 +508,9 @@ def get_sugestoes():
     from . import condutancia
 
     cfg = roteador.config(None)
-    contextos = condutancia.condutancia(condutancia.observacoes(condutancia.JANELA_DIAS), cfg["niveis"], sem=roteador.sem_cota())
-    return {"propostas": sugestoes(contextos, cfg["niveis"])}
+    contextos = condutancia.condutancia(condutancia.observacoes(condutancia.JANELA_DIAS), cfg["niveis"], sem=roteador.sem_cota(),
+                                        regras_=cfg.get("regras"))
+    return {"propostas": sugestoes(contextos, cfg["niveis"], cfg.get("regras"))}
 
 
 @router.post("/api/autoajuste/ciclos", status_code=201)

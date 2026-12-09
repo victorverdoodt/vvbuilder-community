@@ -159,9 +159,54 @@ class Roteador(unittest.TestCase):
                      {"contexto": "plan/simples", "passo": "plan", "nivel": "simples", "hoje": "codex:a", "escolheria": "codex:b",
                       "diverge": True, "pelo_prior": False, "bracos": []}]
         s = a.sugestoes(contextos, niveis)
-        self.assertEqual(len(s), 1)
+        self.assertEqual(len(s), 2)
         self.assertEqual(s[0]["delta"], {"simples": ["codex:c", "codex:a", "codex:b"]})
         self.assertIsNone(a.validar_proposta(a.PropostaInput(**s[0]), {"roteador": niveis}, "auto"))
+        # Fora do Coder, uma regra só daquele passo e nível, sem mexer no nível dos outros passos.
+        self.assertEqual((s[1]["superficie"], s[1]["delta"]), ("regras", [{"nome": "condutancia plan/simples",
+                         "quando": {"etapa": ["plan"], "nivel": ["simples"]}, "usar": ["codex:b", "codex:a", "codex:c"]}]))
+        with mock.patch.object(a.db, "settings", return_value={}):
+            self.assertIsNone(a.validar_proposta(a.PropostaInput(**s[1]), {"regras": []}, "auto"))
+
+
+class Regras(unittest.TestCase):
+    R = {"nome": "fixer forte", "quando": {"etapa": ["fix"], "rodada": 2}, "usar": ["codex:gpt-5"]}
+
+    def p(self, delta):
+        return a.PropostaInput(superficie="regras", delta=delta, alvo="x", efeito="y")
+
+    def validar(self, delta, atual=None, agente="auto"):
+        with mock.patch.object(a.db, "settings", return_value={}):
+            return a.validar_proposta(self.p(delta), {"regras": atual or []}, agente)
+
+    def test_regra_nova_vale_so_no_auto_e_com_nome(self):
+        self.assertIsNone(self.validar([self.R]))
+        self.assertIn("auto", self.validar([self.R], agente="codex"))
+        self.assertIn("nome", self.validar([{"usar": ["codex:gpt-5"]}]))
+        self.assertIn("lista", self.validar({"x": 1}))
+        self.assertIn("etapa", self.validar([{**self.R, "quando": {"etapa": ["deploy"]}}]))
+
+    def test_a_mesma_regra_nao_muda_nada(self):
+        normal = a.regras.validar([self.R])
+        self.assertEqual(self.validar([self.R], normal), "não muda nenhuma superfície")
+        self.assertIsNone(self.validar([{**self.R, "usar": ["claude-code:claude-opus-5-5"]}], normal))
+
+    def test_com_regras_troca_pelo_nome_e_poe_antes(self):
+        hoje = [{"nome": "b", "usar": ["codex:x"]}, {"nome": "fixer forte", "usar": ["codex:y"]}]
+        self.assertEqual(a.com_regras(hoje, [self.R]), [self.R, hoje[0]])
+
+    def test_mescla_por_nome_e_aplica_no_painel(self):
+        outra = {"nome": "plano barato", "quando": {"etapa": ["plan"]}, "usar": ["codex:mini"]}
+        aceitas = [{"superficie": "regras", "delta": [self.R], "resultado": {"delta": {"treino": 1, "prova": 0}}},
+                   {"superficie": "regras", "delta": [outra], "resultado": {"delta": {"treino": 0, "prova": 1}}}]
+        mudanca = a.mesclar(aceitas)
+        self.assertEqual(mudanca, {"regras": {"fixer forte": self.R, "plano barato": outra}})
+        hoje = {"roteador": {"niveis": {"simples": ["codex:a"]}, "regras": [{"nome": "fixer forte", "usar": ["codex:velho"]}]}}
+        with mock.patch.object(a.db, "settings", return_value=hoje), mock.patch.object(a.db, "q") as q, \
+             mock.patch.object(a.db, "j", side_effect=lambda v: v):
+            a._aplicar(mudanca)
+        gravado = q.call_args.args[2]
+        self.assertEqual(gravado, {"niveis": {"simples": ["codex:a"]}, "regras": [self.R, outra]})
 
 
 class RodadaComRoteador(unittest.TestCase):
@@ -252,3 +297,19 @@ class Ciclo(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RegraMedida(unittest.TestCase):
+    def test_a_regra_com_nome_vira_contexto_e_proposta(self):
+        from app import condutancia as c
+        regra = {"nome": "fixer", "quando": {"etapa": ["fix"]}, "usar": ["codex:a 2", "codex:b"]}
+        rota = {"nivel": "regra", "regra": "fixer", "agent": "codex", "model": "b"}
+        self.assertEqual(c.nivel_da_rota(rota), "regra:fixer")
+        self.assertEqual(c.nivel_da_rota({"nivel": "media"}), "media")
+        self.assertEqual(c.regras_medidas([regra, {"nome": "g", "usar": ["grupo:x"]}, {"usar": ["codex:a"]}]), {"fixer": ["codex:a", "codex:b"]})
+        obs = [{"origem": "roteado", "passo": "fix", "braco": "codex:b", "nivel": "regra:fixer", "r": 1.0, "peso": 1.0,
+                "custo": None, "em": 1000.0} for _ in range(8)]
+        ctx = [x for x in c.condutancia(obs, {"simples": ["codex:a"]}, agora=1000.0, regras_=[regra]) if x.get("regra")]
+        self.assertEqual((ctx[0]["contexto"], ctx[0]["escolheria"], ctx[0]["diverge"]), ("fix/regra:fixer", "codex:b", True))
+        s = a.sugestoes(ctx, {"simples": ["codex:a"]}, [regra])
+        self.assertEqual(s[0]["delta"], [{**regra, "usar": ["codex:b", "codex:a 2"]}])
