@@ -45,7 +45,7 @@ class PrincipalDoVvpost(unittest.TestCase):
         db.init()
         repo_vvpost.init()
         db.script(projetos.SCHEMA)
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         pasta = mock.patch.object(principal_vvpost, "PASTA", os.path.join(self.tmp.name, "cache"))
         pasta.start()
         self.addCleanup(pasta.stop)

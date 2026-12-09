@@ -48,7 +48,7 @@ class ErroPrincipal(github.GitHubError):
 
 
 def _git(args: list[str], cwd: str, env: dict | None = None, ok: tuple[int, ...] = (0,)) -> subprocess.CompletedProcess:
-    r = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "pack.threads=1", *args], cwd=cwd, capture_output=True,
+    r = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "pack.threads=1", "-c", "gc.auto=0", "-c", "maintenance.auto=false", *args], cwd=cwd, capture_output=True,
                        env={**os.environ, "GIT_TERMINAL_PROMPT": "0", **AUTOR, **(env or {})})
     if r.returncode not in ok:
         raise ErroPrincipal(f"git {args[0]} falhou: {r.stderr.decode(errors='replace').strip()[-400:]}")
