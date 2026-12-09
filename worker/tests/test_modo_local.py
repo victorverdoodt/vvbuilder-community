@@ -33,7 +33,7 @@ class ModoLocal(unittest.TestCase):
         self.assertEqual(variavel("ENTERPRISE"), "nao")
         self.assertNotIn("VVPOST_ENTERPRISE_DIR", COMPOSE)
         self.assertNotIn("../vvpost-enterprise", COMPOSE)
-        self.assertIn("FROM node:22-bookworm-slim AS enterprise-nao", (RAIZ / "worker/Dockerfile").read_text(encoding="utf-8"))
+        self.assertIn("FROM node:24-trixie-slim AS enterprise-nao", (RAIZ / "worker/Dockerfile").read_text(encoding="utf-8"))
 
     def test_sandbox_com_os_nomes_do_projeto(self):
         projeto = re.search(r"^name: (\S+)$", COMPOSE, re.M).group(1)

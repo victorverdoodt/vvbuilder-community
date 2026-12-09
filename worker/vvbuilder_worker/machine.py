@@ -124,11 +124,13 @@ def setup() -> None:
         name = os.environ.get("WORKER_NAME") or socket.gethostname()
         host = {"hostname": socket.gethostname(), "os": platform.platform(), "cpus": os.cpu_count()}
         got = _retry("pareamento", lambda: http_json("POST", f"{url}/api/worker/enroll",
-                                                     {"code": code, "name": name, "public_key": keys["publicKey"], "csr": csr, "host": host}, timeout=30))
+                                                     {"code": code, "name": name, "public_key": keys["publicKey"],
+                                                      **({"public_key_pq": keys["publicKeyPq"]} if keys.get("publicKeyPq") else {}),
+                                                      "csr": csr, "host": host}, timeout=30))
         _write("key.pem", tls_key)
         _write("cert.pem", got["cert"])
         _write("ca.pem", got["ca"])
-        state = {"name": got["name"], "mtls_url": got["mtls_url"], "privateKey": keys["privateKey"], "publicKey": keys["publicKey"], "credentials": None}
+        state = {"name": got["name"], "mtls_url": got["mtls_url"], **keys, "credentials": None}
         _save(state)
         print(f"[machine] pareada como {state['name']}; canal mTLS {state['mtls_url']}", flush=True)
     os.environ["WORKER_NAME"] = state["name"]
@@ -158,7 +160,7 @@ def apply(profile: dict, state: dict) -> None:
         if k not in explicit:
             os.environ[k] = v
     if state.get("credentials"):
-        for k, v in seal("open", {"privateKey": state["privateKey"], "sealed": state["credentials"]}).items():
+        for k, v in seal("open", {"privateKey": state["privateKey"], "privateKeyPq": state.get("privateKeyPq"), "sealed": state["credentials"]}).items():
             if k in SHARED and k not in explicit:
                 os.environ[k] = v
 
@@ -188,7 +190,7 @@ def give(handoffs: list[dict], send) -> None:
     plain = {k: os.environ[k] for k in SHARED if os.environ.get(k)}
     for h in handoffs:
         try:
-            send(h["name"], seal("seal", {"publicKey": h["public_key"], "plain": plain}))
+            send(h["name"], seal("seal", {"publicKey": h["public_key"], "publicKeyPq": h.get("public_key_pq"), "plain": plain}))
             print(f"[machine] credenciais cifradas para {h['name']} ({len(plain)} chaves)", flush=True)
         except Exception as e:
             print(f"[machine] não consegui passar as credenciais para {h['name']}: {e}", flush=True)

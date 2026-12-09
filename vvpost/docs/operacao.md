@@ -37,9 +37,13 @@ Não há `.env` nem configuração na máquina:
   certificado de cliente de 30 dias com a CA do VVBuilder (criada na primeira subida, chave cifrada no banco).
   Daí em diante a máquina fala só pela porta mTLS (`VVBUILDER_MTLS_URL`, padrão `:8443`), que confere o
   certificado e o número de série no banco. **Revogar** no painel corta na hora, e o certificado se renova
-  sozinho quando faltam 10 dias;
-- **credenciais dos agentes:** um worker que já roda cifra as credenciais para a chave X25519 da máquina nova
-  (X25519 + HKDF + AES-256-GCM). O orquestrador só repassa o envelope e o apaga quando ela confirma, então
+  sozinho quando faltam 10 dias. A troca de chaves do canal é a híbrida pós-quântica (X25519MLKEM768) quando os dois
+  lados têm OpenSSL 3.5: o orquestrador e a imagem do worker sobre o Debian trixie têm. O worker diz o OpenSSL dele no
+  heartbeat e Máquinas mostra "canal pós-quântico" ou "canal só clássico" (máquina com a imagem antiga: rode o
+  instalador de novo). `node scripts/pq-check.mjs <host:porta>` confere um servidor e `--python` o Python da máquina;
+- **credenciais dos agentes:** um worker que já roda cifra as credenciais para as chaves da máquina nova: o envelope
+  v2 junta X25519 e ML-KEM-768 no HKDF (AES-256-GCM), para quem guardar o envelope hoje não abrir depois com um
+  computador quântico; máquina pareada sem a chave ML-KEM recebe o v1 (só X25519). O orquestrador só repassa o envelope e o apaga quando ela confirma, então
   as credenciais continuam só no execution plane;
 - **tenant:** a máquina audita na trilha central, segue a política do agente e o MCP do VVPost entra no Control Plane
   como o worker do servidor, sem levar o segredo do client. Ela pede ao orquestrador, pelo canal mTLS, um access token

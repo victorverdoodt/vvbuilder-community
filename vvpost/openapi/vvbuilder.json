@@ -1583,6 +1583,17 @@
             ],
             "title": "Public Key"
           },
+          "public_key_pq": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Key Pq"
+          },
           "repos": {
             "default": [],
             "items": {
@@ -1609,6 +1620,18 @@
               }
             ],
             "title": "Tenant"
+          },
+          "tls": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tls"
           }
         },
         "required": [

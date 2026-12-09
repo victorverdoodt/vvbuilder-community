@@ -25,10 +25,14 @@ class Heartbeat(BaseModel):
     tenant: bool | None = None
     # X25519: o painel cifra para ela as chaves dos agentes coladas lá (agent_keys.py).
     public_key: str | None = None
+    # ML-KEM-768 (envelope v2, pós-quântico): o painel e os outros workers cifram com as duas quando ela vem.
+    public_key_pq: str | None = None
     # CPU, memória, passos rodando e vagas esperando a admissão (worker/vvbuilder_worker/carga.py).
     carga: dict | None = None
     # O maior sandbox que a máquina dá a um passo (MB): o item que declara memória só vai para quem comporta.
     comporta_mb: int | None = None
+    # O OpenSSL do worker e se ele oferece a troca de chaves híbrida pós-quântica (worker conexao.tls_local).
+    tls: dict | None = None
     # x86_64, arm64: os jobs de um item ficam na arquitetura em que ele começou (recursos.py).
     arch: str | None = None
     # Um id por processo do worker: a drenagem vale para o processo que estava no ar (drenagem.py).

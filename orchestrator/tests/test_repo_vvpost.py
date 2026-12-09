@@ -22,7 +22,10 @@ from app import db, extensoes, repo_vvpost  # noqa: E402
 
 
 def git(cwd, *args):
-    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd, check=True,
+    # Sem a manutenção automática em segundo plano: depois do fetch no bare, o git podia seguir gravando nele enquanto
+    # o tearDown apagava a pasta ("Directory not empty: .../bare.git" no CI de 09/12/2026).
+    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "gc.autoDetach=false",
+                           "-c", "maintenance.autoDetach=false", *args], cwd=cwd, check=True,
                           capture_output=True, text=True).stdout.strip()
 
 

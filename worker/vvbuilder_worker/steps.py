@@ -258,8 +258,10 @@ def step_oracle(task: dict, log: Log) -> dict:
         shutil.rmtree(folder, ignore_errors=True)
         if os.path.exists(folder + ".agente"):
             shutil.move(folder + ".agente", folder)
-    counts = {k: int(v) for k, v in re.findall(r"^# (pass|fail) (\d+)$", out, re.M)}
-    failed = re.findall(r"^not ok \d+ - (.+)$", out, re.M)
+    # TAP (o node --test do Node 22 fora de terminal) ou spec (o padrão do Node 24: "ℹ fail 1" e "✖ nome (1.2ms)", o
+    # nome repetido no resumo do fim).
+    counts = {k: int(v) for k, v in re.findall(r"^(?:#|ℹ) (pass|fail) (\d+)$", out, re.M)}
+    failed = re.findall(r"^not ok \d+ - (.+)$", out, re.M) or list(dict.fromkeys(re.findall(r"^\s*✖ (.+?) \([\d.]+m?s\)$", out, re.M)))
     audit(task, "benchmark.oracle", ok=code == 0, passed=counts.get("pass"), failed=counts.get("fail"))
     return {"ok": code == 0, "exitCode": code, "pass": counts.get("pass", 0), "fail": counts.get("fail", 0 if code == 0 else 1),
             "failed": failed[:20], "output": out[-4000:]}

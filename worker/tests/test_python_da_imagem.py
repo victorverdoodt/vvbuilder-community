@@ -1,6 +1,7 @@
-"""O pacote do worker roda no Python da imagem dele (Debian bookworm: 3.11), não só no do CI (3.13). O #414 pôs uma
-barra invertida dentro da expressão de uma f-string, que só o 3.12 aceita (PEP 701): passou no CI e o worker nem
-importava na imagem.
+"""O pacote do worker roda no Python da imagem dele, não só no do CI. O #414 pôs uma barra invertida dentro da expressão
+de uma f-string, que só o 3.12 aceita (PEP 701): passou no CI e o worker nem importava na imagem, que era Debian
+bookworm (3.11). A imagem passou para o trixie (3.13) na fase 1 da criptografia pós-quântica; a conferência fica na
+régua do 3.11, mais estrita, que não custa nada.
 
 No 3.11 o teste compila cada arquivo do pacote; no 3.12 ou mais novo, ele lê os tokens das f-strings e acusa o que o
 3.11 recusa: barra invertida ou aspas iguais às da f-string dentro de uma expressão, e f-string aninhada com as mesmas
