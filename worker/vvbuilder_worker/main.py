@@ -280,7 +280,7 @@ def execute(task: dict) -> None:
                 # entra nele, e os valores vão só pelo stdin do passo, sem passar pelo disco.
                 # O que falta e a rodada não gera vira pergunta à pessoa no canal do job, em vez de cenário falhando.
                 projeto = steps.project_of(task)
-                ws_vv, env_vv = os.path.join(steps.workdir_path(task), projeto.get("workspace", "vvpost")), projeto.get("environment", "vvbuilder")
+                ws_vv, env_vv = os.path.normpath(os.path.join(steps.workdir_path(task), steps.workspace_rel(task, steps.workdir_path(task)))), projeto.get("environment", "vvbuilder")
                 ja = segredos_vvpost.gerados_pela_rodada(steps.workdir_path(task))
                 lidos = segredos_vvpost.buscar(ws_vv, env_vv, log, ja=ja)
                 inner["_segredos_vvpost"] = segredos_vvpost.pedir_a_pessoa(

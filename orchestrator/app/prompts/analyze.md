@@ -5,7 +5,7 @@ O VVCloud {{found}} em {{app}}/{{env}} (serviço {{service}}, imagem {{image}}),
 
 {{sample}}
 
-Leia o repositório (o catálogo de APIs está no VVPost, servidor MCP "vvpost", pasta vvpost/) e decida qual é o caso:
+Leia o repositório (o catálogo de APIs está no VVPost, servidor MCP "vvpost", pasta vvpost/ ou a raiz, quando o repositório é o próprio workspace) e decida qual é o caso:
 
 1. **Defeito do código** deste repositório, que dá para corrigir aqui. Lentidão também conta quando a causa está no
    código: consulta sem índice, N+1, falta de paginação, trabalho pesado dentro da requisição, conexões que não são

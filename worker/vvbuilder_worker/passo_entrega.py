@@ -21,12 +21,13 @@ def step_evidence(task: dict, log: steps.Log, upload: Callable[[str, str, str], 
     stat = steps.git(["diff", "--cached", "--stat", base], repo)
     upload("diff.patch", "diff", diff[:400_000])
     docs = os.path.join(repo, "..", "api.md")
-    code, _ = steps.run(["node", steps.CLI, "docs", "--workspace", project.get("workspace", "vvpost"), "--out", docs], repo, log, timeout=300)
+    code, _ = steps.run(["node", steps.CLI, "docs", "--workspace", steps.workspace_rel(task, repo), "--out", docs], repo, log, timeout=300)
     if code == 0 and os.path.exists(docs):
         upload("api.md", "docs", open(docs, encoding="utf-8").read()[:400_000])
     changed = [l.split("|")[0].strip() for l in stat.splitlines() if "|" in l]
     lines = sum(int(l.split("|")[1].split()[0]) for l in stat.splitlines() if "|" in l and l.split("|")[1].split()[:1] and l.split("|")[1].split()[0].isdigit())
-    contract_changed = any(c.startswith(project.get("workspace", "vvpost") + "/") for c in changed)
+    ws_rel = steps.workspace_rel(task, repo)
+    contract_changed = any(steps.no_workspace(c, ws_rel) for c in changed)
     # GIF e vídeo do que o agente gravou (midia.py): vão para as evidências do job no painel, nunca para o repositório.
     media = midia.coletar(repo, log, upload)
     steps.audit(task, "evidence.done", files=len(changed), lines=lines, contractChanged=contract_changed, midia=len((media or {}).get("arquivos", [])))

@@ -174,7 +174,7 @@ def _step_gates(task: dict, log: steps.Log, upload: Callable[[str, str, str], No
         from . import swe
         return swe.gates(task, repo, log)
     project = steps.project_of(task)
-    ws_rel = project.get("workspace", "vvpost")
+    ws_rel = steps.workspace_rel(task, repo)
     env_id = project.get("environment", "vvbuilder")
     gates: dict[str, Any] = {}
 
