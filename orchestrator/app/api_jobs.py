@@ -265,6 +265,8 @@ def decide(job_id: int, body: Decision):
     assumir.exigir_livre(job_id)
     if body.changes and (body.approved or (len(body.note.strip()) < 3 and not body.notas)):
         raise HTTPException(400, "Pedir mudança precisa do comentário ou de uma nota no diff com o que mudar (e não aprova).")
+    for regra in extensoes.pronto().decisao:  # ex.: a regra de aprovação por cliente (só o cliente aprova)
+        regra(job_id, body.model_dump(), "operador")
     conducao.start(job_id, body.model_dump())
     return {"ok": True}
 
