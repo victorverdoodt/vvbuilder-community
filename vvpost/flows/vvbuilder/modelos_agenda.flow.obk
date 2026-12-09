@@ -1,0 +1,10 @@
+openbackend 1 modelos_agenda
+
+flow vvbuilder.modelos_agenda "Modelos Agenda" description="Modelos para começar: dependências à noite e varredura de testes instáveis." extends=vvbuilder order=238
+  node request "Request" type=request request={"method":"GET","url":"/api/agendas/modelos"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/agendas/modelos" hash=22cacd7ae85ce17f operationId=modelos_agenda
+  scenario modelos "Os modelos de dependências e de testes instáveis"
+    assert target=status operator=equals expected=200
+    assert target=body.0.cron operator=exists

@@ -1,6 +1,166 @@
 {
   "components": {
     "schemas": {
+      "AgendaInput": {
+        "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent"
+          },
+          "cron": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Cron",
+            "type": "string"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "fuso": {
+            "default": "America/Sao_Paulo",
+            "maxLength": 60,
+            "title": "Fuso",
+            "type": "string"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Labels",
+            "type": "array"
+          },
+          "nome": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Nome",
+            "type": "string"
+          },
+          "prompt": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Prompt",
+            "type": "string"
+          },
+          "repo_id": {
+            "title": "Repo Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "repo_id",
+          "nome",
+          "cron",
+          "prompt"
+        ],
+        "title": "AgendaInput",
+        "type": "object"
+      },
+      "AgendaPatch": {
+        "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent"
+          },
+          "cron": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cron"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "fuso": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuso"
+          },
+          "labels": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Labels"
+          },
+          "nome": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
+          }
+        },
+        "title": "AgendaPatch",
+        "type": "object"
+      },
       "AgenteInput": {
         "properties": {
           "agent": {
@@ -2379,6 +2539,18 @@
         "title": "QuemConfirma",
         "type": "object"
       },
+      "QuemDispara": {
+        "properties": {
+          "por": {
+            "default": "manual",
+            "maxLength": 120,
+            "title": "Por",
+            "type": "string"
+          }
+        },
+        "title": "QuemDispara",
+        "type": "object"
+      },
       "RecursoInput": {
         "description": "O gerente atende um pedido da esteira (faltantes.py): registra um recurso (tipo e ref) ou decide sem registrar.",
         "properties": {
@@ -3642,6 +3814,310 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/agendas": {
+      "get": {
+        "description": "As agendas, com a próxima volta, o último disparo e o disjuntor aberto da cadeia delas.",
+        "operationId": "listar_agendas",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Listar Agendas"
+      },
+      "post": {
+        "description": "Cria a agenda no repositório; a primeira volta é a próxima do cron, sem disparar o que já passou.",
+        "operationId": "criar_agenda",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgendaInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Criar Agenda"
+      }
+    },
+    "/api/agendas/cron": {
+      "get": {
+        "description": "As três próximas voltas da expressão, em UTC e no fuso dado.",
+        "operationId": "conferir_cron",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "expr",
+            "required": true,
+            "schema": {
+              "title": "Expr",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fuso",
+            "required": false,
+            "schema": {
+              "default": "America/Sao_Paulo",
+              "title": "Fuso",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Conferir Cron"
+      }
+    },
+    "/api/agendas/modelos": {
+      "get": {
+        "description": "Modelos para começar: dependências à noite e varredura de testes instáveis.",
+        "operationId": "modelos_agenda",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Modelos Agenda"
+      }
+    },
+    "/api/agendas/{source_id}": {
+      "delete": {
+        "description": "Apaga a agenda e o histórico de disparos; os jobs que ela criou ficam.",
+        "operationId": "apagar_agenda",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Apagar Agenda"
+      },
+      "patch": {
+        "description": "Muda os campos dados; mudar o cron ou o fuso, ou religar, recalcula a próxima volta a partir de agora.",
+        "operationId": "mudar_agenda",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgendaPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mudar Agenda"
+      }
+    },
+    "/api/agendas/{source_id}/disparar": {
+      "post": {
+        "description": "Dispara fora do horário, com as mesmas regras (o disjuntor e o desconhecido valem).",
+        "operationId": "disparar_agenda",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/QuemDispara"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Disparar Agenda"
+      }
+    },
+    "/api/agendas/{source_id}/disparos": {
+      "get": {
+        "description": "Os últimos disparos: o job criado ou o motivo do pulo (disjuntor, estado desconhecido, anterior rodando).",
+        "operationId": "disparos_agenda",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limite",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limite",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Disparos Agenda"
+      }
+    },
     "/api/agent-keys": {
       "get": {
         "operationId": "list_keys",

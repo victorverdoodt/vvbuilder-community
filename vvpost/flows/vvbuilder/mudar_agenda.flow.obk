@@ -1,0 +1,16 @@
+openbackend 1 mudar_agenda
+
+flow vvbuilder.mudar_agenda "Mudar Agenda" description="Muda os campos dados; mudar o cron ou o fuso, ou religar, recalcula a próxima volta a partir de agora." extends=vvbuilder order=240
+  node request "Request" type=request
+    request method=PATCH url=/api/agendas/{source_id}
+      body agent=string cron=string enabled=true fuso=string labels=["string"] nome=string prompt=string
+      bodySchema: AgendaPatch
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="PATCH /api/agendas/{source_id}" hash=2ddf3320e82eb0eb operationId=mudar_agenda
+  scenario inexistente "Agenda que não existe: 404"
+    overrides
+      pathParams source_id="999999"
+    assert target=status operator=equals expected=404

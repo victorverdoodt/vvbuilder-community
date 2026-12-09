@@ -1,0 +1,17 @@
+openbackend 1 criar_agenda
+
+flow vvbuilder.criar_agenda "Criar Agenda" description="Cria a agenda no repositório; a primeira volta é a próxima do cron, sem disparar o que já passou." extends=vvbuilder order=236
+  node request "Request" type=request
+    request method=POST url=/api/agendas
+      body agent=string cron=string enabled=true fuso=America/Sao_Paulo labels=["string"] nome=string prompt=string repo_id=0
+      bodySchema: AgendaInput
+  example ok-201 "201 Successful Response" status=201 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/agendas" hash=83ff09a8e11f3c1a operationId=criar_agenda
+  scenario sem_campos "Sem o repositório, o cron e o prompt: 422 com os campos"
+    overrides
+      body
+    assert target=status operator=equals expected=422
+    assert target=body.detail operator=exists

@@ -1,0 +1,12 @@
+openbackend 1 AgendaInput
+
+schema required=["repo_id","nome","cron","prompt"] title=AgendaInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"0a441cad6447ffd7"}
+  properties
+    agent anyOf=[{"maxLength":60,"type":"string"},{"type":"null"}] title=Agent
+    cron maxLength=120 minLength=1 title=Cron type=string
+    enabled default=true title=Enabled type=boolean
+    fuso default=America/Sao_Paulo maxLength=60 title=Fuso type=string
+    labels items={"type":"string"} maxItems=10 title=Labels type=array
+    nome maxLength=120 minLength=1 title=Nome type=string
+    prompt maxLength=20000 minLength=1 title=Prompt type=string
+    repo_id title="Repo Id" type=integer

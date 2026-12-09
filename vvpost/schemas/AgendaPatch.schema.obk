@@ -1,0 +1,11 @@
+openbackend 1 AgendaPatch
+
+schema title=AgendaPatch type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"8a7be30e7204cd0d"}
+  properties
+    agent anyOf=[{"maxLength":60,"type":"string"},{"type":"null"}] title=Agent
+    cron anyOf=[{"maxLength":120,"minLength":1,"type":"string"},{"type":"null"}] title=Cron
+    enabled anyOf=[{"type":"boolean"},{"type":"null"}] title=Enabled
+    fuso anyOf=[{"maxLength":60,"type":"string"},{"type":"null"}] title=Fuso
+    labels anyOf=[{"items":{"type":"string"},"maxItems":10,"type":"array"},{"type":"null"}] title=Labels
+    nome anyOf=[{"maxLength":120,"minLength":1,"type":"string"},{"type":"null"}] title=Nome
+    prompt anyOf=[{"maxLength":20000,"minLength":1,"type":"string"},{"type":"null"}] title=Prompt
