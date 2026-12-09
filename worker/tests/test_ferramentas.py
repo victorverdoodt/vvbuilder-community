@@ -84,6 +84,48 @@ class Mcp(unittest.TestCase):
                 self.assertNotIn("--enxuto", steps.mcp_server(task, d, lambda _: None)["args"])
 
 
+class FerramentasDoSpec(unittest.TestCase):
+    """Teste do projeto do zero (09/12): o passo spec e o Coder rodam como code e não tinham backend_contract, vvpost_cli,
+    save_docs_project nem create_project; nem o segredo do ambiente do job para os cenários."""
+
+    def test_escrita_leva_o_contrato_em_lote_o_cli_e_o_documento(self):
+        tools = ferramentas.mcp_tools("code", lambda n: True)
+        self.assertEqual(tools, "contrato,backend_contract,vvpost_cli,save_docs_project,create_project")
+        self.assertEqual(ferramentas.mcp_tools("plan", lambda n: True), "leitura")
+        self.assertIsNone(ferramentas.mcp_tools(None, lambda n: True))
+
+    def test_so_o_que_o_mcp_da_imagem_conhece(self):
+        self.assertEqual(ferramentas.mcp_tools("fix", lambda n: n == "vvpost_cli"), "contrato,vvpost_cli")
+
+    def test_mcp_server_passa_as_extras(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "vvpost"))
+            mcp = os.path.join(d, "mcp.js")
+            with open(mcp, "w") as f:
+                f.write("  --tools <lista>  ...  'backend_contract' 'vvpost_cli' 'save_docs_project' 'create_project'")
+            task = {"step": "code", "job": {"id": 1, "repo": "r"}}
+            with mock.patch.object(steps, "project_of", return_value={"key": "p"}), mock.patch.object(steps, "tenant", return_value=None), \
+                    mock.patch.object(steps, "MCP", mcp), mock.patch.dict(steps._mcp_tools, clear=True):
+                args = steps.mcp_server(task, d, lambda _: None)["args"]
+        self.assertEqual(args[args.index("--tools") + 1], "contrato,backend_contract,vvpost_cli,save_docs_project,create_project")
+
+    def test_segredo_do_job_vai_ao_mcp_so_sem_vvbuilder_json(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "vvpost"))
+            task = {"step": "code", "job": {"id": 1, "repo": "r"}}
+            with mock.patch.dict(os.environ, {"DEMO_API_TOKEN": "tok-demo"}), mock.patch.object(steps, "project_of", return_value={"key": "p"}), \
+                    mock.patch.object(steps, "tenant", return_value=None):
+                env = steps.mcp_server(task, d, lambda _: None)["env"]
+                self.assertEqual((env["VVPOST_SECRET_API_TOKEN"], env["API_TOKEN"]), ("tok-demo", "tok-demo"))
+                with open(os.path.join(d, "vvbuilder.json"), "w") as f:
+                    f.write("{}")
+                env = steps.mcp_server(task, d, lambda _: None)["env"]
+            self.assertNotIn("VVPOST_SECRET_API_TOKEN", env)
+        with tempfile.TemporaryDirectory() as d:
+            with mock.patch.dict(os.environ, {"DEMO_API_TOKEN": ""}):
+                self.assertEqual(steps.segredos_do_job(d), {})
+
+
 class Mapa(unittest.TestCase):
     def test_desligado_tira_a_marca(self):
         with tempfile.TemporaryDirectory() as d:

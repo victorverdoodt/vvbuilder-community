@@ -98,7 +98,7 @@ def mcp_server(task: dict, repo: str, log: Log) -> dict | None:
         return None
     args = [MCP, "--workspace", ws, "--repo", repo, "--allow-env", project.get("environment", "vvbuilder")]
     # Só as ferramentas do VVPost que o papel do passo usa (ferramentas.py), quando o mcp.js conhece o --tools.
-    if mecanismos.ligado(task, "ferramentas") and (perfil := ferramentas.mcp_perfil(task.get("step"))) and mcp_has_tools():
+    if mecanismos.ligado(task, "ferramentas") and mcp_has_tools() and (perfil := ferramentas.mcp_tools(task.get("step"), mcp_conhece)):
         args += ["--tools", perfil]
     # O tools/list curto e o describe_tool (vvpost-community #147), quando o mcp.js conhece a flag.
     if mecanismos.ligado(task, "mcp_enxuto") and mcp_conhece("--enxuto "):
@@ -106,6 +106,7 @@ def mcp_server(task: dict, repo: str, log: Log) -> dict | None:
     # Os clientes MCP não repassam o ambiente inteiro ao servidor: vai o que ele precisa.
     keep = ("PATH", "HOME", "VVPOST_USER_DATA", "VVPOST_ENTERPRISE_MODULE", "NODE_EXTRA_CA_CERTS")
     env = {k: os.environ[k] for k in keep if os.environ.get(k)}
+    env.update(segredos_do_job(repo))
     if tenant() is not None:
         # Sem o segredo do client: um access token curto que o worker renova no arquivo do job (sandbox.TokenRefresher).
         env["VVPOST_SERVICE_CONTROL_PLANE"] = os.environ.get("VVPOST_SERVICE_CONTROL_PLANE", "")
@@ -113,6 +114,18 @@ def mcp_server(task: dict, repo: str, log: Log) -> dict | None:
         env["VVPOST_SERVICE_PROJECT"] = project["key"]
         log(f"[tenant] MCP do VVPost com o token de serviço do job no projeto {project['key']}: política e trilha vêm do Control Plane")
     return {"command": "node", "args": args, "env": env}
+
+
+def segredos_do_job(repo: str) -> dict[str, str]:
+    """O que o MCP do VVPost precisa para rodar os cenários contra a API local do job, como o gate 3 roda: o token da
+    API de exemplo (DEMO_API_TOKEN, que já vai ao sandbox e não é segredo de cliente) no repositório sem vvbuilder.json,
+    como segredo dos cenários (VVPOST_SECRET_API_TOKEN, o MCP lê como o vvpost run) e como variável da API que o startApi
+    sobe (API_TOKEN). Sem isso o check_readiness acusava API_TOKEN sem valor e o agente não rodava cenário nenhum
+    (teste do projeto do zero, 09/12). O MCP fica no contêiner de ferramentas: o agente só vê o nome."""
+    token = os.environ.get("DEMO_API_TOKEN", "")
+    if not token or os.path.exists(os.path.join(repo, manifest.FILE)):
+        return {}
+    return {"VVPOST_SECRET_API_TOKEN": token, "API_TOKEN": token}
 
 
 def com_entrada(prompt: str, task: dict) -> str:
