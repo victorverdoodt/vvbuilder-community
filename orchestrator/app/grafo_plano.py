@@ -273,16 +273,50 @@ def code(state: graph.State) -> graph.State:
     if job.get("agent") == roteador.AUTO:
         ticket = (db.one("SELECT ticket FROM jobs WHERE id = %s", job["id"]) or {}).get("ticket") or {}
         nivel = roteador.classificar(job, state.get("plan"), ticket)
-    r = graph.dispatch(job, "code", "code", {"prompt": graph.prompt("code", title=job["title"], issue=job["issue"], plan=state.get("plan", ""),
+    plano = graph.especificar(job, state.get("plan", ""))
+    r = graph.dispatch(job, "code", "code", {"prompt": graph.prompt("code", title=job["title"], issue=job["issue"], plan=plano,
                                                          # O mapa do repositório só sem plano: o plano já diz onde mexer.
                                                          **({"mapa": ""} if state.get("plan") else {})),
                                        **({"turnos_estimados": estimativa} if estimativa else {})}, nivel=nivel)
     db.merge_result(job["id"], {"code": r})
     graph.continuacoes(job, "code", r)
     return {"code": r, "gate_files": graph.guarded(job, "code", r, []), "session": r.get("session") or "",
+            **({"plan": plano} if plano != state.get("plan", "") else {}),
             "passagens": [r["passagem"]] if r.get("passagem") else [],
             "nivel": (r.get("rota") or {}).get("nivel") or (nivel or ("", ""))[0], "session_agent": (r.get("rota") or {}).get("agent") or "",
             "attempts": [{"round": 0, "who": "Coder", "summary": str(r.get("summary") or "")[-graph.ATTEMPT_MAX:]}]}
+
+
+_NADA_A_ESPECIFICAR = re.compile(r"^\s*[*_`]*Nada a especificar[*_`]*\s*:", re.IGNORECASE | re.MULTILINE)
+
+
+def especificar(job: dict, plano: str) -> str:
+    """Esteira nova especificar: antes do Coder, o passo spec grava a especificação no workspace VVPost (a página de
+    proposta, os requisitos, o contrato e os cenários ligados a eles, pelas ferramentas do MCP vvpost) e o resumo entra no
+    fim do plano; o Coder implementa até os cenários passarem. Roda como passo de código (o que ele grava fica na pasta).
+    "Nada a especificar" (só tela, texto ou refatoração) segue com o plano. Na auditoria de 09/12 o Planner não gravava
+    nada e o Coder escrevia o contrato junto com o código: a documentação nunca vinha antes. Falhou o passo, o Coder
+    segue com o plano."""
+    row = db.one("SELECT ticket, result FROM jobs WHERE id = %s", job["id"]) or {}
+    ticket = row.get("ticket") or {}
+    if ticket.get("resolver_conflito") or not esteira_nova.ligada(ticket, "especificar") or not str(plano or "").strip():
+        return plano
+    if feito := str((row.get("result") or {}).get("spec") or "").strip():
+        return f"{plano.rstrip()}\n\n## Especificação gravada no VVPost (passo spec)\n\n{feito}\n"
+    try:
+        r = graph.dispatch(job, "spec", "code", {"prompt": graph.prompt("spec", title=job["title"], issue=job["issue"],
+                                                                         plano=str(plano)[-12000:])})
+    except graph.StepFailed as e:
+        db.event(job["id"], "error", f"O passo spec não rodou ({e}); o Coder segue com o plano, sem a especificação antes.", "spec")
+        return plano
+    resumo = str(r.get("summary") or "").strip()[-6000:]
+    if not resumo or _NADA_A_ESPECIFICAR.search(resumo):
+        db.event(job["id"], "info", f"Nada a especificar no VVPost: {resumo[:160] or 'o passo não deixou resumo'}.", "spec")
+        return plano
+    db.event(job["id"], "info", "Especificação no VVPost antes do código (esteira nova especificar): proposta, requisitos, "
+             "contrato e cenários no fim do plano.", "spec")
+    db.merge_result(job["id"], {"spec": resumo})
+    return f"{plano.rstrip()}\n\n## Especificação gravada no VVPost (passo spec)\n\n{resumo}\n"
 
 
 def notas_do_item(projeto: Any, item: Any) -> tuple[str, float] | None:

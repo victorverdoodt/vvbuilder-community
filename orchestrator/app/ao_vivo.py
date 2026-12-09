@@ -43,7 +43,7 @@ GRAFO_EXTERNO = {"nos": [{"id": "external", "nome": "Externo", "tipo": "passo"}]
                  "dentro": {}, "esteira_nova": []}
 # Os passos que viram nó com a mesma chave (o discover do plano, o replanejamento do fix_exige_diff, a auditoria da prova
 # auditoria-N). Só contam quando o grafo do job tem o nó.
-CHAVES_EXTRAS = ("fluxo", "discover", "replan", "auditoria")
+CHAVES_EXTRAS = ("fluxo", "discover", "spec", "replan", "auditoria")
 # O fim do job que cai num nó de fim do grafo.
 FINS = {"gates_failed": ("gates_failed", "falhou", "sem correções"), "rejected": ("rejected", "falhou", "recusado"),
         "nothing_to_do": ("nothing", "ok", "nada a fazer")}

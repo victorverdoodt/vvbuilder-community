@@ -77,6 +77,8 @@ SUBPASSOS: list[dict[str, Any]] = [
      "quando": lambda c: "mapa_fluxo" in c["flags"] and c["ticket"].get("kind") == "projeto" and not c["ticket"].get("resolver_conflito")},
     {"id": "discover", "nome": "Descobrir", "passo": "plan", "lugar": "depois",
      "quando": lambda c: "descobrir" in c["flags"] and bool(c["ticket"].get("descobrir"))},
+    {"id": "spec", "nome": "Especificar", "passo": "code", "lugar": "antes",
+     "quando": lambda c: "especificar" in c["flags"] and not c["ticket"].get("resolver_conflito")},
     {"id": "smoke", "nome": "Smoke", "passo": "gates", "lugar": "antes", "quando": _flag("smoke_antes"),
      "falhas": [("fix", "nao_alcancado"), ("gates_failed", "sem correções")]},
     {"id": "uma_passada", "nome": "uma passada", "passo": "gates", "lugar": "dentro",

@@ -88,6 +88,12 @@ para um projeto de validação, para a comparação ficar limpa.
                      tenha ou a issue não peça) e só registra o veredito (grafo_plano_revisao.py). Do elephant-goldfish do
                      Google; a medida é o "refazer" contra as rodadas de correção, GET /api/esteira/plano-revisao.
 
+    especificar      spec driven: depois do plano e antes do Coder, o passo spec grava a especificação no workspace VVPost
+                     pelas ferramentas do MCP vvpost (a página de proposta, os requisitos, o contrato e os cenários ligados
+                     a eles, ainda falhando) e o resumo vai no fim do plano; o Coder implementa até os cenários passarem
+                     (grafo_plano.especificar). Mudança só de tela, texto ou refatoração responde "Nada a especificar".
+                     Auditoria de 09/12: o Planner não gravava nada e o Coder escrevia o contrato junto com o código.
+
 VVBUILDER_ESTEIRA_NOVA (nomes separados por vírgula) liga para todo projeto; "todas" liga tudo.
 """
 
@@ -101,7 +107,7 @@ MUDANCAS = ("visual_fechada", "gate_uma_passada", "smoke_antes", "fix_exige_diff
             "documentar", "auto_cura", "regulador", "delegacao",
             "criterio_auditado", "escalar_modelo", "criterio_no_plano", "explorador", "memoria_itens",
             "nota_viva", "dividir", "mapa_fluxo", "verificar_bloqueantes", "teto_revisor", "fatos_projeto",
-            "plano_revisado")
+            "plano_revisado", "especificar")
 
 
 def _do_ambiente() -> set[str]:
