@@ -57,6 +57,12 @@ o arquivo de segredos do `vvpost run`, que é apagado no fim. Os valores entram 
 do passo diz só os nomes lidos e os que ficaram sem valor. Sem o token, ou com o engine desligado, os cenários rodam
 só com o que a rodada gera, e o `vvpost doctor` aponta o que ficou faltando.
 
+Segredo que o ambiente pede e o cofre não tem vira uma pergunta no chat do job, em vez de cenário falhando: o worker
+posta para a pessoa os nomes que faltam (nunca valores) e espera até 15 minutos. No VVPost, a conversa do job aparece como
+esperando você; cadastre o segredo no cofre do workspace e responda "pronto" (o worker lê de novo) ou "seguir" (os
+cenários rodam sem ele). Sem resposta no prazo, os cenários seguem sem o segredo. Não cole o valor no chat: o canal guarda
+o texto.
+
 Os ajustes finos (faixas do worker, autoajuste, condutor, Langfuse, VVCloud, máquinas extras) ficam só no
 `docker-compose.yml`; o modo local passa as chaves dos agentes e os limites do sandbox. Quem precisa de mais passa para
 a instalação completa.

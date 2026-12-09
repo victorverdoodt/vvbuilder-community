@@ -272,9 +272,13 @@ def execute(task: dict) -> None:
             if step == "gates" and segredos_vvpost.configurado():
                 # Os segredos dos cenários (segredos_vvpost.py) são lidos aqui, fora do sandbox: o token do VVPost não
                 # entra nele, e os valores vão só pelo stdin do passo, sem passar pelo disco.
+                # O que falta e a rodada não gera vira pergunta à pessoa no canal do job, em vez de cenário falhando.
                 projeto = steps.project_of(task)
-                inner["_segredos_vvpost"] = segredos_vvpost.buscar(
-                    os.path.join(steps.workdir_path(task), projeto.get("workspace", "vvpost")), projeto.get("environment", "vvbuilder"), log)
+                ws_vv, env_vv = os.path.join(steps.workdir_path(task), projeto.get("workspace", "vvpost")), projeto.get("environment", "vvbuilder")
+                ja = segredos_vvpost.gerados_pela_rodada(steps.workdir_path(task))
+                lidos = segredos_vvpost.buscar(ws_vv, env_vv, log, ja=ja)
+                inner["_segredos_vvpost"] = segredos_vvpost.pedir_a_pessoa(
+                    int(task["job"]["id"]), ws_vv, env_vv, lidos, segredos_vvpost.faltando(ws_vv, env_vv, lidos, ja), api, log)
             with vaga:
                 result = sandbox.run_step(inner, log, upload, observe.bound(), tenant.token if tenant else None)
         else:
