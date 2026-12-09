@@ -169,6 +169,27 @@ Para instalar numa máquina com Docker e bash (Linux, ou Git Bash no Windows):
 O contêiner instalado pelo comando de pareamento já tem `--restart unless-stopped`: o processo que cai volta sozinho.
 O vigia cobre o processo que fica de pé sem dar sinal.
 
+## Repositório no GitLab
+
+O código pode estar no GitLab (gitlab.com ou self-managed), não só no GitHub. A conexão é a mesma das issues do GitLab
+(`POST /api/connections/gitlab` com `base_url` e um token de acesso pessoal, de grupo ou de projeto com o escopo `api`,
+cifrado no banco). Com ela, `POST /api/repos/gitlab` cadastra o projeto:
+
+```json
+{"connection_id": 3, "projeto": "acme/web/api", "issues_label": "vvbuilder"}
+```
+
+O VVBuilder confere na API que o token vê o projeto e pode escrever nele (Developer ou acima), grava a branch padrão e
+o endereço de clone e liga as issues com a etiqueta como fonte de tickets (`issues_label: null` deixa sem). O worker
+clona e envia a branch do job com o mesmo token, que vai só na resposta do passo, num cabeçalho do git com o usuário
+`oauth2`, como o token de instalação do GitHub. A entrega abre o merge request da branch do job para a principal, com
+`Closes #N` quando a issue de origem é do mesmo projeto (o GitLab fecha a issue no merge) e as capturas pelo endereço
+`/-/raw/` do GitLab; o job retomado reaproveita o merge request aberto da mesma branch. Fontes do Jira e do Linear
+também cabem num repositório do GitLab.
+
+Ainda só no GitHub: a esteira em arquivo (`esteira.yaml`), o deploy pelas etapas, a continuação por comentário no PR e
+os projetos com o merge pelo VVBuilder.
+
 ## Tenant como código
 
 `tenant/tenant.json` diz o que o tenant tem: política da organização, projetos (com a política do

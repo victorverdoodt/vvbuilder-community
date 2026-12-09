@@ -1,0 +1,16 @@
+openbackend 1 cadastrar_gitlab
+
+flow vvbuilder.cadastrar_gitlab "Cadastrar Gitlab" description="Cadastra um projeto do GitLab como repositório de código: confere na API que o token o vê e pode escrever." extends=vvbuilder order=247
+  node request "Request" type=request
+    request method=POST url=/api/repos/gitlab
+      body client=string connection_id=0 issues_label=vvbuilder projeto=acme/api vvpost_environment=vvbuilder vvpost_project=string vvpost_workspace=vvpost
+      bodySchema: RepoGitlab
+  example ok-201 "201 Successful Response" status=201 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/repos/gitlab" hash=e571d6822dbc6315 operationId=cadastrar_gitlab
+  scenario sem_conexao "Conexão que não é do GitLab: 400, nada cadastrado"
+    overrides
+      body connection_id=999999 projeto=acme/api
+    assert target=status operator=equals expected=400

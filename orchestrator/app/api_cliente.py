@@ -260,8 +260,9 @@ class SourceInput(BaseModel):
 @router.post("/api/sources", status_code=201)
 def add_source(body: SourceInput):
     repo = db.one("SELECT kind FROM repos WHERE id = %s", body.repo_id)
-    if repo is None or repo["kind"] != "github":
-        raise HTTPException(400, "A fonte precisa de um repositório conectado pelo GitHub: é onde o código muda e o PR abre.")
+    if repo is None or repo["kind"] not in ("github", "gitlab") or (repo["kind"] == "gitlab" and body.kind == "github_issues"):
+        raise HTTPException(400, "A fonte precisa de um repositório conectado pelo GitHub ou pelo GitLab (as issues do GitHub, só no "
+                                 "GitHub): é onde o código muda e o PR ou o merge request abre.")
     config: dict = {"label": body.label, **({"agent": body.agent} if body.agent else {})}
     if body.kind != "github_issues":
         conn = db.one("SELECT kind FROM connections WHERE id = %s", body.connection_id) if body.connection_id else None

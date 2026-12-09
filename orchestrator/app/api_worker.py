@@ -7,7 +7,7 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
-from . import agent_keys, ambiente, parada, benchmark, clients, cotas, db, limites, drenagem, fatos, fila_sombra, github, leases, extensoes, notas_gerente, observability, projetos, provedor_worker, recursos, rodadas, roteador
+from . import agent_keys, ambiente, parada, benchmark, clients, cotas, db, limites, drenagem, fatos, fila_sombra, github, gitlab_repo, leases, extensoes, notas_gerente, observability, projetos, provedor_worker, recursos, rodadas, roteador
 
 
 router = APIRouter()
@@ -297,6 +297,8 @@ def repo_for_worker(name: str) -> dict:
            "vvpost": {"project": r["vvpost_project"], "workspace": r["vvpost_workspace"], "environment": r["vvpost_environment"]}}
     if r["kind"] == "github":
         out["token"] = github.installation_token(r["connection_id"], r["full_name"])
+    elif r["kind"] == "gitlab":
+        out |= gitlab_repo.repo_para_worker(r)
     return out
 
 

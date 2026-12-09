@@ -8,7 +8,7 @@ import json
 import os
 import time
 
-from . import db, extensoes, github, graph, replicas, tickets, trem
+from . import db, extensoes, github, gitlab_repo, graph, replicas, tickets, trem
 
 
 def job_branch(job: dict) -> str:
@@ -27,7 +27,7 @@ def gates_failed(state: graph.State) -> graph.State:
 
 def deliver(state: graph.State) -> graph.State:
     job = graph.job_of(state)
-    repo = db.one("SELECT kind, connection_id, full_name, default_branch FROM repos WHERE name = %s", job["repo"])
+    repo = db.one("SELECT kind, connection_id, full_name, default_branch, html_url FROM repos WHERE name = %s", job["repo"])
     if (motivo := graph.continuacao_sem_pr(job, repo)):
         db.set_job(job["id"], status="nothing_to_do", current_step=None)
         db.merge_result(job["id"], {"nothing": motivo})
@@ -52,6 +52,13 @@ def deliver(state: graph.State) -> graph.State:
             # Projeto (projetos.py): o PR aprovado entra na branch principal, e o próximo item parte dele.
             if not graph.esperar_a_vez(job, ticket, repo, r):
                 graph.juntar_item(job, repo, ticket, r)
+    elif repo and repo["kind"] == "gitlab" and repo["connection_id"] and r.get("branch"):
+        ticket = (db.one("SELECT ticket FROM jobs WHERE id = %s", job["id"]) or {}).get("ticket") or {}
+        mr = gitlab_repo.abrir_mr(repo, r["branch"], repo["default_branch"], job["title"],
+                                  gitlab_repo.corpo(graph.pr_body(job, state, {**r, "screenshots": None}), r, ticket, repo))
+        r["pr_url"], r["pr_number"], r["mr"] = mr.get("web_url"), mr.get("iid"), True
+        db.event(job["id"], "info", f"Merge request aberto: {r['pr_url']}", "deliver")
+        tickets.notify(job["id"], f"Pronto para revisão: [merge request !{r.get('pr_number')}]({r['pr_url']}).")
     elif repo and repo["kind"] == "vvpost" and r.get("branch"):
         ticket = (db.one("SELECT ticket FROM jobs WHERE id = %s", job["id"]) or {}).get("ticket") or {}
         if ticket.get("kind") == "projeto" and not graph.esperar_a_vez(job, ticket, repo, r):
