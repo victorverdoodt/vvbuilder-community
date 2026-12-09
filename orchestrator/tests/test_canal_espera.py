@@ -108,6 +108,13 @@ class Espera(unittest.TestCase):
 
     def test_tarefa_delegada_volta_com_o_diff_e_conta_no_teto_do_job(self):
         patch = "diff --git a/t.py b/t.py\nnew file mode 100644\n--- /dev/null\n+++ b/t.py\n@@ -0,0 +1 @@\n+ok\n"
+        # Os bytes do anexo numa pasta temporária, sem o bucket (o volume /data/anexos não existe fora do compose).
+        import tempfile
+        pasta = tempfile.TemporaryDirectory()
+        self.addCleanup(pasta.cleanup)
+        for p in (mock.patch.object(canal, "PASTA", pasta.name), mock.patch.object(canal.anexos_s3, "config", return_value=None)):
+            p.start()
+            self.addCleanup(p.stop)
         with self.despacho({"resposta": "Escrevi os testes do carrinho.", "session": "s1", "patch": patch, "diff_stat": "t.py | 1 +"}):
             out = self.perguntar(passo="code", para="fixer", delegar=True)
         self.assertEqual(out["espera_max_s"], canal_espera.DELEGACAO_MAX_S)
