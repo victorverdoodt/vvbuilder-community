@@ -176,6 +176,15 @@ class NoBanco(unittest.TestCase):
         self.assertEqual(e.exception.status_code, 409)
         self.assertEqual(self.task(tid)["status"], "cancelled")  # o passo não foi apagado
 
+    def test_assumir_no_terminal_espera_a_prova(self):
+        from app import assumir
+        jid = self.job("failed")
+        tid = self.passo(jid)
+        self.db.q("UPDATE tasks SET status = 'cancelled' WHERE id = %s", tid)
+        with self.assertRaises(HTTPException) as e:
+            assumir.assumir_job(jid, None, assumir.Pessoa(por="victor"))
+        self.assertIn("estado desconhecido", e.exception.detail)
+
     # ------------------------------------------------------------ regra 3: o disjuntor
 
     def falhar_rapido(self, jid, key="code", erro="infraestrutura: erro no código do worker pc (NameError: x)"):
