@@ -6,12 +6,18 @@ do processo, onde o portão (gateway.py) e a lista de CLIs prontas (agents.py) a
 que a do .env; tirada no painel, volta a do .env.
 
 A máquina pareada usa o par do pareamento (machine.json); o worker do Compose gera o dele em /data/agent-keys.json.
+
+Chave com escopo (cofre de chaves de IA, 09/12): "VAR@<conta>" é a chave de uma conta e "VAR@cliente:<nome>" a de um
+cliente. Ela não entra no ambiente do processo (valeria para todo job): fica em memória e o portão a pede por chave()
+com a conta e o cliente do passo. A ordem é a conta, o cliente e a sem escopo; o cliente com "so_chave_propria" não
+cai na sem escopo.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -29,6 +35,52 @@ _keys: dict[str, str] | None = None
 # Variável -> envelope aplicado; e o valor que ela tinha antes do painel (None = não existia), para voltar.
 _applied: dict[str, dict] = {}
 _before: dict[str, str | None] = {}
+# As chaves com escopo abertas ("VAR@conta" ou "VAR@cliente:nome" -> valor), só em memória.
+_escopadas: dict[str, str] = {}
+
+
+def separar(nome: str) -> tuple[str, str | None]:
+    """("ANTHROPIC_API_KEY", "empresa") de "ANTHROPIC_API_KEY@empresa"; sem "@", (nome, None)."""
+    var, arroba, escopo = nome.partition("@")
+    return var, (escopo if arroba else None)
+
+
+def valido(nome: str) -> bool:
+    var, escopo = separar(nome)
+    return var in VARS and (escopo is None or (var != "OPENCODE_MODEL" and bool(re.fullmatch(
+        r"[a-z0-9][a-z0-9._-]{0,39}|cliente:[a-z][a-z0-9-]{0,40}", escopo))))
+
+
+def chave(var: str, conta: str | None = None, cliente: str | None = None, so_propria: bool = False) -> str | None:
+    """A chave da variável para um passo: a da conta, a do cliente e, se o cliente não exige a dele, a sem escopo (do
+    painel ou do .env, no ambiente do processo)."""
+    if conta and (v := _escopadas.get(f"{var}@{conta}")):
+        return v
+    if cliente and (v := _escopadas.get(f"{var}@cliente:{cliente}")):
+        return v
+    if cliente and so_propria:
+        return None
+    return os.environ.get(var) or None
+
+
+def escopadas() -> list[str]:
+    """Os nomes das chaves com escopo deste worker (nunca o valor)."""
+    return sorted(_escopadas)
+
+
+def valores_escopados() -> list[str]:
+    """Os valores, para o portão tirar de URL e de log (gateway.segredos)."""
+    return [v for v in _escopadas.values() if v]
+
+
+def contas_com_chave() -> dict[str, list[str]]:
+    """Conta -> as variáveis que ela tem no cofre ("VAR@conta"; o escopo de cliente fica de fora)."""
+    out: dict[str, list[str]] = {}
+    for nome in _escopadas:
+        var, escopo = separar(nome)
+        if escopo and not escopo.startswith("cliente:"):
+            out.setdefault(escopo, []).append(var)
+    return {c: sorted(v) for c, v in sorted(out.items())}
 
 
 PARES = ("publicKey", "privateKey", "publicKeyPq", "privateKeyPq")
@@ -88,7 +140,7 @@ def apply(sealed: dict[str, dict]) -> list[str]:
     """Aplica os envelopes do heartbeat (variável -> envelope). Devolve as variáveis que mudaram."""
     changed: list[str] = []
     for var, envelope in sealed.items():
-        if var not in VARS or _applied.get(var) == envelope:
+        if not valido(var) or _applied.get(var) == envelope:
             continue
         try:
             value = abrir(envelope).get(var)
@@ -97,12 +149,20 @@ def apply(sealed: dict[str, dict]) -> list[str]:
             continue
         if not isinstance(value, str) or not value:
             continue
-        if var not in _before:
-            _before[var] = os.environ.get(var)
-        os.environ[var] = value
+        if separar(var)[1] is not None:
+            _escopadas[var] = value  # com escopo: só para o passo da conta ou do cliente (chave())
+        else:
+            if var not in _before:
+                _before[var] = os.environ.get(var)
+            os.environ[var] = value
         _applied[var] = envelope
         changed.append(var)
     for var in [v for v in _applied if v not in sealed]:
+        if separar(var)[1] is not None:
+            _escopadas.pop(var, None)
+            del _applied[var]
+            changed.append(var)
+            continue
         previous = _before.pop(var)
         if previous is None:
             os.environ.pop(var, None)
@@ -120,7 +180,7 @@ def repassar(pedidos: list[dict], enviar, log=print) -> int:
     n = 0
     for p in pedidos or []:
         for var in p.get("vars") or []:
-            valor = os.environ.get(var)
+            valor = _escopadas.get(var) if separar(var)[1] is not None else os.environ.get(var)
             if var not in _applied or not valor or not p.get("public_key"):
                 continue
             try:
@@ -208,8 +268,10 @@ def _pedido_anthropic(valor: str) -> urllib.request.Request:
                                   headers={"x-api-key": valor, "anthropic-version": "2023-06-01", "Content-Type": "application/json"})
 
 
-def testar(var: str, valor: str, abrir=urllib.request.urlopen) -> dict | None:
-    """Testa a chave no provedor; None quando a variável não tem teste."""
+def testar(var: str, valor: str, abrir=urllib.request.urlopen, registrar: bool = True) -> dict | None:
+    """Testa a chave no provedor; None quando a variável não tem teste. registrar=False (a chave de uma conta ou de um
+    cliente) não grava a janela do plano em limites.py, que é da chave sem escopo."""
+    var = separar(var)[0]
     if not valor:
         return None
     if var == "OPENCODE_API_KEY":
@@ -226,21 +288,23 @@ def testar(var: str, valor: str, abrir=urllib.request.urlopen) -> dict | None:
         return None
     em = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     prov = PROVEDOR_DA_VAR.get(var)
+    lim = prov if registrar else None
     try:
         with abrir(pedido, timeout=30) as r:
             status = getattr(r, "status", 200)
-            if prov:
+            if lim:
                 limites.da_resposta(prov, status, getattr(r, "headers", None) or {})
             if prov in ("deepseek", "openrouter"):
                 # O saldo e o crédito do plano (limites.py): a DeepSeek sem saldo é a cota esgotada.
                 saldo = limites.do_saldo(prov, _ler(r))
-                limites.registrar(saldo)
+                if lim:
+                    limites.registrar(saldo)
                 if prov == "deepseek" and any(l["bloqueado"] for l in saldo):
                     return {"ok": False, "cota": True, "status": status, "erro": "cota esgotada (saldo da DeepSeek indisponível)", "em": em}
             return {"ok": True, "status": status, "erro": None, "em": em}
     except urllib.error.HTTPError as e:
         corpo = e.read() if hasattr(e, "read") else b""
-        if prov:
+        if lim:
             limites.da_resposta(prov, e.code, getattr(e, "headers", None) or {}, corpo.decode("utf-8", "replace"))
         from .agents import COTA  # aqui: o agents carrega o resto do worker
 
@@ -281,10 +345,12 @@ def testar_mudadas(changed: list[str], log=print) -> None:
 
     def rodar() -> None:
         for var in changed:
-            if var not in _applied and not os.environ.get(var):
+            escopo = separar(var)[1]
+            valor = _escopadas.get(var) if escopo is not None else os.environ.get(var)
+            if var not in _applied and not valor:
                 testes.pop(var, None)
                 continue
-            if (t := testar(var, os.environ.get(var) or "")) is not None:
+            if (t := testar(var, valor or "", registrar=escopo is None)) is not None:
                 antes = testes.get(var) or {}
                 testes[var] = t
                 if t["ok"] is False and antes.get("erro") != t["erro"]:

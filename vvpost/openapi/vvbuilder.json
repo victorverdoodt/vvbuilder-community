@@ -1942,6 +1942,17 @@
               }
             ],
             "title": "Month Usd"
+          },
+          "so_chave_propria": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "So Chave Propria"
           }
         },
         "title": "LimitsInput",

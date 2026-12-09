@@ -7,6 +7,12 @@ nenhum worker e não consegue abrir. Um worker que aparecer depois (ou que não 
 recebe a chave de um worker que já a tem: no heartbeat, o orquestrador diz a quem falta (repassar), o worker cifra a
 chave para a chave pública de quem falta e devolve só o envelope (repassada_de). Colar uma vez vale para todas as
 máquinas, sem o orquestrador ver a chave (pedido do Victor, 03/11: a ANTHROPIC_API_KEY só no operador).
+
+Chave por conta e por cliente (cofre de chaves de IA, 09/12): o nome pode levar um escopo depois do "@".
+"ANTHROPIC_API_KEY@empresa" é a chave da conta "empresa" (a conta do tipo chave em contas.py, ou uma conta de login de
+WORKER_LOGIN_CONTAS que passa a usar a API), e "ANTHROPIC_API_KEY@cliente:acme" é a do cliente acme. O worker não põe a
+chave com escopo no ambiente: o portão escolhe pelo passo, nesta ordem: a da conta da rota, a do cliente do job e a sem
+escopo (a do .env ou a do painel). Com "so_chave_propria" nos tetos do cliente, o job dele não cai na sem escopo.
 """
 
 from __future__ import annotations
@@ -24,6 +30,30 @@ router = APIRouter()
 VARS = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "CODEX_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY",
         "GOOGLE_GENERATIVE_AI_API_KEY", "DEEPSEEK_API_KEY", "OPENCODE_API_KEY", "NVIDIA_API_KEY", "OPENCODE_MODEL")
 B64 = re.compile(r"[A-Za-z0-9+/=]+")
+# O escopo depois do "@": a conta (o mesmo id de contas.ID) ou "cliente:<nome>" (clients.NAME).
+ESCOPO = re.compile(r"^(?:[a-z0-9][a-z0-9._-]{0,39}|cliente:[a-z][a-z0-9-]{0,40})$")
+
+
+def separar(nome: str) -> tuple[str, str | None]:
+    """("ANTHROPIC_API_KEY", "empresa") de "ANTHROPIC_API_KEY@empresa"; sem "@", (nome, None)."""
+    var, arroba, escopo = nome.partition("@")
+    return var, (escopo if arroba else None)
+
+
+def valido(nome: str) -> bool:
+    """Uma variável de VARS, sozinha ou com um escopo de conta ou de cliente. O modelo do OpenCode não tem escopo."""
+    var, escopo = separar(nome)
+    return var in VARS and (escopo is None or (var != "OPENCODE_MODEL" and bool(ESCOPO.match(escopo))))
+
+
+def escopos() -> dict:
+    """O que o painel oferece no escopo: as contas (cadastradas e geradas) e os clientes."""
+    from . import contas  # aqui: contas importa o roteador, que carrega o resto
+    try:
+        ids = sorted({c["id"] for c in contas.todas()})
+    except Exception:  # noqa: BLE001 - sem a lista, o painel aceita o escopo escrito
+        ids = []
+    return {"contas": ids, "clientes": [r["name"] for r in db.q("SELECT name FROM clients ORDER BY name")]}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS agent_keys (
@@ -94,7 +124,7 @@ def valid_envelope(e: object) -> bool:
 
 @router.get("/api/agent-keys")
 def list_keys():
-    return {"vars": list(VARS), "workers": recipients(),
+    return {"vars": list(VARS), "workers": recipients(), "escopos": escopos(),
             "keys": db.q("SELECT worker, var, set_at, repassada_de FROM agent_keys ORDER BY var, worker")}
 
 
@@ -113,7 +143,7 @@ def repassar(dest: str, var: str, body: Repasse, request: Request):
     """Um worker que tem a chave do painel a cifrou para outro que não tem. Só entra se o remetente tem a chave no
     painel e se ainda falta no destino (a colada no painel depois passa por cima)."""
     extensoes.conferir_nome(extensoes.identidade(request), body.de)
-    if var not in VARS:
+    if not valido(var):
         raise HTTPException(422, f"Variável desconhecida: {var}.")
     if not valid_envelope(body.sealed):
         raise HTTPException(422, "Envelope inválido.")
@@ -130,8 +160,9 @@ def repassar(dest: str, var: str, body: Repasse, request: Request):
 
 @router.put("/api/agent-keys/{var}")
 def set_key(var: str, body: Sealed):
-    if var not in VARS:
-        raise HTTPException(422, f"Variável desconhecida: {var}.")
+    if not valido(var):
+        raise HTTPException(422, f"Variável desconhecida: {var}. Use uma de {', '.join(VARS)}, com @<conta> ou "
+                                 "@cliente:<nome> no fim para a chave de uma conta ou de um cliente.")
     if not body.sealed:
         raise HTTPException(422, "Nenhum worker para receber a chave.")
     known = {w["name"] for w in recipients()}
@@ -150,8 +181,9 @@ def set_key(var: str, body: Sealed):
 
 @router.delete("/api/agent-keys/{var}")
 def delete_key(var: str):
-    if var not in VARS:
+    if not valido(var):
         raise HTTPException(422, f"Variável desconhecida: {var}.")
     db.q("DELETE FROM agent_keys WHERE var = %s", var)
-    db.log("orchestrator", f"chave {var} tirada do painel; os workers voltam para a do .env, se houver")
+    volta = "a sem escopo" if separar(var)[1] else "a do .env, se houver"
+    db.log("orchestrator", f"chave {var} tirada do painel; os workers voltam para {volta}")
     return {"ok": True}

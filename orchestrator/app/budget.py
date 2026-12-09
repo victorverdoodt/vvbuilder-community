@@ -198,6 +198,9 @@ class LimitsInput(BaseModel):
     # null apaga o teto; ausente fica como está.
     job_usd: float | None = Field(default=None, ge=0)
     month_usd: float | None = Field(default=None, ge=0)
+    # Os agentes do cliente só com a chave dele (ANTHROPIC_API_KEY@cliente:<nome>, agent_keys.py) ou a da conta da rota:
+    # sem ela, o portão do worker recusa em vez de usar a chave sem escopo do operador. false volta ao padrão.
+    so_chave_propria: bool | None = None
 
 
 @router.put("/api/clients/{name}/limits")
@@ -213,6 +216,11 @@ def put_limits(name: str, body: LimitsInput):
         else:
             limits.pop(k, None)
     db.q("UPDATE clients SET limits = %s WHERE id = %s", db.j(limits), row["id"])
+    if "so_chave_propria" in body.model_fields_set:
+        # O roteador lê a lista em settings para saber se precisa olhar o cliente do job (roteador.cliente_do_job).
+        nomes = [r["name"] for r in db.q("SELECT name FROM clients WHERE (limits->>'so_chave_propria')::boolean ORDER BY name")]
+        db.q("INSERT INTO settings (key, value) VALUES ('clientes_so_chave_propria', %s) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+             db.j(nomes))
     db.log("budget", f"tetos do cliente {name}: {limits}")
     return usage_of(row["id"], limits)
 

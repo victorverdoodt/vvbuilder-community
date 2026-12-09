@@ -20,6 +20,12 @@ a pessoa entra uma vez com a variável apontando para ela (CLAUDE_CONFIG_DIR=<pa
 codex login). Cada pasta vai montada no sandbox em /vvbuilder-contas/<id>, e o passo cuja rota escolheu a conta
 (task["job"]["conta"]) roda a CLI com a variável apontando para ela. Valem as CLIs de VARIAVEL_DA_CONTA.
 
+Chave no cofre por conta ou por cliente (agent_keys.py, 09/12): uma conta de WORKER_LOGIN_CONTAS (ou uma conta só de chave)
+pode ter a própria chave de API ("ANTHROPIC_API_KEY@<conta>"), e o cliente do job a dele ("...@cliente:<nome>"). Quando o
+escopo do passo tem chave para a CLI, ela vale mais que o login: a CLI roda com o token do job e o portão põe a chave
+do escopo, sem a pasta de login e sem a vaga do plano pessoal. Dentro do sandbox, a lista dos escopos (só nomes de
+variáveis) chega em WORKER_ESCOPOS_SANDBOX.
+
 WORKER_LOGIN_CLI diz quais agentes usam o login ("claude-code,codex,acp-copilot"). OpenCode com o Claude não entra:
 a Anthropic proíbe a assinatura em ferramenta de terceiros (o roteador do orquestrador também recusa).
 """
@@ -76,6 +82,8 @@ CONTAS_NO_SANDBOX = "/vvbuilder-contas"
 ID_CONTA = re.compile(r"^[a-z][a-z0-9._-]{0,39}$")
 # A conta do passo que roda nesta thread (task["job"]["conta"]; definir_conta), None é a padrão.
 _conta: contextvars.ContextVar[str | None] = contextvars.ContextVar("conta", default=None)
+# O cliente do job do passo (task["client"]["name"]), para a chave do cliente no cofre.
+_cliente: contextvars.ContextVar[str | None] = contextvars.ContextVar("cliente", default=None)
 
 # Passos ao mesmo tempo de um agente no login (a assinatura pessoal tem limite de uso; o 3º esperava a cota voltar).
 PARALELO = 2
@@ -130,10 +138,44 @@ def no_passo() -> dict[str, tuple[str, str]]:
     return out
 
 
+def escopos_com_chave() -> dict[str, list[str]]:
+    """Escopo ("empresa", "cliente:acme") -> as variáveis com chave no cofre (agent_keys.py). No sandbox, a lista que o
+    worker mandou em WORKER_ESCOPOS_SANDBOX ("empresa=ANTHROPIC_API_KEY;OPENAI_API_KEY,cliente:acme=...")."""
+    if os.environ.get("VVBUILDER_INSIDE_SANDBOX") == "1":
+        out: dict[str, list[str]] = {}
+        for item in os.environ.get("WORKER_ESCOPOS_SANDBOX", "").split(","):
+            esc, _, vars_ = item.strip().partition("=")
+            if esc and vars_:
+                out[esc] = [v for v in vars_.split(";") if v]
+        return out
+    from . import agent_keys  # aqui: o agent_keys carrega o machine e o limites
+    out = {}
+    for nome in agent_keys.escopadas():
+        var, esc = agent_keys.separar(nome)
+        if esc:
+            out.setdefault(esc, []).append(var)
+    return out
+
+
+def capacidade_escopos(cap: dict, chaves: tuple[str, ...]) -> dict:
+    """As chaves do cofre por conta ou por cliente que servem à CLI (agent_keys.py; só os nomes), na capability: a conta
+    de chave entra em "contas" (o roteador manda cli:modelo@conta a este worker) e "sem_escopo" diz se a CLI roda sem
+    elas (chave sem escopo ou login)."""
+    if not chaves or not (escopos := {e: sorted(set(v) & set(chaves)) for e, v in escopos_com_chave().items() if set(v) & set(chaves)}):
+        return cap
+    cap["escopos"] = escopos
+    cap["sem_escopo"] = bool(cap.get("configured"))
+    cap["configured"] = True
+    if de_conta := [e for e in escopos if not e.startswith("cliente:")]:
+        cap["contas"] = sorted({*(cap.get("contas") or []), *de_conta})
+    return cap
+
+
 def sandbox_env() -> dict[str, str]:
-    """O que o contêiner do job recebe para achar as contas montadas (sandbox._env_args)."""
+    """O que o contêiner do job recebe para achar as contas montadas e os escopos com chave (sandbox._env_args)."""
     lista = ",".join(f"{cid}={cli}" for cid, (cli, _) in contas().items())
-    return {"WORKER_LOGIN_CONTAS_SANDBOX": lista} if lista else {}
+    escopos = ",".join(f"{e}={';'.join(sorted(v))}" for e, v in sorted(escopos_com_chave().items()))
+    return {**({"WORKER_LOGIN_CONTAS_SANDBOX": lista} if lista else {}), **({"WORKER_ESCOPOS_SANDBOX": escopos} if escopos else {})}
 
 
 def contas_de(agent_id: str) -> list[str]:
@@ -149,9 +191,28 @@ def conta_da_tarefa(task: dict) -> str | None:
     return (task.get("job") or {}).get("conta")
 
 
-def definir_conta(conta: str | None) -> None:
-    """A conta do passo desta thread: a que o roteador escolheu (task["job"]["conta"]), se ela existe nesta máquina."""
-    _conta.set(conta if conta in no_passo() else None)
+def definir_conta(conta: str | None, cliente: str | None = None) -> None:
+    """A conta do passo desta thread: a que o roteador escolheu (task["job"]["conta"]), se ela existe nesta máquina (a
+    pasta de login ou a chave no cofre); e o cliente do job, para a chave dele."""
+    _conta.set(conta if conta and (conta in no_passo() or conta in escopos_com_chave()) else None)
+    _cliente.set(cliente or None)
+
+
+def cliente_da_tarefa(task: dict) -> str | None:
+    c = task.get("client") if isinstance(task, dict) else None
+    return c.get("name") if isinstance(c, dict) else None
+
+
+def usa_chave(agent_id: str) -> str | None:
+    """O escopo do passo cuja chave no cofre vale para a CLI (a conta, depois o cliente), ou None: aí vale o login."""
+    if agent_id not in LOGINS:
+        return None
+    escopos = escopos_com_chave()
+    variaveis = set(LOGINS[agent_id].tira)
+    for esc in (_conta.get(), f"cliente:{c}" if (c := _cliente.get()) else None):
+        if esc and variaveis & set(escopos.get(esc) or ()):
+            return esc
+    return None
 
 
 def montagens(home_do_sandbox: str) -> list[str]:
@@ -191,6 +252,8 @@ def hosts() -> list[str]:
 def env(agent_id: str) -> dict[str, str | None]:
     """O que muda no ambiente da CLI no modo login: None tira a variável (util.run). Com a conta do passo, a variável da
     CLI aponta para a pasta dela (no sandbox, /vvbuilder-contas/<id>; sem sandbox, a pasta do host)."""
+    if usa_chave(agent_id):
+        return {}  # a chave da conta ou do cliente no cofre: o token do job e o portão, sem a pasta de login
     out: dict[str, str | None] = {n: None for n in LOGINS[agent_id].tira} if ligado(agent_id) else {}
     cid = _conta.get()
     if cid and (c := no_passo().get(cid)) and c[0] == agent_id:
@@ -215,7 +278,7 @@ def capacidade(agent_id: str) -> dict:
 def vaga(agent_id: str, conta: str | None = None) -> Iterator[None]:
     """Segura o passo enquanto já há PARALELO passos desse agente rodando na mesma conta (o limite do plano pessoal é de
     cada conta)."""
-    if not ligado(agent_id):
+    if not ligado(agent_id) or usa_chave(agent_id):
         yield
         return
     chave = f"{agent_id}@{conta}" if conta and conta in contas() else agent_id

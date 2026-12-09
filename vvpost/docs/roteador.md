@@ -122,8 +122,8 @@ conta `claude-code@trabalho` na lista e no heartbeat do worker. Na regra (ou no 
 `claude-code:claude-opus-5-5@trabalho`. Ele só vale no worker que tem a pasta; o passo roda a CLI com a pasta dela montada
 em `/vvbuilder-contas/<id>` no sandbox, com vagas próprias (o `paralelo` do login é por conta), e a cota recusada dessa
 conta não tira a conta padrão nem as outras. O rodízio entre assinaturas do mesmo fornecedor é livre (`como: rodizio`
-com as contas no `usar`). Na revisão, a conta é a do revisor. Chave por conta (a mesma variável com valores diferentes)
-fica para o cofre.
+com as contas no `usar`). Na revisão, a conta é a do revisor. A conta também pode ter a
+própria chave de API no cofre: veja [Chave por conta e por cliente](agentes.md#chave-por-conta-e-por-cliente).
 
 As cotas da pessoa limitam o quanto a esteira usa de cada conta, além do limite do próprio provedor:
 

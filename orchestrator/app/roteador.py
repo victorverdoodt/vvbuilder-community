@@ -323,20 +323,44 @@ def prontos(job_id: int | None) -> dict[str, dict]:
     return out
 
 
-def _pronto(cli: str, model: str | None, caps: dict[str, dict], conta_: str | None = None) -> bool:
+def cliente_do_job(job: dict, nome: str | None = None) -> dict | None:
+    """{nome, so_propria} do cliente do job (o do job; sem ele, o do repositório; ou o nome dado), para as chaves do
+    cofre por cliente (agent_keys.py)."""
+    if nome:
+        r = db.one("SELECT name, limits FROM clients WHERE name = %s", nome)
+    elif job.get("id"):
+        r = db.one("SELECT c.name, c.limits FROM jobs j JOIN clients c ON c.id = j.client_id WHERE j.id = %s", job["id"])
+    elif job.get("repo"):
+        r = db.one("SELECT c.name, c.limits FROM repos r JOIN clients c ON c.id = r.client_id WHERE r.name = %s", job["repo"])
+    else:
+        r = None
+    return {"nome": r["name"], "so_propria": bool((r.get("limits") or {}).get("so_chave_propria"))} if r else None
+
+
+def _pronto(cli: str, model: str | None, caps: dict[str, dict], conta_: str | None = None, cliente: dict | None = None) -> bool:
     cap = caps.get(cli)
     if cap is None:
         return False
-    # A conta a mais (cli:modelo@conta) só está pronta num worker que tem a pasta dela.
+    # A conta a mais (cli:modelo@conta) só está pronta num worker que tem a pasta dela ou a chave dela no cofre.
     if conta_ and conta_ not in (cap.get("contas") or []):
         return False
-    # Claude pelo OpenCode só com a chave da API: a Anthropic proíbe a assinatura (o login) em ferramenta de terceiros.
-    if cli == "opencode" and model and model.split("/", 1)[0] == "anthropic" and "keys" in cap and "ANTHROPIC_API_KEY" not in cap["keys"]:
+    # As chaves do cofre por conta e por cliente (agent_keys.py): sem a chave sem escopo nem login, a CLI só roda com uma
+    # delas; o cliente que só usa a chave dele não roda com a do operador.
+    escopos = cap.get("escopos") or {}
+    proprias = [*(escopos.get(conta_) or [] if conta_ else []),
+                *(escopos.get(f"cliente:{cliente['nome']}") or [] if cliente else [])]
+    if cliente and cliente.get("so_propria") and not proprias:
         return False
-    if cli != "opencode" or not model or "/" not in model or "keys" not in cap or cap.get("login"):
+    if cap.get("sem_escopo") is False and not proprias:
+        return False
+    keys = proprias if cliente and cliente.get("so_propria") else [*(cap.get("keys") or []), *proprias]
+    # Claude pelo OpenCode só com a chave da API: a Anthropic proíbe a assinatura (o login) em ferramenta de terceiros.
+    if cli == "opencode" and model and model.split("/", 1)[0] == "anthropic" and "keys" in cap and "ANTHROPIC_API_KEY" not in keys:
+        return False
+    if cli != "opencode" or not model or "/" not in model or "keys" not in cap or (cap.get("login") and not (cliente or {}).get("so_propria")):
         return True  # worker antigo (sem a lista de chaves) ou login do OpenCode: confia na CLI
     chave = CHAVE_DO_PROVEDOR.get(model.split("/", 1)[0])
-    if chave is not None and chave not in cap["keys"]:
+    if chave is not None and chave not in keys:
         return False
     # Os modelos que o OpenCode do worker conhece (opencode models); worker antigo, sem a lista, confia no nome.
     return not cap.get("models") or model in cap["models"]
@@ -368,10 +392,11 @@ def _perto() -> dict[str, str]:
         return {}
 
 
-def _outro_no_nivel(lista: list[str], texto: str, sem: set[str], perto: dict[str, str], evitar: set, caps: dict) -> bool:
+def _outro_no_nivel(lista: list[str], texto: str, sem: set[str], perto: dict[str, str], evitar: set, caps: dict,
+                    cliente: dict | None = None) -> bool:
     """O plano perto do limite só cede a vez a outro candidato pronto do mesmo nível: perto não é recusado, e descer de
     nível por isso trocaria o modelo que a tarefa pediu."""
-    return any(t != texto and candidato(t) not in evitar and not esgotado(*candidato(t), sem, perto) and _pronto(*candidato(t), caps)
+    return any(t != texto and candidato(t) not in evitar and not esgotado(*candidato(t), sem, perto) and _pronto(*candidato(t), caps, conta_de(t), cliente)
                for t in lista)
 
 
@@ -462,6 +487,10 @@ def escolher(job: dict, nivel: str, motivo: str, evitar: set | None = None, outr
             bateu[cid] = contas_mod.estado(cid, lista_cotas, leituras) if lista_cotas else None
         return bateu[cid]
 
+    # O cliente do job, para as chaves do cofre por cliente: só quando alguma CLI tem chave com escopo ou algum cliente
+    # exige a dele (budget.put_limits grava a lista em settings), com uma leitura por escolha.
+    precisa = any(c.get("escopos") for c in caps.values()) or bool(db.settings().get("clientes_so_chave_propria"))
+    cli_job = cliente_do_job(job, cliente) if precisa and (job.get("id") or job.get("repo") or cliente) else None
     # O provedor com a cota esgotada (cotas) fica para o fim: só vale quando nenhum outro candidato está pronto.
     for pula_sem_cota in ((True, False) if sem or perto or lista_cotas else (False,)):
         for prefere_outra in ((True, False) if outra_cli or evitar_conta else (False,)):
@@ -476,8 +505,8 @@ def escolher(job: dict, nivel: str, motivo: str, evitar: set | None = None, outr
                             or (pessoa and (pessoa[0] == "parar" or pula_sem_cota)) \
                             or (prefere_outra and ((outra_cli and cli == outra_cli) or (evitar_conta and conta(*exato) == evitar_conta))) \
                             or (pula_sem_cota and not conta_ and (esgotado(cli, model, sem) or (esgotado(cli, model, set(), perto)
-                                                                                and _outro_no_nivel(lista, texto, sem, perto, evitar | exatos, caps)))) \
-                            or not _pronto(cli, model, caps, conta_):
+                                                                                and _outro_no_nivel(lista, texto, sem, perto, evitar | exatos, caps, cli_job)))) \
+                            or not _pronto(cli, model, caps, conta_, cli_job):
                         continue
                     if n == "regra":
                         m = f"regra {regra.get('nome') or 'sem nome'}" + (f", {regra['como']}" if regra.get("como") else "")

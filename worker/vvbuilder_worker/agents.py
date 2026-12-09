@@ -47,8 +47,7 @@ class Agent:
         if login_cli.ligado(self.id):  # o login da própria CLI, montado no sandbox (login_cli.py): a chave não entra
             key, login = None, login_cli.LOGINS[self.id].pasta
         note = f"credencial: {key}" if key else (f"login: ~/{login}" if login else f"cole {' ou '.join(self.keys)} abaixo ou defina no .env")
-        # O nome das chaves presentes (nunca o valor): o roteador do orquestrador só manda ao OpenCode um modelo de
-        # provedor que tem chave aqui (deepseek/... precisa de DEEPSEEK_API_KEY).
+        # O nome das chaves presentes (nunca o valor): o roteador só manda ao OpenCode um modelo de provedor com chave.
         cap = {"id": self.id, "label": self.label, "installed": bool(path), "configured": bool(key or login), "version": version, "note": note,
                "keys": [k for k in self.keys if os.environ.get(k) and not login_cli.ligado(self.id)], "login": bool(login),
                **login_cli.capacidade(self.id)}
@@ -73,7 +72,7 @@ AGENTS.update(acp.agentes(Agent))
 
 
 def capabilities() -> list[dict]:
-    return [a.capability() for a in AGENTS.values()]
+    return [login_cli.capacidade_escopos(a.capability(), a.keys) for a in AGENTS.values()]
 
 
 # Erro do provedor que passa sozinho: limite de requisições, sobrecarga, gateway, rede. Só vale com a CLI saindo com erro
