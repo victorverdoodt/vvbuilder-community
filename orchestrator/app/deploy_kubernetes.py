@@ -1,9 +1,11 @@
-"""Deploy no Kubernetes do cliente: a imagem do commit sobe no Deployment de staging e, aprovada no painel, no de produção.
+"""Deploy por imagem no Kubernetes ou no Amazon ECS do cliente: a imagem do commit sobe no staging e, aprovada no painel, na produção.
 
 Roadmap, "Esteira para cliente sem VVCloud", o provedor Kubernetes (Victor, 09/12). A etapa staging da esteira com
 `kubernetes: <cluster>` grava em repos.deploy_kubernetes {branch, imagem, staging: {cluster, namespace, deployment,
 container}, producao: {...}} (esteira_arquivo.campos). O cluster é uma conexão (kubernetes.py). A imagem é a que o CI do
-próprio repositório publica para cada commit; o VVBuilder não faz build, só escolhe a versão:
+próprio repositório publica para cada commit; o VVBuilder não faz build, só escolhe a versão. O provedor AWS (o mesmo
+roadmap) usa a mesma tabela e o mesmo fluxo: com `aws_ecs: <conta>` na esteira o alvo é {aws, cluster, servico,
+container} e a troca é uma revisão nova da task definition do serviço do ECS (aws_ecs.py), que o ECS põe no ar:
 
     commit novo na branch      vira um job (agente kubernetes, ticket kind deploy_kubernetes) que troca a imagem do
                                contêiner do Deployment de staging pela do commit (imagem com {sha} ou {sha_curto}) e
@@ -28,7 +30,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from . import db, deploy_actions, extensoes, kubernetes, replicas
+from . import aws_ecs, db, deploy_actions, extensoes, kubernetes, replicas
 
 router = APIRouter()
 
@@ -82,7 +84,7 @@ def tick() -> None:
                        WHERE j.status = 'running' AND d.fase IN ('staging', 'producao') ORDER BY d.job_id"""):
         try:
             acompanhar(row)
-        except kubernetes.KubernetesError as e:
+        except (kubernetes.KubernetesError, aws_ecs.AwsError) as e:
             db.log("deploy_kubernetes", f"job #{row['job_id']}: {e}", "error")
 
 
@@ -94,13 +96,19 @@ def vigiar(r: dict) -> None:
         return
     if db.one("SELECT 1 FROM deploys_kubernetes WHERE repo_id = %s LIMIT 1", r["id"]) is None:
         db.q("INSERT INTO deploys_kubernetes (repo_id, sha, branch) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING", r["id"], sha, branch)
-        db.log("deploy_kubernetes", f"{r['full_name']}: {branch} ({sha[:7]}) ligada ao deploy no Kubernetes; o próximo commit sobe")
+        db.log("deploy_kubernetes", f"{r['full_name']}: {branch} ({sha[:7]}) ligada ao deploy por imagem; o próximo commit sobe")
         return
     iniciar(r, branch, sha)
 
 
 def _onde(alvo: dict) -> str:
+    if alvo.get("aws"):
+        return f"serviço {alvo['servico']} em {alvo['cluster']} (ECS, conta {alvo['aws']})"
     return f"{alvo['deployment']} em {alvo['namespace']} ({alvo['cluster']})"
+
+
+def _onde_roda(cfg: dict) -> str:
+    return "no ECS" if (cfg.get("staging") or {}).get("aws") else "no Kubernetes"
 
 
 def iniciar(r: dict, branch: str, sha: str) -> int | None:
@@ -108,7 +116,7 @@ def iniciar(r: dict, branch: str, sha: str) -> int | None:
     imagem = imagem_do(cfg["imagem"], sha)
     job = db.one("""INSERT INTO jobs (title, issue, repo, agent, max_fixes, require_approval, status, current_step, ticket)
                     VALUES (%s, %s, %s, %s, 0, false, 'running', 'release', %s) RETURNING id""",
-                 f"Deploy de {branch} ({sha[:7]}) no Kubernetes", f"Commit {sha} na {branch} de {r['full_name']}: imagem {imagem}.",
+                 f"Deploy de {branch} ({sha[:7]}) {_onde_roda(cfg)}", f"Commit {sha} na {branch} de {r['full_name']}: imagem {imagem}.",
                  r["name"], AGENTE, db.j({"kind": KIND, "branch": branch, "sha": sha, "imagem": imagem}))
     assert job is not None
     if db.one("""INSERT INTO deploys_kubernetes (repo_id, sha, branch, job_id, imagem, fase) VALUES (%s, %s, %s, %s, %s, 'staging')
@@ -122,17 +130,28 @@ def iniciar(r: dict, branch: str, sha: str) -> int | None:
 
 def aplicar(job_id: int, alvo: dict, imagem: str, fase: str) -> bool:
     passo = "release" if fase == "staging" else "production"
+    extra: dict = {}
     try:
-        c = kubernetes.cluster(alvo["cluster"])
-        nome, antes = kubernetes.trocar_imagem(c, alvo["namespace"], alvo["deployment"], alvo.get("container"), imagem)
-    except kubernetes.KubernetesError as e:
-        dica = " A conta de serviço precisa de get e patch em deployments do namespace." if e.status == 403 else ""
+        if alvo.get("aws"):
+            nome, antes, extra["task_definition"] = aws_ecs.trocar_imagem(aws_ecs.conta(alvo["aws"]), alvo["cluster"], alvo["servico"],
+                                                                          alvo.get("container"), imagem)
+        else:
+            c = kubernetes.cluster(alvo["cluster"])
+            nome, antes = kubernetes.trocar_imagem(c, alvo["namespace"], alvo["deployment"], alvo.get("container"), imagem)
+    except (kubernetes.KubernetesError, aws_ecs.AwsError) as e:
+        dica = ""
+        if isinstance(e, aws_ecs.AwsError) and ("AccessDenied" in e.codigo or e.status == 403):
+            dica = (" A chave precisa de ecs:DescribeServices, DescribeTaskDefinition, RegisterTaskDefinition, UpdateService e "
+                    "iam:PassRole nos papéis da task definition.")
+        elif isinstance(e, kubernetes.KubernetesError) and e.status == 403:
+            dica = " A conta de serviço precisa de get e patch em deployments do namespace."
         db.q("UPDATE deploys_kubernetes SET fase = %s, aplicado_em = NULL WHERE job_id = %s", fase, job_id)
         deploy_actions.terminar(job_id, "release_failed", f"A troca da imagem em {_onde(alvo)} falhou: {e}.{dica}", passo)
         return False
     db.q("UPDATE deploys_kubernetes SET fase = %s, aplicado_em = now() WHERE job_id = %s", fase, job_id)
     db.set_job(job_id, status="running", current_step=passo)
-    db.merge_result(job_id, {"kubernetes": {fase: {**alvo, "container": nome, "imagem": imagem, "antes": antes}}})
+    chave = "aws_ecs" if alvo.get("aws") else "kubernetes"
+    db.merge_result(job_id, {chave: {fase: {**alvo, "container": nome, "imagem": imagem, "antes": antes, **extra}}})
     db.event(job_id, "info", f"{_onde(alvo)}: contêiner {nome} de {antes or '?'} para {imagem}; acompanhando o rollout.", passo)
     deploy_actions.conduzir(job_id)
     return True
@@ -144,22 +163,29 @@ def acompanhar(row: dict) -> None:
     alvo = cfg.get("staging" if fase == "staging" else "producao")
     passo = "release" if fase == "staging" else "production"
     if not alvo:
-        deploy_actions.terminar(job_id, "release_failed", "O repositório não tem mais o deploy no Kubernetes na esteira.", passo)
+        deploy_actions.terminar(job_id, "release_failed", "O repositório não tem mais o deploy por imagem na esteira.", passo)
         return
-    c = kubernetes.cluster(alvo["cluster"])
-    dep = kubernetes.ler(c, alvo["namespace"], alvo["deployment"])
-    atual = kubernetes.contentor(dep, alvo.get("container")).get("image")
-    if atual != row["imagem"]:
-        deploy_actions.terminar(job_id, "release_failed", f"Outra mudança trocou a imagem de {_onde(alvo)} para {atual} durante o rollout.", passo)
-        return
-    estado, texto = kubernetes.rollout(dep)
+    if alvo.get("aws"):
+        atual, estado, texto = aws_ecs.estado(aws_ecs.conta(alvo["aws"]), alvo["cluster"], alvo["servico"], alvo.get("container"))
+        if atual != row["imagem"]:
+            deploy_actions.terminar(job_id, "release_failed", f"O {_onde(alvo)} voltou a {atual} durante o rollout: o circuit breaker do "
+                                                              "ECS desfaz a revisão cujas tarefas não ficam de pé (ou outra mudança "
+                                                              "trocou a task definition).", passo)
+            return
+    else:
+        dep = kubernetes.ler(kubernetes.cluster(alvo["cluster"]), alvo["namespace"], alvo["deployment"])
+        atual = kubernetes.contentor(dep, alvo.get("container")).get("image")
+        if atual != row["imagem"]:
+            deploy_actions.terminar(job_id, "release_failed", f"Outra mudança trocou a imagem de {_onde(alvo)} para {atual} durante o rollout.", passo)
+            return
+        estado, texto = kubernetes.rollout(dep)
     if estado == "andando":
         if row["aplicado_em"] and datetime.now(timezone.utc) - row["aplicado_em"] > timedelta(minutes=ROLLOUT_MAX_MIN):
             deploy_actions.terminar(job_id, "release_failed", f"O rollout em {_onde(alvo)} não terminou em {ROLLOUT_MAX_MIN} min ({texto}); "
-                                                              "as réplicas antigas seguem no ar.", passo)
+                                                              "a versão anterior segue no ar.", passo)
         return
     if estado == "falhou":
-        deploy_actions.terminar(job_id, "release_failed", f"O rollout em {_onde(alvo)} falhou: {texto}; as réplicas antigas seguem no ar.", passo)
+        deploy_actions.terminar(job_id, "release_failed", f"O rollout em {_onde(alvo)} falhou: {texto}; a versão anterior segue no ar.", passo)
         return
     if fase == "producao":
         db.q("UPDATE deploys_kubernetes SET fase = 'fim' WHERE job_id = %s", job_id)
@@ -185,7 +211,7 @@ def decidir(job_id: int, aprovar: bool, quem: str, nota: str = "") -> None:
     row = db.one("""SELECT d.*, j.status, r.deploy_kubernetes AS cfg FROM deploys_kubernetes d JOIN jobs j ON j.id = d.job_id
                     JOIN repos r ON r.id = d.repo_id WHERE d.job_id = %s""", job_id)
     if row is None:
-        raise HTTPException(409, "A produção deste job não é aprovada no VVBuilder (só o deploy no Kubernetes; a do VVCloud é no painel dele).")
+        raise HTTPException(409, "A produção deste job não é aprovada no VVBuilder (só o deploy por imagem, Kubernetes ou ECS; a do VVCloud é no painel dele).")
     if row["status"] != "awaiting_production":
         raise HTTPException(409, "O job não está esperando a aprovação da produção.")
     nota = f": {nota.strip()}" if nota.strip() else ""
@@ -199,7 +225,7 @@ def decidir(job_id: int, aprovar: bool, quem: str, nota: str = "") -> None:
 
 @router.post("/api/jobs/{job_id}/producao")
 def aprovar_producao(job_id: int, body: Producao):
-    """Aprovar ou recusar a produção de um deploy no Kubernetes que espera (awaiting_production)."""
+    """Aprovar ou recusar a produção de um deploy por imagem (Kubernetes ou ECS) que espera (awaiting_production)."""
     decidir(job_id, body.aprovar, body.by.strip() or "painel", body.nota)
     return {"ok": True}
 
@@ -213,7 +239,7 @@ def refazer(job_id: int, job: dict) -> bool:
                     WHERE d.job_id = %s""", job_id)
     alvo = ((row or {}).get("cfg") or {}).get("producao" if (row or {}).get("fase") == "producao" else "staging")
     if not row or not alvo:
-        db.event(job_id, "error", "O repositório não tem mais o deploy no Kubernetes na esteira.", "release")
+        db.event(job_id, "error", "O repositório não tem mais o deploy por imagem na esteira.", "release")
         return True
     db.event(job_id, "info", "Retomado: a imagem é aplicada de novo.", "release")
     aplicar(job_id, alvo, row["imagem"], "producao" if row["fase"] == "producao" else "staging")

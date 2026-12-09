@@ -128,13 +128,17 @@ def validar_repo(r, i: int, agentes: dict | None = None) -> dict:
             out["etapas"].append(("desenvolver", esteira._desenvolver(valor, f"{onde}.desenvolver", agentes or {})))
         elif nome == "staging" and isinstance(valor, dict) and "kubernetes" in valor:
             out["etapas"].append(("staging", _staging_k8s(valor, f"{onde}.staging", seq)))
-        elif nome == "aprovar" and "kubernetes" in (dict(out["etapas"]).get("staging") or {}):
+        elif nome == "staging" and isinstance(valor, dict) and "aws_ecs" in valor:
+            out["etapas"].append(("staging", _staging_ecs(valor, f"{onde}.staging", seq)))
+        elif nome == "aprovar" and _por_imagem(out):
             if valor not in (None, "painel"):
-                raise esteira.Invalido(f"{onde}.aprovar: no deploy no Kubernetes a produção é aprovada no painel do VVBuilder "
-                                       "(\"- aprovar\" ou \"- aprovar: painel\").")
+                raise esteira.Invalido(f"{onde}.aprovar: no deploy por imagem (Kubernetes ou ECS) a produção é aprovada no painel "
+                                       "do VVBuilder (\"- aprovar\" ou \"- aprovar: painel\").")
             out["etapas"].append(("aprovar", "painel"))
         elif nome == "producao" and "kubernetes" in (dict(out["etapas"]).get("staging") or {}):
             out["etapas"].append(("producao", _producao_k8s(valor, f"{onde}.producao", dict(out["etapas"])["staging"])))
+        elif nome == "producao" and "aws_ecs" in (dict(out["etapas"]).get("staging") or {}):
+            out["etapas"].append(("producao", _producao_ecs(valor, f"{onde}.producao", dict(out["etapas"])["staging"])))
         elif nome == "staging" and isinstance(valor, dict) and "github_actions" in valor:
             out["etapas"].append(("staging", _staging_actions(valor, f"{onde}.staging", seq)))
         elif nome == "staging":
@@ -281,6 +285,10 @@ def _staging_k8s(valor: dict, onde: str, seq: tuple) -> dict:
                 "deployment": _k8s(valor.get("deployment"), onde, "deployment")}
     if valor.get("container") is not None:
         st["container"] = _k8s(valor["container"], onde, "container")
+    return _imagem_e_branch(valor, onde, st)
+
+
+def _imagem_e_branch(valor: dict, onde: str, st: dict) -> dict:
     img = valor.get("imagem")
     if not isinstance(img, str) or len(img) > 300 or not re.match(r"^[\w.:/@-]*(\{sha\}|\{sha_curto\})[\w.:/@{}-]*$", img) \
             or re.sub(r"\{sha(_curto)?\}", "", img).count("{") or re.sub(r"\{sha(_curto)?\}", "", img).count("}"):
@@ -290,6 +298,50 @@ def _staging_k8s(valor: dict, onde: str, seq: tuple) -> dict:
     if valor.get("branch") is not None:
         st["branch"] = esteira._texto(valor["branch"], f"{onde}.branch", esteira.BRANCH)
     return st
+
+
+def _por_imagem(out: dict) -> bool:
+    st = dict(out["etapas"]).get("staging") or {}
+    return "kubernetes" in st or "aws_ecs" in st
+
+
+ECS_NOME = re.compile(r"^[A-Za-z0-9_-]{1,255}$")
+
+
+def _ecs(valor, onde: str, campo: str) -> str:
+    if not isinstance(valor, str) or not ECS_NOME.match(valor):
+        raise esteira.Invalido(f"{onde}.{campo}: nome do ECS (letras, números, hífen e sublinhado).")
+    return valor
+
+
+def _staging_ecs(valor: dict, onde: str, seq: tuple) -> dict:
+    """Staging num serviço do Amazon ECS (aws_ecs.py): a imagem do commit vai para uma revisão nova da task definition do
+    serviço; a produção recebe a mesma imagem depois da aprovação no painel."""
+    esteira._so(valor, onde, ("aws_ecs", "cluster", "servico", "container", "imagem", "branch"))
+    if seq != ("desenvolver", "staging", "aprovar", "producao"):
+        raise esteira.Invalido(f"{onde}.aws_ecs: o deploy no ECS promove a imagem testada, sem branch de produção: "
+                               "desenvolver → staging → aprovar → producao.")
+    st: dict = {"aws_ecs": _k8s(valor.get("aws_ecs"), onde, "aws_ecs", K8S_CLUSTER, "o nome da conta AWS cadastrada em Conexões"),
+                "cluster": _ecs(valor.get("cluster"), onde, "cluster"), "servico": _ecs(valor.get("servico"), onde, "servico")}
+    if valor.get("container") is not None:
+        st["container"] = _ecs(valor["container"], onde, "container")
+    return _imagem_e_branch(valor, onde, st)
+
+
+def _producao_ecs(valor, onde: str, st: dict) -> dict:
+    """O serviço de produção no ECS: conta e cluster (obrigatórios); servico e container, por padrão os do staging."""
+    if not isinstance(valor, dict):
+        raise esteira.Invalido(f"{onde}: {{aws_ecs: <conta>, cluster: <cluster>}} (servico e container, se mudarem).")
+    esteira._so(valor, onde, ("aws_ecs", "cluster", "servico", "container"))
+    out: dict = {"aws_ecs": _k8s(valor.get("aws_ecs"), onde, "aws_ecs", K8S_CLUSTER, "o nome da conta AWS cadastrada em Conexões"),
+                 "cluster": _ecs(valor.get("cluster"), onde, "cluster"),
+                 "servico": _ecs(valor.get("servico", st["servico"]), onde, "servico")}
+    cont = valor.get("container", st.get("container"))
+    if cont is not None:
+        out["container"] = _ecs(cont, onde, "container")
+    if (out["aws_ecs"], out["cluster"], out["servico"]) == (st["aws_ecs"], st["cluster"], st["servico"]):
+        raise esteira.Invalido(f"{onde}: a produção é o mesmo serviço do staging; aponte outro cluster ou serviço.")
+    return out
 
 
 def _producao_k8s(valor, onde: str, st: dict) -> dict:
