@@ -119,6 +119,7 @@ jobs:
             ENTERPRISE=nao
             ENTERPRISE_MODULE=
             KIT_PS1=nao
+            KIT_VIDEO=nao
           build-contexts: |
             vvpost=./.vvpost-community
             vvpost-enterprise=./worker/ps1

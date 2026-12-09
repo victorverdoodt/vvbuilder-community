@@ -46,6 +46,7 @@ O painel abre em http://localhost:8090 (`VVBUILDER_PORT` no `.env` para outra po
 | Auditoria central | trilha encadeada por hash no Control Plane | não há; o painel guarda os passos e os logs |
 | Sandbox dos agentes | um contêiner por job, sem chaves e sem internet, saída pelo portão do worker | o mesmo |
 | Kit de PS1 | opcional (`VVBUILDER_KIT_PS1=1`) | o mesmo |
+| Kit de vídeo | opcional (`VVBUILDER_KIT_VIDEO=1`) | o mesmo; a imagem publicada no ghcr.io sai sem nenhum kit |
 
 O worker do modo local é construído com `ENTERPRISE=nao` (o estágio do módulo Enterprise fica vazio e o
 `VVPOST_ENTERPRISE_MODULE` vai vazio) e roda com `TENANT_ENABLED=false`. O sandbox liga a rede de cada job ao próprio

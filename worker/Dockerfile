@@ -5,10 +5,17 @@
 # O kit de PS1 é opcional: entra só com KIT_PS1=sim (VVBUILDER_KIT_PS1=1 no .env, docker-compose.yml). Sem ele, o
 #   contexto "ps1" pode ser qualquer pasta (o compose passa worker/ps1) e nada dele é lido.
 
+# sim: o worker leva o kit de vídeo (Remotion, faster-whisper, Piper, tesseract, ffmpeg, OpenCV: ~2 GB); vazio ou nao: sem
+# ele, como na imagem publicada do community. O MCP midia, que usa o kit, só liga pelo mecanismo e diz o que falta.
+ARG KIT_VIDEO=nao
 # sim: o worker leva o kit de PS1 (Ghidra, mkpsxiso, PCSX-Redux, m2c...); vazio ou nao: um projeto comum, sem ele.
 ARG KIT_PS1=nao
 # sim: o worker leva o módulo Enterprise do VVPost (o MCP entra no tenant); nao: o modo local, só com o vvpost-community.
 ARG ENTERPRISE=sim
+# A versão do Playwright vale para as duas imagens que a usam (o navegador numa, o pacote na outra). Fica aqui, antes do
+# primeiro FROM, para valer em todos os estágios: declarada depois de um FROM ela só existia naquele estágio, o
+# "ARG PLAYWRIGHT_VERSION" dos outros chegava vazio e o npm instalava a última (a imagem 0.15.1 saiu com a 1.65.2).
+ARG PLAYWRIGHT_VERSION=1.65.2
 
 FROM node:22-bookworm-slim AS cli
 WORKDIR /vvpost
@@ -31,17 +38,24 @@ RUN mkdir -p /enterprise/dist && echo '{"name": "sem-enterprise", "private": tru
 
 FROM enterprise-${ENTERPRISE:-sim} AS enterprise
 
-# A versão do Playwright vale para as duas imagens que a usam (o navegador numa, o pacote na outra).
-ARG PLAYWRIGHT_VERSION=1.63.0
 
 # Duas imagens deste arquivo (vvpost/docs/decisoes/0001-onde-roda-cada-mcp.md), uma por cima da outra:
 #   agente   o que a CLI do agente precisa e nada do worker nem dos MCPs: as CLIs, os runtimes dos projetos (Node,
 #            Python, .NET, Postgres) e o Chromium. Tag: a do worker com "-agente".
-#   worker   a última e a padrão: por cima da agente, o kit de PS1 (opcional, KIT_PS1) e o kit de vídeo (que o agente usa pelos MCPs kit e
-#            midia), o worker, o VVPost, os MCPs e o Docker CLI.
-# A imagem completa já traz git e python3.
-FROM node:22-bookworm AS agente
+#   worker   a última e a padrão: por cima da agente, o kit de PS1 (opcional, KIT_PS1) e o kit de vídeo (opcional, KIT_VIDEO; o
+#            agente o usa pelos MCPs kit e midia), o worker, o VVPost, os MCPs e o Docker CLI.
+# Parte da slim, com só o que os gates e os agentes usam da completa (git, python3, compilador para módulo nativo do npm e
+# do pip, curl, ssh, unzip...): a node:22-bookworm trazia ~900 MB de bibliotecas -dev (ImageMagick, MySQL, Kerberos,
+# GLib), mercurial e subversion que nada aqui usa.
+FROM node:22-bookworm-slim AS agente
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      ca-certificates curl wget gnupg netbase git openssh-client procps less file patch \
+      unzip xz-utils bzip2 zstd make gcc g++ libc6-dev pkg-config python3 python3-venv \
+ && rm -rf /var/lib/apt/lists/*
 
+# O opencode-ai baixa o binário de cada variante da arquitetura (com e sem AVX2, ~180 MB cada) e o postinstall liga o
+# escolhido em bin/opencode.exe (link físico): as cópias em node_modules/opencode-* saem depois dele.
 # CLIs de agente que o painel oferece. As credenciais vêm do .env (ou de um login montado em
 # /home/worker/.claude, .codex, .gemini, .local/share/opencode) e nunca saem deste contêiner.
 ARG CLAUDE_CODE_VERSION=2.1.311
@@ -53,7 +67,10 @@ RUN npm install -g --no-audit --no-fund \
       @openai/codex@${CODEX_VERSION} \
       @google/gemini-cli@${GEMINI_CLI_VERSION} \
       opencode-ai@${OPENCODE_VERSION} \
- && npm cache clean --force
+ && opencode --version \
+ && rm -rf /usr/local/lib/node_modules/opencode-ai/node_modules/opencode-* \
+ && opencode --version \
+ && npm cache clean --force && rm -rf /root/.cache /root/.npm /tmp/*
 
 # Stacks além do Node para os gates de repositórios com vvbuilder.json: o SDK do .NET e o Postgres
 # (initdb/pg_ctl) para o banco descartável de cada rodada. O Postgres não roda como serviço na imagem. O ripgrep no PATH
@@ -72,7 +89,7 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers
 RUN mkdir -p /tmp/pw && cd /tmp/pw \
  && npm install --no-audit --no-fund --no-save playwright@${PLAYWRIGHT_VERSION} \
  && npx playwright install --with-deps chromium \
- && cd / && rm -rf /tmp/pw && npm cache clean --force && rm -rf /var/lib/apt/lists/*
+ && cd / && rm -rf /tmp/pw && npm cache clean --force && rm -rf /var/lib/apt/lists/* /root/.cache /root/.npm
 
 RUN useradd --create-home --uid 10002 worker
 USER worker
@@ -128,12 +145,12 @@ RUN apt-get update \
 ENV GHIDRA_INSTALL_DIR=/opt/ghidra JAVA_HOME=/opt/jdk-21
 USER worker
 
-# Sem o kit de PS1: o worker segue direto da imagem do agente (o ffmpeg vem no kit de vídeo).
+# Sem o kit de PS1: o worker segue direto da imagem do agente.
 FROM agente AS kit-ps1-nao
 
 FROM kit-ps1-${KIT_PS1:-nao} AS kit-ps1
 
-FROM kit-ps1 AS kit-video
+FROM kit-ps1 AS kit-video-sim
 USER root
 # Kit de vídeo (o agente usa pelo MCP midia e pelo MCP kit; nada aqui sabe o que é um vídeo bom, só mede e renderiza):
 #   Remotion                            o renderizador de vídeo em React, pré-instalado em /opt/video/remotion para um
@@ -174,7 +191,7 @@ RUN apt-get update \
       @remotion/bundler@${REMOTION_VERSION} react@19 react-dom@19 \
  && printf '#!/bin/sh\n# As fontes do kit de vídeo só para o render (fora do fontconfig do sistema; veja o comentário do kit-video).\nexport FONTCONFIG_FILE="${FONTCONFIG_FILE:-/opt/video/fontes.conf}"\nexec /opt/video/remotion/node_modules/.bin/remotion "$@"\n' > /usr/local/bin/remotion \
  && chmod +x /usr/local/bin/remotion \
- && npm cache clean --force && chmod -R a+rX /opt/video
+ && npm cache clean --force && rm -rf /root/.cache /root/.npm && chmod -R a+rX /opt/video
 COPY worker/video/vv-transcrever worker/video/vv-falar /usr/local/bin/
 RUN chmod +x /usr/local/bin/vv-transcrever /usr/local/bin/vv-falar \
  && echo "teste" | vv-falar --saida /tmp/t.wav && test -s /tmp/t.wav && rm /tmp/t.wav \
@@ -182,12 +199,17 @@ RUN chmod +x /usr/local/bin/vv-transcrever /usr/local/bin/vv-falar \
 ENV VV_REMOTION=/opt/video/remotion/node_modules VV_PIPER_VOZ=${PIPER_VOZ} VV_FONTES=/opt/video/fontes
 USER worker
 
+# Sem o kit de vídeo: o worker segue direto do kit de PS1 (ou da imagem do agente).
+FROM kit-ps1 AS kit-video-nao
+
+FROM kit-video-${KIT_VIDEO:-nao} AS kit-video
+
 FROM kit-video AS worker
 USER root
 # MCPs externos (worker/vvbuilder_worker/mcps.py), que o agente recebe só com modelo DeepSeek: o REA (Reverse Engineer
 # Anything, `rea mcp`). O sandbox não tem internet: o servidor vem instalado, nunca por npx na hora.
 ARG REA_VERSION=6.8.0
-RUN npm install -g --no-audit --no-fund rea-agents@${REA_VERSION} && npm cache clean --force
+RUN npm install -g --no-audit --no-fund rea-agents@${REA_VERSION} && npm cache clean --force && rm -rf /root/.cache /root/.npm
 
 WORKDIR /opt/vvpost
 COPY --from=cli /vvpost/package.json ./package.json
@@ -209,7 +231,7 @@ COPY --from=mirror.gcr.io/library/docker:27-cli /usr/local/libexec/docker/cli-pl
 ARG PLAYWRIGHT_VERSION
 RUN mkdir -p /opt/vvbuilder && cd /opt/vvbuilder \
  && npm install --no-audit --no-fund --no-save playwright@${PLAYWRIGHT_VERSION} \
- && npm cache clean --force
+ && npm cache clean --force && rm -rf /root/.cache /root/.npm
 
 # O índice do código (mecanismo "codigo", vvbuilder_worker/codigo.py e codigo_mcp.py): o tree-sitter num venv próprio, com as
 # gramáticas baixadas aqui, porque o sandbox não tem rede. O worker continua só com a biblioteca padrão: o venv é chamado

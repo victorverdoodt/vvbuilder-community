@@ -160,7 +160,9 @@ pelo `record-info`). O sandbox só grava `.mp3` dentro da pasta do job. Teto de 
 do projeto. Liga pelo mecanismo `audio` (receita, projeto ou rodada) ou quando o gerente registra o recurso `voz` no
 projeto. **Mídia** (`midia`, desligado por padrão) é o irmão sem rede: medir, recortar, ler a tela e transcrever o que o
 agente gravou, com o ffmpeg, o tesseract, o faster-whisper e o Piper da camada `kit-video` da imagem do worker
-(`worker/Dockerfile`, com o Remotion para renderizar vídeo a partir de React; `vv-transcrever` e `vv-falar` no PATH). As fontes
+(`worker/Dockerfile`, com o Remotion para renderizar vídeo a partir de React; `vv-transcrever` e `vv-falar` no PATH). A
+camada é opcional: entra só com `KIT_VIDEO=sim` no build (`VVBUILDER_KIT_VIDEO=1` no `.env`), e a imagem publicada sai
+sem ela. As fontes
 do kit (Inter, Noto, DejaVu) ficam em `VV_FONTES` (`/opt/video/fontes`), fora do fontconfig do sistema: o `remotion` as
 vê sozinho, e quem desenhar texto por fora (o `drawtext` do ffmpeg, o Pillow) usa `fontfile` dessa pasta ou
 `FONTCONFIG_FILE=/opt/video/fontes.conf`. No sistema elas mudavam o `sans` padrão e o hash de toda evidência com texto

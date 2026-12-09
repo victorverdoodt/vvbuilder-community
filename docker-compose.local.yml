@@ -32,6 +32,8 @@ x-worker-build: &worker-build
     ENTERPRISE: nao
     ENTERPRISE_MODULE: ""
     KIT_PS1: ${VVBUILDER_KIT_PS1:+sim}
+    # O kit de vídeo (Remotion, faster-whisper, Piper, tesseract, ffmpeg: ~2 GB) também é opcional: VVBUILDER_KIT_VIDEO=1.
+    KIT_VIDEO: ${VVBUILDER_KIT_VIDEO:+sim}
   additional_contexts:
     vvpost: ${VVPOST_CORE_DIR:-../vvpost-community}
     # Sem o módulo Enterprise o estágio não lê este contexto; worker/ps1 só existe para ele ter uma pasta.
