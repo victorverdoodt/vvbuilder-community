@@ -47,7 +47,7 @@ NO_DA_MUDANCA = {
     "visual_fechada": ("visual", "critique"), "verificar_bloqueantes": ("verificado", "critique"),
     "criterio_auditado": ("auditoria", "critique"), "teto_revisor": ("critique",), "fix_exige_diff": ("fix",),
     "explorador": ("explorador", "fix"), "escalar_modelo": ("escalar", "fix"), "dividir": ("dividir",),
-    "documentar": ("documentar", "deliver"),
+    "documentar": ("documentar", "deliver"), "especificar": ("spec", "code"),
 }
 
 class Ouvinte:

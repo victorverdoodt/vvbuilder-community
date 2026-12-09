@@ -190,7 +190,7 @@ from .grafo_despacho import (  # noqa: E402, F401
 )
 from .grafo_plano import (  # noqa: E402, F401
     MAX_PERGUNTAS, SEM_PLANO, TURNOS_FOLGA, TURNOS_MAX_X, TURNOS_MIN, _CONFIRMACAO, _DECISAO, _TURNOS, after_plan,
-    code, confirmacao_do_plano, confirmar, continuacoes, descobrir, guarded, notas_do_item, nothing, parada_do_plano,
+    code, confirmacao_do_plano, confirmar, continuacoes, descobrir, especificar, guarded, notas_do_item, nothing, parada_do_plano,
     plan, plan_step, pode_parar, question, respostas_text, teto_por_estimativa, turnos_do_plano,
 )
 from .grafo_gates import (  # noqa: E402, F401
