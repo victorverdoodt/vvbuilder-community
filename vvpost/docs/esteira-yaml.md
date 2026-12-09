@@ -46,15 +46,59 @@ repositorios:
 | Etapa | O que faz |
 | --- | --- |
 | `desenvolver` | Ticket ou pedido no painel → plano, código, gates com auto-correção, score e revisão do código. `agente` (um nome de `agentes` ou a CLI), `revisor` (o Revisor: um nome de `agentes`, a CLI, `auto` ou `off`), `revisor_passadas` (`1`, `2` ou `auto`), `correcoes` (0 a 5), `revisao` (`humana`, ou `automatica` com `score_minimo`) e `sem_produto` (`pedir`, `prototipar` ou `parar`: o que a esteira faz com o item de projeto que precisa de um produto para gravar e o projeto não tem repositório, página nem protótipo; ver **Recursos da entrega** em [Projetos](projetos.md)); sem opções, valem as regras do painel |
-| `staging` | A imagem do PR sobe em staging no app do VVCloud (`vvcloud`, `servico` do template) |
+| `staging` | A imagem do PR sobe em staging no app do VVCloud (`vvcloud`, `servico` do template), ou o workflow do próprio repositório roda com `ambiente=staging` (`github_actions`, abaixo) |
 | `promover` | A branch de trabalho vai para a de produção por PR juntado; conflito vira o job "Juntar main na develop" |
-| `aprovar` | Pedido de produção no painel do VVCloud (serviço: a imagem; app de celular: a versão, com notas e changelog) |
+| `aprovar` | Pedido de produção no painel do VVCloud (serviço: a imagem; app de celular: a versão, com notas e changelog), ou os revisores obrigatórios do environment do GitHub (`github_actions`) |
 | `producao` | Serviço: a imagem aprovada sobe em produção |
 | `tag` | App de celular: a versão nativa e a tag `vX.Y.Z-teste`, que dispara o workflow de release do repositório |
 
 Só existem as sequências que o código sabe rodar (só o PR; serviço com ou sem deploy por branch; app de celular com
 ou sem promoção e com ou sem aprovação); outra sequência é recusada com a lista das que valem. Cliente sem VVCloud fica
-com `desenvolver` só: o VVBuilder entrega o PR e o CI dele faz o deploy.
+com `desenvolver` só (o VVBuilder entrega o PR e o CI dele faz o deploy) ou com o deploy pelo GitHub Actions dele.
+
+### Deploy pelo GitHub Actions do repositório
+
+Cliente sem VVCloud tem staging, promoção e produção pelo workflow do próprio repositório, com a aprovação pelo
+environment do GitHub:
+
+```yaml
+    etapas:
+      - desenvolver
+      - staging: {github_actions: deploy.yml}     # branch: <outra> quando a de staging não é a de trabalho
+      - promover: main
+      - aprovar: {github_actions: production}     # o environment do GitHub; "aprovar" sozinho = production
+      - producao
+```
+
+O workflow (`.github/workflows/deploy.yml`) aceita `workflow_dispatch` com dois inputs, `ambiente` (`staging` ou
+`production`) e `sha` (o commit a publicar: faça o checkout dele), e o job de produção declara o environment:
+
+```yaml
+on:
+  workflow_dispatch:
+    inputs:
+      ambiente: {required: true, type: choice, options: [staging, production]}
+      sha: {required: true}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.ambiente }}      # production com revisores obrigatórios
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "${{ inputs.sha }}"}
+      # ... o deploy de sempre do repositório
+```
+
+O VVBuilder olha as duas branches a cada minuto. A primeira ponta vista só marca o ponto de partida (ligar a esteira não
+publica o que já estava lá); cada commit novo vira um job do agente `github_actions` que dispara o workflow e acompanha a
+execução. Staging de pé, a branch de staging vai para a de produção por um PR juntado (conflito vira o job que junta a
+produção na staging). O commit novo na produção dispara o workflow com `ambiente=production`: enquanto os revisores do
+environment não aprovam no GitHub, o job fica em **aguardando produção**, com o link da execução. Aprovado e concluído,
+**no ar**; recusado no environment, **produção recusada**; qualquer outra falha, **deploy falhou**, e o Retomar do job
+dispara o mesmo commit de novo.
+
+O GitHub App do VVBuilder pede a permissão **Actions (escrita)** para disparar o workflow. Uma instalação feita antes
+dela precisa aceitar a permissão nova (o GitHub avisa o dono da instalação); sem isso, o job falha dizendo o que fazer.
 
 Os `sinais` (com `staging` ou, no app de celular, com `aprovar` no VVCloud, onde só o erro de log chega) são a regra de cada cliente para o que o VVCloud avisa. Para incidente, erro de log e
 cada tipo de alerta da telemetria (`fora_do_ar`, `lentidao`, `memoria`, `conexoes`, `bloqueios`, `consulta_longa`,

@@ -18,10 +18,14 @@ def campos(spec: dict) -> dict:
     etapas = dict(spec["etapas"])
     out: dict = {"vvpost_project": spec["vvpost"]["projeto"], "vvpost_workspace": spec["vvpost"]["workspace"],
                  "vvpost_environment": spec["vvpost"]["ambiente"],
-                 "vvcloud_app": None, "deploy_branches": None, "deploy_mirrors": None, "mobile_release": None}
+                 "vvcloud_app": None, "deploy_branches": None, "deploy_mirrors": None, "mobile_release": None, "deploy_actions": None}
     if spec["branch"]:
         out["default_branch"] = spec["branch"]
-    if "staging" in etapas:
+    if "github_actions" in (etapas.get("staging") or {}):
+        st = etapas["staging"]
+        out["deploy_actions"] = {"workflow": st["github_actions"], "staging": st.get("branch") or spec["branch"] or "",
+                                 "production": etapas["promover"], "environment": (etapas.get("aprovar") or {}).get("github_actions") or "production"}
+    elif "staging" in etapas:
         st = etapas["staging"]
         out["vvcloud_app"], out["vvcloud_service"] = st["vvcloud"], st["servico"]
         out["deploy_mirrors"] = st.get("espelhos") or None
@@ -132,7 +136,14 @@ def de_banco(row: dict) -> tuple[dict, list[str]]:
     etapas: list = [("desenvolver", d)]
     branch = row["default_branch"]
     sig = None
-    if row["vvcloud_app"]:
+    if row.get("deploy_actions"):
+        da = row["deploy_actions"]
+        st = {"github_actions": da["workflow"]}
+        if da.get("staging") and da["staging"] != branch:
+            st["branch"] = da["staging"]
+        etapas += [("staging", st), ("promover", da["production"]), ("aprovar", {"github_actions": da.get("environment") or "production"}),
+                   ("producao", None)]
+    elif row["vvcloud_app"]:
         db_ = row.get("deploy_branches") or {}
         st = {"vvcloud": row["vvcloud_app"], "servico": row["vvcloud_service"]}
         if db_.get("production") and db_.get("staging") and db_["staging"] != branch:
@@ -238,7 +249,21 @@ def explicar(spec: dict) -> dict:
                         + ("" if d else " Sem opções, valem as regras do painel (agente, correcoes, revisao e score_minimo mudam isso aqui).")}]
     tem_staging = "staging" in et
     prod = et.get("promover")
-    if tem_staging:
+    if tem_staging and "github_actions" in et["staging"]:
+        st = et["staging"]
+        sb = st.get("branch") or branch
+        env = (et.get("aprovar") or {}).get("github_actions") or "production"
+        out.append({"etapa": "staging", "titulo": "Staging", "texto":
+                    f"O PR entra na {sb}. Commit novo na {sb} dispara o workflow {st['github_actions']} do próprio repositório "
+                    "(workflow_dispatch com ambiente=staging e o sha); o VVBuilder acompanha a execução no GitHub Actions."})
+        out.append({"etapa": "promover", "titulo": f"Promover para {prod}", "texto":
+                    f"Staging de pé, a {sb} vai para a {prod} por um PR juntado pelo VVBuilder."})
+        out.append({"etapa": "aprovar", "titulo": "Aprovar", "texto":
+                    f"Commit novo na {prod} dispara o mesmo workflow com ambiente=production. O job dele declara o environment "
+                    f"{env}, e quem aprova são os revisores obrigatórios do environment, no GitHub."})
+        out.append({"etapa": "producao", "titulo": "Produção", "texto":
+                    "Aprovado, o workflow faz o deploy. Recusado, nada sobe, e o job fica como produção recusada."})
+    elif tem_staging:
         st = et["staging"]
         sb = st.get("branch") or branch
         if prod:
@@ -360,7 +385,8 @@ def para_yaml(doc: dict) -> str:
          "# cada etapa faz e são refeitos a cada exportação. Para aplicar (simular=true mostra o que muda, sem gravar):",
          "#   curl -X PUT '<VVBUILDER>/api/esteira?simular=true' --data-binary @esteira.yaml",
          "# Etapas: desenvolver, staging, promover, aprovar, producao, tag. Cliente sem VVCloud: só desenvolver (o VVBuilder",
-         "# entrega o PR e o CI do cliente faz o deploy). Sequências que existem:"]
+         "# entrega o PR e o CI do cliente faz o deploy) ou staging: {github_actions: deploy.yml}, com a aprovação pelo",
+         "# environment do GitHub. Sequências que existem:"]
     l += [f"#   {' → '.join(s)}: {d}" for s, d in esteira.SEQUENCIAS.items()]
     l += ["# Agente auto: o roteador escolhe a CLI e o modelo de cada passo pela complexidade (simples, media, complexa) e",
           "# sobe de nível quando a correção não sai (até maxima).", "versao: 1"]
