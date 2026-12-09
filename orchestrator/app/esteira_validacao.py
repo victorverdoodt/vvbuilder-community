@@ -413,7 +413,7 @@ def validar_agentes(a) -> dict:
             raise esteira.Invalido(f"{onde}: nome em minúsculas, números e hífen, diferente do nome de uma CLI.")
         if not isinstance(v, dict):
             raise esteira.Invalido(f"{onde}: {{cli, modelo, persona}}.")
-        esteira._so(v, onde, ("cli", "modelo", "persona", "niveis", "teto", "etapas", *esteira.MANDATO))
+        esteira._so(v, onde, ("cli", "modelo", "persona", "niveis", "teto", "etapas", "regras", "grupos", *esteira.MANDATO))
         if not esteira.e_cli(v.get("cli")):
             raise esteira.Invalido(f"{onde}.cli: uma de {', '.join(esteira.CLIS)} ou acp-<nome>.")
         p = {"nome": nome, "cli": v["cli"]}
@@ -423,13 +423,13 @@ def validar_agentes(a) -> dict:
             if v.get("modelo") is not None:
                 raise esteira.Invalido(f"{onde}.modelo: com cli: auto o modelo sai dos níveis (niveis: {{simples, media, complexa, maxima}}).")
             try:
-                rot = roteador.validar({k: v[k] for k in ("niveis", "teto", "etapas") if v.get(k) is not None})
+                rot = roteador.validar({k: v[k] for k in ("niveis", "teto", "etapas", "grupos", "regras") if v.get(k) is not None})
             except ValueError as e:
                 raise esteira.Invalido(f"{onde}: {e}")
             if rot:
                 p["roteador"] = rot
-        elif any(v.get(k) is not None for k in ("niveis", "teto", "etapas")):
-            raise esteira.Invalido(f"{onde}: niveis, teto e etapas só valem com cli: auto.")
+        elif any(v.get(k) is not None for k in ("niveis", "teto", "etapas", "regras", "grupos")):
+            raise esteira.Invalido(f"{onde}: niveis, teto, etapas, regras e grupos só valem com cli: auto.")
         if v.get("modelo") is not None:
             p["modelo"] = esteira._texto(v["modelo"], f"{onde}.modelo", esteira.MODELO)
         if v.get("persona") is not None:

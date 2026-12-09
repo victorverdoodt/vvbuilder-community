@@ -457,6 +457,15 @@ def para_yaml(doc: dict) -> str:
                     l.append(f"      {k}: [{', '.join(esteira._esc(c) for c in lista)}]")
             if rot.get("teto"):
                 l.append(f"    teto: {esteira._esc(rot['teto'])}  # o nível mais alto a que a correção sobe")
+            # Etapas, grupos e regras (regras.py) em JSON, que também é YAML: a ida e a volta não perdem nada.
+            if rot.get("etapas"):
+                l.append(f"    etapas: {json.dumps(rot['etapas'], ensure_ascii=False)}  # modo de cada etapa: dificuldade, fixo ou cota")
+            if rot.get("grupos"):
+                l.append(f"    grupos: {json.dumps(rot['grupos'], ensure_ascii=False)}")
+            if rot.get("regras"):
+                l.append("    regras:  # a primeira que casa escolhe: quando, usar, como, evitar, nunca, senao")
+                for r in rot["regras"]:
+                    l.append(f"      - {json.dumps(r, ensure_ascii=False)}")
             if p.get("persona"):
                 l.append(f"    persona: {json.dumps(p['persona'], ensure_ascii=False)}")
             for k in esteira.MANDATO:

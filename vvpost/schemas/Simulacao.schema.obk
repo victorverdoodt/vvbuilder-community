@@ -1,0 +1,13 @@
+openbackend 1 Simulacao
+
+schema title=Simulacao type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"e9d3021901bcaf02"}
+  properties
+    chave anyOf=[{"type":"string"},{"type":"null"}] title=Chave
+    cliente anyOf=[{"type":"string"},{"type":"null"}] title=Cliente
+    etapa default=code title=Etapa type=string
+    grupos anyOf=[{"additionalProperties":true,"type":"object"},{"type":"null"}] title=Grupos
+    job anyOf=[{"type":"integer"},{"type":"null"}] title=Job
+    nivel default=media title=Nivel type=string
+    regras anyOf=[{"items":{},"type":"array"},{"type":"null"}] title=Regras
+    repo anyOf=[{"type":"string"},{"type":"null"}] title=Repo
+    ticket anyOf=[{"additionalProperties":true,"type":"object"},{"type":"null"}] title=Ticket

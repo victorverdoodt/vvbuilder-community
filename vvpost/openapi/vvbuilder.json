@@ -1138,6 +1138,36 @@
         "title": "ContaInput",
         "type": "object"
       },
+      "Contas": {
+        "properties": {
+          "contas": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contas"
+          },
+          "cotas": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cotas"
+          }
+        },
+        "title": "Contas",
+        "type": "object"
+      },
       "ConversaInput": {
         "properties": {
           "agente": {
@@ -3598,6 +3628,102 @@
           }
         },
         "title": "SettingsInput",
+        "type": "object"
+      },
+      "Simulacao": {
+        "properties": {
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave"
+          },
+          "cliente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cliente"
+          },
+          "etapa": {
+            "default": "code",
+            "title": "Etapa",
+            "type": "string"
+          },
+          "grupos": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grupos"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job"
+          },
+          "nivel": {
+            "default": "media",
+            "title": "Nivel",
+            "type": "string"
+          },
+          "regras": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regras"
+          },
+          "repo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repo"
+          },
+          "ticket": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticket"
+          }
+        },
+        "title": "Simulacao",
         "type": "object"
       },
       "SourceInput": {
@@ -6069,6 +6195,66 @@
           }
         },
         "summary": "Connect"
+      }
+    },
+    "/api/contas": {
+      "get": {
+        "description": "As contas (geradas e cadastradas) com as cotas da pessoa, o uso de agora e se bateu; e as janelas dos planos.",
+        "operationId": "listar_contas",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Listar Api Contas Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Listar"
+      },
+      "put": {
+        "description": "Troca as contas cadastradas e/ou as cotas (a lista inteira de cada); tudo ou nada.",
+        "operationId": "gravar_contas",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Contas"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Gravar Contas Api Contas Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Gravar Contas"
       }
     },
     "/api/conversas": {
@@ -12081,6 +12267,47 @@
           }
         },
         "summary": "Queue"
+      }
+    },
+    "/api/regras/simular": {
+      "post": {
+        "description": "Qual regra casa e o que seria escolhido agora, com os workers e as cotas de agora, sem gravar nada. \"regras\" e\n\"grupos\" no corpo testam uma lista antes de aplicar.",
+        "operationId": "simular",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Simulacao"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Simular Api Regras Simular Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Simular"
       }
     },
     "/api/repos": {

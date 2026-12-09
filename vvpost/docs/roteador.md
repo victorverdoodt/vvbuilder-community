@@ -76,6 +76,63 @@ em `code`, `fixer` em `fix` e `revisor` em `critique`. A rota
 gravada ganha `modo` e `etapa`, e a trilha diz, por exemplo, "fix-1: o roteador escolheu codex com gpt-5 (etapa fix, modo
 cota (janela do plano em 22%))". Vale só no job `auto`: benchmark e projeto com modelo fixo não mudam.
 
+**Regras: uma lista só para escolher conta e modelo.** `regras` (`orchestrator/app/regras.py`) junta o que antes
+pedia formatos diferentes: cada regra diz quando vale (`quando`), o que usar (`usar`) e como escolher (`como`), e a
+**primeira regra que casa** com o passo põe os candidatos dela antes dos níveis. Uma regra só com `nunca` não escolhe:
+tira os candidatos que casam com o padrão de tudo o que vem depois, inclusive dos níveis.
+
+| Campo | Valores |
+| --- | --- |
+| `quando` | `etapa`, `nivel` (o que o roteador deu ao passo), `rodada` (a partir de qual rodada do Fixer), `repo`, `cliente`, `projeto`, `tipo` (o `kind` do ticket), `etiqueta`; uma lista casa com qualquer valor; vazio casa sempre |
+| `usar` | `cli:modelo` (com peso depois do espaço, para `como: peso`), `grupo:<nome>` e `dificuldade` (os níveis). Sem `dificuldade`, nada pronto na lista cai nos níveis, como o modo fixo, a não ser com `senao: parar` |
+| `como` | `ordem` (o padrão), `folga` (mais folga na janela do plano, como o modo cota), `peso` (sorteio pelos pesos, estável no mesmo job e passo), `rodizio` (cada job começa num candidato) e `barato` (pela tabela de preços; sem preço, no fim) |
+| `evitar` | `mesma-cli-do-coder` e `mesma-conta-do-coder`: vão para o fim e só valem sem outro pronto |
+| `nunca` | padrões `cli:modelo` com `*` (`claude-code:*`, `*:claude-opus-*`, `opencode:deepseek/*`) |
+
+```yaml
+agentes:
+  livre:
+    cli: auto
+    grupos:
+      fortes: [claude-code:claude-opus-5-5, codex:gpt-5]
+    regras:
+      - { nome: Cliente Acme sem Claude, quando: { cliente: acme }, nunca: ["claude-code:*"] }
+      - { nome: Correção que não anda, quando: { etapa: fix, rodada: 3 }, usar: [grupo:fortes], como: rodizio }
+      - { nome: Simples meio a meio, quando: { etapa: [code, fix], nivel: simples },
+          usar: ["opencode:opencode-go/deepseek-v4.1-flash 50", "opencode:deepseek/deepseek-flash 50"], como: peso }
+      - { nome: Revisor de outra CLI, quando: { etapa: critique }, usar: [claude-code:claude-sonnet-5-5, codex:gpt-5],
+          evitar: [mesma-cli-do-coder] }
+```
+
+O mesmo vai nas regras do painel (`{"roteador": {"regras": [...], "grupos": {...}}}`); a camada de cima (a esteira, o
+benchmark) vem antes na lista. As `etapas` continuam valendo e viram regras no fim da lista, com a rota de antes (nível
+`etapa` e o `modo`). A rota de uma regra nova grava o nível `regra` e o nome dela, e a trilha diz "regra Simples meio a
+meio, peso". Para ver antes o que seria escolhido, `POST /api/regras/simular` com `{repo, etapa, nivel, chave}` (e
+`regras`/`grupos` para testar uma lista antes de gravar) devolve a rota e, para cada regra, se casou e por quê, com os
+workers e as cotas de agora, sem gravar nada.
+
+**Contas e cotas da pessoa.** `GET /api/contas` (`orchestrator/app/contas.py`) lista as contas: sem nada cadastrado,
+uma por CLI com login e uma por chave presente nos workers (o id é o provedor da cota: `claude-code`, `codex`,
+`deepseek`, `opencode-go`...), com as cadastradas por cima pelo id (`PUT /api/contas` com `contas`: `id`, `tipo`
+`login`/`chave`/`gratis`, `cli`, `provedor`, `chave` com o nome da variável e nunca o valor, `paralelo`, `etiquetas`).
+Por enquanto cada CLI tem uma conta; várias contas da mesma CLI no worker vêm depois.
+
+As cotas da pessoa limitam o quanto a esteira usa de cada conta, além do limite do próprio provedor:
+
+```json
+{"cotas": [
+  {"conta": "claude-code", "janela": "7d", "ate": "60%"},
+  {"conta": "deepseek", "janela": "mes", "ate": "30 usd", "ao_bater": "parar"},
+  {"conta": "*", "janela": "dia", "ate": "200 passos"}
+]}
+```
+
+`ate` em `%` usa a janela que o provedor informa (`janela: plano` é a mais cheia); em `usd`, `tokens` ou `passos`, o
+uso dos passos da conta em `agent_runs` na janela (`5h`, `dia`, `7d`, `semana`, `mes`). `60%` é a reserva para uso
+manual: a esteira para em 60% e deixa o resto para a pessoa. Bateu: com `ao_bater: pular` (o padrão) a conta vai para o
+fim da lista e só roda sem outro candidato pronto; com `parar` ela fica de fora. A trilha diz por quê ("cota de
+claude-code: 61% de 60% na janela 7d"), e o `GET` devolve, por conta, as cotas com o uso de agora e `bateu`.
+
 No benchmark, `auto` é mais um agente da rodada: o roteador contra cada modelo fixo, nos mesmos casos.
 
 **Condutância das rotas (modo sombra).** `GET /api/roteador/condutancia` (`orchestrator/app/condutancia.py`, aba *Rotas

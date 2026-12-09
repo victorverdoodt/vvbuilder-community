@@ -1,0 +1,6 @@
+openbackend 1 Contas
+
+schema title=Contas type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"50ccacb19b4317c7"}
+  properties
+    contas anyOf=[{"items":{},"type":"array"},{"type":"null"}] title=Contas
+    cotas anyOf=[{"items":{},"type":"array"},{"type":"null"}] title=Cotas

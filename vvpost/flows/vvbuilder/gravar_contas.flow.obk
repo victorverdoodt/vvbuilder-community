@@ -1,0 +1,15 @@
+openbackend 1 gravar_contas
+
+flow vvbuilder.gravar_contas "Gravar Contas" description="Troca as contas cadastradas e/ou as cotas (a lista inteira de cada); tudo ou nada." extends=vvbuilder order=250
+  node request "Request" type=request
+    request method=PUT url=/api/contas body={"contas":[],"cotas":[]}
+      bodySchema: Contas
+  scenario cota-invalida "Cota sem medida: 422, nada gravado"
+    overrides
+      body cotas=[{"conta":"x","ate":"muito"}]
+    assert target=status operator=equals expected=422
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Gravar Contas Api Contas Put"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="PUT /api/contas" hash=cf9ce29696f383fc operationId=gravar_contas

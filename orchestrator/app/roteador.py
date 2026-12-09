@@ -40,7 +40,7 @@ from __future__ import annotations
 import re
 import time
 
-from . import cotas, db, limites
+from . import contas as contas_mod, cotas, db, limites, regras
 
 AUTO = "auto"
 NIVEIS = ("simples", "media", "complexa", "maxima")
@@ -112,9 +112,9 @@ def validar(cfg) -> dict:
         return {}
     if not isinstance(cfg, dict):
         raise ValueError("roteador: {niveis: {simples, media, complexa, maxima}, teto}.")
-    extra = set(cfg) - {"niveis", "teto", "revisor", "etapas"}
+    extra = set(cfg) - {"niveis", "teto", "revisor", "etapas", "regras", "grupos"}
     if extra:
-        raise ValueError(f"roteador: chave desconhecida {', '.join(sorted(extra))} (valem niveis, teto, revisor e etapas).")
+        raise ValueError(f"roteador: chave desconhecida {', '.join(sorted(extra))} (valem niveis, teto, revisor, etapas, regras e grupos).")
     out: dict = {}
     if "teto" in cfg:
         if cfg["teto"] not in NIVEIS:
@@ -142,6 +142,11 @@ def validar(cfg) -> dict:
         out["revisor"] = [c.strip() for c in lista]
     if "etapas" in cfg:
         out["etapas"] = _validar_etapas(cfg["etapas"])
+    # As regras (regras.py): a lista única de quando, usar e como; os grupos são nomes para listas de candidatos.
+    if "grupos" in cfg:
+        out["grupos"] = regras.validar_grupos(cfg["grupos"])
+    if "regras" in cfg:
+        out["regras"] = regras.validar(cfg["regras"], out.get("grupos"))
     return out
 
 
@@ -224,14 +229,20 @@ def config(repo: str | None, job_id: int | None = None) -> dict:
         ticket = (db.one("SELECT ticket FROM jobs WHERE id = %s", job_id) or {}).get("ticket") or {}
         if ticket.get("kind") == "benchmark" and isinstance(ticket.get("roteador"), dict):
             camadas.append(ticket["roteador"])
+    lista_regras: list[dict] = []
+    grupos: dict = {}
     for c in camadas:
+        # A camada de cima (esteira, benchmark) vem antes na lista: a primeira regra que casa escolhe.
+        lista_regras = [*(c.get("regras") or []), *lista_regras]
+        grupos.update(c.get("grupos") or {})
         niveis.update(c.get("niveis") or {})
         teto = c.get("teto") or teto
         if isinstance(c.get("revisor"), list):
             revisor = list(c["revisor"])
         if isinstance(c.get("etapas"), dict):
             etapas.update(c["etapas"])
-    return {"niveis": niveis, "teto": teto, "revisor": revisor, "etapas": etapas}
+    return {"niveis": niveis, "teto": teto, "revisor": revisor, "etapas": etapas, "grupos": grupos,
+            "regras": [*lista_regras, *regras.do_antigo(etapas)]}
 
 
 def candidato(texto: str) -> tuple[str, str | None]:
@@ -347,14 +358,23 @@ def esgotado(cli: str, model: str | None, sem: set[str], perto: dict[str, str] |
 
 def escolher(job: dict, nivel: str, motivo: str, evitar: set | None = None, outra_cli: str | None = None,
              caps: dict[str, dict] | None = None, recusados: set | None = None, sem: set[str] | None = None,
-             revisor: bool = False, etapa: str | None = None, leituras: list[dict] | None = None) -> dict:
+             revisor: bool = False, etapa: str | None = None, leituras: list[dict] | None = None,
+             chave: str | None = None, explica: list | None = None, teste: dict | None = None,
+             ctx_extra: dict | None = None) -> dict:
     """O primeiro candidato pronto do nível; sem nenhum, o nível de cima até o teto e depois o de baixo. evitar:
     candidatos (cli, modelo) que ficam de fora. recusados: candidatos cujo provedor recusou a cota ou a chave; todos os
     da mesma conta ficam de fora; (cli, modelo, "modelo"), o modelo que não existe, tira só ele. outra_cli: prefere uma CLI diferente (o Revisor).
     revisor: os candidatos do Revisor (config "revisor") vêm antes dos níveis, com o nível "revisor" na rota.
     etapa: a etapa do passo; com o modo fixo ou cota em "etapas", a lista dela vem antes de tudo (nível "etapa" na rota,
-    com o modo). leituras: as janelas dos planos para o modo cota (sem elas, limites.atuais)."""
+    com o modo). leituras: as janelas dos planos para o modo cota (sem elas, limites.atuais).
+    As regras (regras.py) entram aqui: a primeira que casa com o passo põe os candidatos dela antes dos níveis, e os
+    "nunca" das regras que casaram tiram candidatos de tudo. chave: a chave do passo (a rodada do Fixer); explica: a
+    lista que recebe o porquê de cada regra (o Simular); teste: regras e grupos que ainda não foram gravados, por cima;
+    ctx_extra: {ticket, cliente} no lugar dos do banco."""
     cfg = config(job.get("repo"), job.get("id"))
+    if teste:
+        cfg = {**cfg, "grupos": {**cfg["grupos"], **(teste.get("grupos") or {})},
+               "regras": [*(teste.get("regras") or []), *cfg["regras"]]}
     caps = prontos(job.get("id")) if caps is None else caps
     recusados = recusados or set()
     contas = {conta(r[0], r[1]) for r in recusados if len(r) == 2}
@@ -368,32 +388,71 @@ def escolher(job: dict, nivel: str, motivo: str, evitar: set | None = None, outr
     listas = [(n, cfg["niveis"].get(n) or []) for n in ordem]
     if revisor and cfg.get("revisor"):
         listas.insert(0, ("revisor", cfg["revisor"]))
-    conf = (cfg.get("etapas") or {}).get(etapa or "") or {}
-    modo = conf.get("modo") or "dificuldade"
+    lista_regras = cfg.get("regras") or []
+    ticket, cliente = ({}, None)
+    if ctx_extra:
+        ticket, cliente = ctx_extra.get("ticket") or {}, ctx_extra.get("cliente")
+    elif regras.precisa_do_banco(lista_regras):
+        ticket, cliente = regras.do_banco(job)
+    ctx = regras.contexto(job, etapa, nivel, chave, ticket, cliente)
+    regra, nunca, porque = regras.resolver(lista_regras, ctx)
+    if explica is not None:
+        explica.extend(porque)
+    modo = (regra or {}).get("_etapa") or "dificuldade"
     usos: dict[str, float] = {}
-    if modo != "dificuldade" and conf.get("candidatos"):
-        lista_etapa = list(conf["candidatos"])
-        if modo == "cota":
-            ordem_cota = por_folga(lista_etapa, leituras)
-            lista_etapa, usos = [t for t, _ in ordem_cota], dict(ordem_cota)
-        listas.insert(0, ("etapa", lista_etapa))
-        outra_cli = None  # a pessoa escolheu a CLI da etapa
+    evitar_conta: str | None = None
+    tem_lista = False
+    if regra is not None:
+        alvos, com_niveis = regras.alvos(regra, cfg.get("grupos") or {})
+        lista_regra, usos = regras.ordenar(alvos, regra.get("como") or "ordem", ctx, leituras)
+        tem_lista = bool(lista_regra)
+        if not com_niveis and regra.get("senao") == "parar":
+            listas = []  # nada pronto na regra: o passo não cai nos níveis
+        if tem_lista:
+            listas.insert(0, ("regra" if modo == "dificuldade" else "etapa", lista_regra))
+        # A pessoa escolheu: a lista da regra não prefere outra CLI, a não ser que a regra peça (evitar).
+        ev = regra.get("evitar") or []
+        if tem_lista and "mesma-cli-do-coder" not in ev:
+            outra_cli = None
+        if ev and job.get("id"):
+            coder = ultima(job["id"]) or {}
+            if "mesma-cli-do-coder" in ev and not outra_cli:
+                outra_cli = coder.get("agent")
+            if "mesma-conta-do-coder" in ev and coder.get("agent"):
+                evitar_conta = conta(coder["agent"], coder.get("model"))
     # A janela do plano no limite ou perto dele (limites.py, o que o provedor diz) só conta quando o chamador não
     # passa a lista de cotas: o teste que passa sem= decide sozinho.
     perto = _perto() if sem is None else {}
     sem = sem_cota() if sem is None else sem
+    # As cotas da pessoa (contas.py): a conta que bateu numa vai para o fim (pular) ou fica de fora (parar).
+    lista_cotas = contas_mod.lista_de_cotas()
+    bateu: dict[str, tuple[str, str] | None] = {}
+
+    def cota_da_pessoa(cli: str, model: str | None) -> tuple[str, str] | None:
+        cid = contas_mod.id_de(cli, model)
+        if cid not in bateu:
+            bateu[cid] = contas_mod.estado(cid, lista_cotas, leituras) if lista_cotas else None
+        return bateu[cid]
+
     # O provedor com a cota esgotada (cotas) fica para o fim: só vale quando nenhum outro candidato está pronto.
-    for pula_sem_cota in ((True, False) if sem or perto else (False,)):
-        for prefere_outra in ((True, False) if outra_cli else (False,)):
+    for pula_sem_cota in ((True, False) if sem or perto or lista_cotas else (False,)):
+        for prefere_outra in ((True, False) if outra_cli or evitar_conta else (False,)):
             for n, lista in listas:
                 for texto in lista:
                     cli, model = candidato(texto)
-                    if (cli, model) in evitar or conta(cli, model) in contas or (prefere_outra and cli == outra_cli) \
+                    pessoa = cota_da_pessoa(cli, model) if lista_cotas else None
+                    if (cli, model) in evitar or conta(cli, model) in contas or (nunca and regras.proibido(cli, model, nunca)) \
+                            or (pessoa and (pessoa[0] == "parar" or pula_sem_cota)) \
+                            or (prefere_outra and ((outra_cli and cli == outra_cli) or (evitar_conta and conta(cli, model) == evitar_conta))) \
                             or (pula_sem_cota and (esgotado(cli, model, sem) or (esgotado(cli, model, set(), perto)
                                                                                 and _outro_no_nivel(lista, texto, sem, perto, evitar, caps)))) \
                             or not _pronto(cli, model, caps):
                         continue
-                    if n == "etapa":
+                    if n == "regra":
+                        m = f"regra {regra.get('nome') or 'sem nome'}" + (f", {regra['como']}" if regra.get("como") else "")
+                        if regra.get("como") == "folga":
+                            m += f" (janela do plano em {usos.get(texto, USO_SEM_LEITURA):.0f}%)"
+                    elif n == "etapa":
                         m = f"etapa {etapa}, modo {modo}"
                         if modo == "cota":
                             m += f" (janela do plano em {usos.get(texto, USO_SEM_LEITURA):.0f}%)"
@@ -403,17 +462,20 @@ def escolher(job: dict, nivel: str, motivo: str, evitar: set | None = None, outr
                         m = motivo
                     else:
                         m = f"{motivo}; nada pronto em {nivel}, vai {n}"
-                    if n != "etapa" and modo != "dificuldade" and conf.get("candidatos"):
-                        m += f"; nada pronto em etapas.{etapa}"
+                    if n not in ("etapa", "regra") and tem_lista:
+                        m += f"; nada pronto em {'etapas.' + str(etapa) if modo != 'dificuldade' else 'regra ' + str(regra.get('nome') or 'sem nome')}"
                     antes = [candidato(t) for t in lista[:lista.index(texto)]]
                     pulados = {cotas.provedor(*c) for c in antes if esgotado(*c, sem)}
                     if pulados:
                         m += "; cota esgotada em " + ", ".join(sorted(pulados))
+                    if lista_cotas and (batidas := sorted({b[1] for c in antes if (b := cota_da_pessoa(*c))})):
+                        m += "; " + "; ".join(batidas)
                     if limite := sorted({perto[g] for c in antes if (g := limites.portao(cotas.provedor(*c))) in perto
                                          and cotas.provedor(*c) not in sem}):
                         m += "; limite do plano: " + "; ".join(limite)
                     return {"agent": cli, "model": model, "nivel": n, "motivo": m,
-                            **({"modo": modo, "etapa": etapa} if modo != "dificuldade" and conf.get("candidatos") else {})}
+                            **({"modo": modo, "etapa": etapa} if modo != "dificuldade" and tem_lista else {}),
+                            **({"regra": regra.get("nome") or "sem nome"} if regra is not None and modo == "dificuldade" else {})}
     tentados = ", ".join(f"{c}:{m}" if m else c for c, m in evitar)
     raise SemCandidato(f"nenhuma CLI do roteador está pronta para o nível {nivel}"
                        + (f" (já falharam: {tentados})" if tentados else "") + "; confira as chaves em Agentes e regras")
@@ -427,7 +489,7 @@ def registrar(job_id: int, key: str, rota: dict) -> None:
     db.q("""UPDATE jobs SET result = jsonb_set(coalesce(result, '{}'), '{rotas}', coalesce(result->'rotas', '{}') || %s),
             updated_at = now() WHERE id = %s""", db.j({key: rota}), job_id)
     quem = rota["agent"] + (f" com {rota['model']}" if rota.get("model") else "")
-    como = rota["motivo"] if rota.get("nivel") == "etapa" else f"nível {rota['nivel']}: {rota['motivo']}"
+    como = rota["motivo"] if rota.get("nivel") in ("etapa", "regra") else f"nível {rota['nivel']}: {rota['motivo']}"
     db.event(job_id, "info", f"{key}: o roteador escolheu {quem} ({como})", key)
 
 
