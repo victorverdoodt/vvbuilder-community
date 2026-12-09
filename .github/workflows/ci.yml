@@ -70,8 +70,11 @@ jobs:
         run: python -m pip install -r orchestrator/requirements.txt
       - name: Cluster kind
         run: |
-          curl -fsSLo /usr/local/bin/kind https://kind.sigs.k8s.io/dl/v0.24.0/kind-linux-amd64
-          chmod +x /usr/local/bin/kind
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSLo "$HOME/.local/bin/kind" https://kind.sigs.k8s.io/dl/v0.24.0/kind-linux-amd64
+          chmod +x "$HOME/.local/bin/kind"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
           kind create cluster --name vvbuilder --wait 120s
           kubectl apply -f scripts/kubernetes_e2e.yaml
       - name: Deploy no Kubernetes de ponta a ponta
