@@ -13,6 +13,7 @@ aguentam (carga.py). A carga, os passos rodando e as vagas esperando vão no hea
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -26,7 +27,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import agent_keys, agente_remoto, ajuste, audio, cache_gates, canal, carga, codigo, conexao, disco, drenagem, gateway, limites, machine, mcps, notas_gerente, observe, oraculo, ponte, preparo, repo_vvpost, rodada, sandbox, segredos_vvpost, steps, visao
+from . import agent_keys, agente_remoto, ajuste, audio, cache_gates, canal, carga, codigo, conexao, disco, drenagem, gateway, limites, login_cli, machine, mcps, notas_gerente, observe, oraculo, ponte, preparo, repo_vvpost, rodada, sandbox, segredos_vvpost, steps, visao
 from .agents import capabilities
 from .util import Cancelled, HttpError, Pausado, TaskLog, arquivo_de_pausa, http_json, onde_falhou, use_cloud, use_job, use_retomada, watch_cancel, watch_pause
 
@@ -235,6 +236,8 @@ def execute(task: dict) -> None:
         chaves: dict[str, str] = {}
         avisos: list[str] = anexos_do_canal(task, log, antes=True)
         inner: dict = {}
+        # O agente no login da própria CLI (login_cli.py) é a assinatura pessoal: poucos passos dele ao mesmo tempo.
+        vaga = login_cli.vaga(task["job"]["agent"]) if step in preparo.PASSOS_AGENTE else contextlib.nullcontext()
         if sandbox.isolated(step):
             inner = steps.prepare_for_sandbox(task)
             # O índice do código do commit do job (codigo.py), numa thread: o passo não espera por ele.
@@ -269,16 +272,22 @@ def execute(task: dict) -> None:
             if step == "gates" and segredos_vvpost.configurado():
                 # Os segredos dos cenários (segredos_vvpost.py) são lidos aqui, fora do sandbox: o token do VVPost não
                 # entra nele, e os valores vão só pelo stdin do passo, sem passar pelo disco.
+                # O que falta e a rodada não gera vira pergunta à pessoa no canal do job, em vez de cenário falhando.
                 projeto = steps.project_of(task)
-                inner["_segredos_vvpost"] = segredos_vvpost.buscar(
-                    os.path.join(steps.workdir_path(task), projeto.get("workspace", "vvpost")), projeto.get("environment", "vvbuilder"), log)
-            result = sandbox.run_step(inner, log, upload, observe.bound(), tenant.token if tenant else None)
+                ws_vv, env_vv = os.path.join(steps.workdir_path(task), projeto.get("workspace", "vvpost")), projeto.get("environment", "vvbuilder")
+                ja = segredos_vvpost.gerados_pela_rodada(steps.workdir_path(task))
+                lidos = segredos_vvpost.buscar(ws_vv, env_vv, log, ja=ja)
+                inner["_segredos_vvpost"] = segredos_vvpost.pedir_a_pessoa(
+                    int(task["job"]["id"]), ws_vv, env_vv, lidos, segredos_vvpost.faltando(ws_vv, env_vv, lidos, ja), api, log)
+            with vaga:
+                result = sandbox.run_step(inner, log, upload, observe.bound(), tenant.token if tenant else None)
         else:
             if step in sandbox.STEPS:
                 log(f"[worker] {sandbox.describe()}")
                 if tenant is not None:
                     refresher = sandbox.TokenRefresher(int(task["job"]["id"]), tenant.token)
-            result = steps.dispatch(task, log, upload)
+            with vaga:
+                result = steps.dispatch(task, log, upload)
             chaves = task.get("_cache_chaves") or {}
         if step == "deliver":
             result = repo_vvpost.entregar(task, result, api_bytes, log)  # a branch volta ao VVPost pelo orquestrador

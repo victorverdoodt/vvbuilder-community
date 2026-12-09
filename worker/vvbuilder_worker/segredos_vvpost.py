@@ -8,6 +8,11 @@ gerou. O valor vai só para o arquivo de segredos do `vvpost run` (apagado no fi
 
 Configuração do worker: só `VVPOST_SECRETS_ENGINE_TOKEN` (sem ele, nada muda). O endereço é o do engine na porta padrão,
 visto do contêiner; `ENDERECO` troca nos testes.
+
+Segredo que falta vira pergunta (`pedir_a_pessoa`): em vez de o gate rodar os cenários sem ele e falhar, o worker posta
+no canal do job uma pergunta para a pessoa com os nomes que faltam (nunca valores) e espera até ESPERA_PESSOA_S. A pessoa
+cadastra no Secret Engine do VVPost e responde "pronto" (o worker lê de novo) ou "seguir" (roda sem eles). Sem resposta
+no prazo, o gate segue como antes.
 """
 
 from __future__ import annotations
@@ -16,6 +21,7 @@ import glob
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -72,6 +78,74 @@ def _ler(base: str, token: str, nome: str, timeout: float) -> str | None:
     if set(data) == {"value"} and isinstance(data["value"], str):
         return data["value"]
     return json.dumps(data, separators=(",", ":"))
+
+
+ESPERA_PESSOA_S = 900
+INTERVALO_S = 10
+SEGUIR = ("seguir", "segue", "sem", "pular", "continuar", "continua")
+
+
+def gerados_pela_rodada(repo: str) -> list[str]:
+    """Os nomes que o próprio gate gera (`contract.secrets` do manifesto, ou o API_TOKEN do demo): não se pergunta por eles."""
+    from . import manifest
+
+    try:
+        spec = manifest.load(repo)
+    except Exception:  # noqa: BLE001 - manifesto quebrado falha no gate, com a mensagem certa; aqui só não pergunta por ele
+        return []
+    nomes = list(spec.contract_secrets)
+    if spec.source != manifest.FILE and os.environ.get("DEMO_API_TOKEN"):
+        nomes.append("API_TOKEN")
+    return nomes
+
+
+def faltando(ws: str, env_id: str, lidos: dict[str, str], ja: list[str] | tuple[str, ...] = ()) -> list[str]:
+    return [n for n in pedidos(ws, env_id) if n not in set(ja) and not lidos.get(n)]
+
+
+def _texto(faltam: list[str], env_id: str) -> str:
+    return (f"Os cenários do ambiente `{env_id}` pedem {len(faltam)} segredo(s) sem valor no Secret Engine do VVPost: "
+            f"{', '.join(f'`{n}`' for n in faltam)}. Cadastre no cofre do workspace pelo VVPost desta máquina e responda "
+            "\"pronto\" para eu ler de novo, ou \"seguir\" para rodar os cenários sem eles. Não cole o valor aqui: o canal "
+            f"guarda o texto. Sem resposta em {ESPERA_PESSOA_S // 60} min, os cenários rodam sem eles.")
+
+
+def pedir_a_pessoa(job_id: int, ws: str, env_id: str, lidos: dict[str, str], faltam: list[str],
+                   api: Callable[[str, str, dict | None], dict], log: Callable[[str], None],
+                   espera: float = ESPERA_PESSOA_S, intervalo: float = INTERVALO_S,
+                   dormir: Callable[[float], None] = time.sleep) -> dict[str, str]:
+    """Pergunta à pessoa pelos segredos que faltam, no canal do job, e espera. Devolve os lidos, mais os que ela cadastrou.
+    `api(method, path, body)` é o pedido ao orquestrador (prefixo /api/worker); um erro dele só faz o gate seguir."""
+    if not faltam:
+        return lidos
+    try:
+        msg = api("POST", f"/canal/{job_id}/perguntas",
+                  {"texto": _texto(faltam, env_id), "para": "pessoa", "esperar": False, "passo": "gates"})
+    except Exception as e:  # noqa: BLE001 - o canal fora do ar não derruba o gate
+        log(f"[segredos] não consegui perguntar no canal ({type(e).__name__}): os cenários seguem sem {', '.join(faltam)}")
+        return lidos
+    msg_id = int(msg["id"])
+    log(f"[segredos] faltam {', '.join(faltam)}: perguntei no canal (#{msg_id}) e espero a resposta até {int(espera // 60)} min")
+    fim = time.monotonic() + espera
+    while time.monotonic() < fim:
+        try:
+            r = (api("GET", f"/canal/{job_id}/mensagens/{msg_id}/resposta?espera=0", None) or {}).get("resposta")
+        except Exception:  # noqa: BLE001 - tenta de novo no próximo intervalo
+            r = None
+        if r:
+            texto = str(r.get("texto") or "").strip().lower()
+            if texto.split()[:1] and texto.split()[0].strip(".!,") in SEGUIR:
+                log("[segredos] a pessoa pediu para seguir sem eles")
+                return lidos
+            novos = buscar(ws, env_id, log, ja=[n for n in pedidos(ws, env_id) if n not in faltam])
+            juntos = {**lidos, **novos}
+            ainda = [n for n in faltam if not juntos.get(n)]
+            if ainda:
+                log(f"[segredos] depois da resposta, ainda sem valor no cofre: {', '.join(ainda)}")
+            return juntos
+        dormir(intervalo)
+    log(f"[segredos] sem resposta em {int(espera // 60)} min: os cenários seguem sem {', '.join(faltam)}")
+    return lidos
 
 
 def buscar(ws: str, env_id: str, log: Callable[[str], None], ja: list[str] | tuple[str, ...] = (), timeout: float = 5.0) -> dict[str, str]:

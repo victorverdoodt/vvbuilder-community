@@ -213,6 +213,9 @@ def _pronto(cli: str, model: str | None, caps: dict[str, dict]) -> bool:
     cap = caps.get(cli)
     if cap is None:
         return False
+    # Claude pelo OpenCode só com a chave da API: a Anthropic proíbe a assinatura (o login) em ferramenta de terceiros.
+    if cli == "opencode" and model and model.split("/", 1)[0] == "anthropic" and "keys" in cap and "ANTHROPIC_API_KEY" not in cap["keys"]:
+        return False
     if cli != "opencode" or not model or "/" not in model or "keys" not in cap or cap.get("login"):
         return True  # worker antigo (sem a lista de chaves) ou login do OpenCode: confia na CLI
     chave = CHAVE_DO_PROVEDOR.get(model.split("/", 1)[0])

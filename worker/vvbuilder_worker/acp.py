@@ -18,9 +18,14 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 from typing import Any
 
-from . import observe
+from . import login_cli, observe
+
+# O GitHub Copilot CLI fala ACP (copilot --acp): entra sem o acp.json quando está instalado ou no login da CLI.
+COPILOT = {"rotulo": "GitHub Copilot CLI", "comando": ["copilot", "--acp", "--stdio"], "chaves": ["COPILOT_GITHUB_TOKEN", "GH_TOKEN"],
+           "login": [".copilot"], "modelo": ["--model", "{model}"]}
 
 PREFIXO = "acp-"
 CLIENTE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "acp_cliente.py")
@@ -31,12 +36,14 @@ def arquivo() -> str:
 
 
 def configuracao() -> dict[str, dict]:
-    """As CLIs ACP desta máquina; arquivo ausente ou inválido, nenhuma (o worker segue com as quatro de sempre)."""
+    """As CLIs ACP desta máquina; arquivo ausente ou inválido, nenhuma além do Copilot CLI (o worker segue com as quatro de sempre)."""
     try:
         with open(arquivo(), encoding="utf-8") as f:
             dados = json.load(f)
     except (OSError, ValueError):
-        return {}
+        dados = {}
+    if isinstance(dados, dict) and "copilot" not in dados and (shutil.which("copilot") or login_cli.ligado(PREFIXO + "copilot")):
+        dados = {**dados, "copilot": COPILOT}
     return {str(n): c for n, c in (dados.items() if isinstance(dados, dict) else [])
             if isinstance(c, dict) and isinstance(c.get("comando"), list) and c["comando"] and all(isinstance(x, str) for x in c["comando"])}
 

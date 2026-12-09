@@ -135,3 +135,64 @@ class NoContrato(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PedirAPessoa(unittest.TestCase):
+    """Segredo faltando vira pergunta no canal do job: o texto só tem nomes, "pronto" relê o cofre, "seguir" e o prazo
+    seguem sem ele, e o canal fora do ar não derruba o gate."""
+
+    def _api(self, respostas):
+        chamadas = []
+
+        def api(method, path, body):
+            chamadas.append((method, path, body))
+            if method == "POST":
+                return {"id": 41, "espera": None}
+            return {"resposta": respostas.pop(0) if respostas else None}
+        return api, chamadas
+
+    def test_pergunta_so_com_os_nomes_e_rele_o_cofre_no_pronto(self):
+        api, chamadas = self._api([None, {"texto": "Pronto, cadastrei"}])
+        buscados = []
+        with mock.patch.object(segredos_vvpost, "buscar", side_effect=lambda ws, env, log, ja=(): buscados.append(ja) or {"FALTA": "v-novo"}), \
+             mock.patch.object(segredos_vvpost, "pedidos", return_value=["API_TOKEN", "FALTA"]):
+            out = segredos_vvpost.pedir_a_pessoa(7, "/ws", "vvbuilder", {"API_TOKEN": "t"}, ["FALTA"], api, lambda _l: None, dormir=lambda _s: None)
+        self.assertEqual(out, {"API_TOKEN": "t", "FALTA": "v-novo"})
+        metodo, caminho, corpo = chamadas[0]
+        self.assertEqual((metodo, caminho), ("POST", "/canal/7/perguntas"))
+        self.assertEqual((corpo["para"], corpo["esperar"], corpo["passo"]), ("pessoa", False, "gates"))
+        self.assertIn("`FALTA`", corpo["texto"])
+        self.assertEqual(chamadas[1][1], "/canal/7/mensagens/41/resposta?espera=0")
+        self.assertEqual(buscados, [["API_TOKEN"]])
+
+    def test_seguir_nao_rele(self):
+        api, _ = self._api([{"texto": "seguir"}])
+        with mock.patch.object(segredos_vvpost, "buscar") as buscar:
+            out = segredos_vvpost.pedir_a_pessoa(7, "/ws", "e", {}, ["X"], api, lambda _l: None, dormir=lambda _s: None)
+        self.assertEqual(out, {})
+        buscar.assert_not_called()
+
+    def test_sem_resposta_no_prazo_segue(self):
+        api, chamadas = self._api([])
+        linhas = []
+        out = segredos_vvpost.pedir_a_pessoa(7, "/ws", "e", {"A": "1"}, ["X"], api, linhas.append, espera=0.05, intervalo=0.01)
+        self.assertEqual(out, {"A": "1"})
+        self.assertTrue(any("sem resposta" in l for l in linhas))
+        self.assertGreaterEqual(len(chamadas), 2)
+
+    def test_canal_fora_do_ar_nao_derruba(self):
+        def api(*_a):
+            raise OSError("recusado")
+        linhas = []
+        out = segredos_vvpost.pedir_a_pessoa(7, "/ws", "e", {}, ["X"], api, linhas.append)
+        self.assertEqual(out, {})
+        self.assertIn("não consegui perguntar", linhas[0])
+
+    def test_nada_faltando_nao_pergunta(self):
+        api, chamadas = self._api([])
+        self.assertEqual(segredos_vvpost.pedir_a_pessoa(7, "/ws", "e", {"A": "1"}, [], api, lambda _l: None), {"A": "1"})
+        self.assertEqual(chamadas, [])
+
+    def test_faltando_tira_os_lidos_e_os_gerados(self):
+        ws = workspace(obk=True)
+        self.assertEqual(segredos_vvpost.faltando(ws, "vvbuilder", {"DB": "x"}, ja=["API_TOKEN"]), ["FALTA"])

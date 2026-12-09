@@ -17,7 +17,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
-from . import acp, agente_parado, agente_remoto, argumento, esquemas, fatos, ferramentas, gateway, guarda, mcps, modelos_cli, nota_viva, notas_gerente, observe, passagem, ponte_mcp
+from . import acp, agente_parado, agente_remoto, argumento, esquemas, fatos, ferramentas, gateway, guarda, login_cli, mcps, modelos_cli, nota_viva, notas_gerente, observe, passagem, ponte_mcp
 from .util import Cancelled, LimitReached, Pausado, Recusado, cancelled, child_env, pausa_pedida, run, tomar_retomada
 
 HOME = os.path.expanduser("~")
@@ -44,11 +44,14 @@ class Agent:
                 version = None
         key = next((k for k in self.keys if os.environ.get(k)), None)
         login = next((f for f in self.login_files if os.path.exists(os.path.join(HOME, f))), None)
+        if login_cli.ligado(self.id):  # o login da própria CLI, montado no sandbox (login_cli.py): a chave não entra
+            key, login = None, login_cli.LOGINS[self.id].pasta
         note = f"credencial: {key}" if key else (f"login: ~/{login}" if login else f"cole {' ou '.join(self.keys)} abaixo ou defina no .env")
         # O nome das chaves presentes (nunca o valor): o roteador do orquestrador só manda ao OpenCode um modelo de
         # provedor que tem chave aqui (deepseek/... precisa de DEEPSEEK_API_KEY).
         cap = {"id": self.id, "label": self.label, "installed": bool(path), "configured": bool(key or login), "version": version, "note": note,
-               "keys": [k for k in self.keys if os.environ.get(k)], "login": bool(login)}
+               "keys": [k for k in self.keys if os.environ.get(k) and not login_cli.ligado(self.id)], "login": bool(login),
+               **login_cli.capacidade(self.id)}
         if self.id == "opencode" and path and (models := modelos_cli.opencode_models()):
             cap["models"] = models
         return cap
@@ -530,8 +533,8 @@ def _cli(agent_id: str, prompt: str, repo_dir: str, log: Callable[[str], None], 
 
     ultimo = agente_parado.marcar(stream)
 
-    def rodar(*a, **kw):
-        return run(*a, recusa=vigia_cota.ver, agente=True, **kw)
+    def rodar(*a, **kw):  # no login da CLI (login_cli.py), sem as chaves do portão no ambiente dela
+        return run(*a, recusa=vigia_cota.ver, agente=True, **{**kw, "env": {**(kw.get("env") or {}), **login_cli.env(agent_id)}})
 
     def guard() -> str | None:
         return teto() or (espiral and espiral()) or agente_parado.parado(ultimo[0])
