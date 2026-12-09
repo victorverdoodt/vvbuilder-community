@@ -41,6 +41,9 @@ saúde em `/health`). Com ele, o repositório diz como testar e subir, e de quai
 - O que os comandos dos gates gravam em arquivos versionados (um JSON que a build regera, uma evidência com o sha do
   binário) volta ao que o agente deixou depois dos gates: não entra no diff do Revisor nem no PR, e o log do passo lista
   os arquivos. `gates_gravam` (opcional) lista os que os gates podem gravar no item, em globs (`["vvpost/openapi/*.json"]`).
+- `sandbox` (opcional, só no modo local): `"workspace"` deixa de pé, entre os jobs do repositório, os caches de
+  download, os navegadores do Playwright, o cluster do Postgres e um espelho do Git; o padrão `"job"` é um sandbox
+  por job. Ver **Ambiente por workspace** em [Sandbox](sandbox.md).
 
 ### Cache dos testes entre itens de um projeto
 

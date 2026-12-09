@@ -35,7 +35,7 @@ import threading
 import time
 from typing import Any, Callable
 
-from . import agente_remoto, ajuste, caderno, entrada, filtro_saida, gateway, login_cli, mecanismos, ponte, preparo, vagas, web
+from . import agente_remoto, ajuste, caderno, entrada, filtro_saida, gateway, login_cli, mecanismos, ponte, preparo, vagas, web, workspace
 from .util import Cancelled, Pausado, arquivo_de_pausa, cancelled
 
 MODE = os.environ.get("VVBUILDER_SANDBOX", "auto").strip().lower()
@@ -309,6 +309,8 @@ def _env_args(job_id: int, repo: str | None = None, cad: str | None = None) -> l
         env.update({"TENANT_CP_URL": os.environ.get("TENANT_CP_URL", ""), "TENANT_TOKEN_FILE": token_file(job_id),
                     "VVPOST_SERVICE_CONTROL_PLANE": os.environ.get("VVPOST_SERVICE_CONTROL_PLANE", ""),
                     "VVPOST_SERVICE_TOKEN_FILE": token_file(job_id)})
+    if _ws(job_id, repo):  # os caches, os navegadores e o banco do repositório (workspace.py)
+        env.update(workspace.env(repo or ""))
     if entrada.pasta_repo(repo):
         env["VVBUILDER_ENTRADA"] = entrada.SANDBOX_DIR
     if cad:
@@ -361,8 +363,14 @@ def _mount_args(job_id: int, repo: str | None = None, cad: str | None = None) ->
     if repo and preparo.existe(repo):
         args += monta(preparo.sub_pronto(repo), preparo.SANDBOX_DIR, readonly=True)
         args += monta(preparo.sub_agentes(repo), preparo.CCACHE_AGENTES)
+    if _ws(job_id, repo):
+        args += monta(workspace.sub(repo or ""), workspace.pasta(repo or ""))
     # O login das CLIs (login_cli.py): a pasta do usuário no HOME do sandbox, sem o worker ler o que tem nela.
     return args + login_cli.montagens(f"{jd}/.home")
+
+
+def _ws(job_id: int, repo: str | None, log: Callable[[str], None] | None = None) -> bool:
+    return workspace.ligado(repo, f"{job_dir(job_id)}/repo", log)
 
 
 def job_network(job_id: int, log: Callable[[str], None]) -> str:
@@ -387,14 +395,14 @@ def job_network(job_id: int, log: Callable[[str], None]) -> str:
 PW_BROWSERS = os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "/opt/pw-browsers")
 
 
-def playwright_browsers(job_id: int) -> str:
+def playwright_browsers(job_id: int, dest: str | None = None) -> str:
     """A pasta de navegadores do Playwright do job: gravável e com um link para cada navegador da imagem.
 
     No sandbox a raiz é só leitura, e o `playwright install chromium` dos gates (acme-web, job #184) cria
     um __dirlock na pasta dos navegadores antes de conferir o que já está instalado: em /opt/pw-browsers dava "EROFS:
     read-only file system". Aqui ele trava a pasta do job, acha a mesma versão já instalada pelo link e não baixa nada;
     outra versão do Playwright baixa para a pasta do job, pelo portão."""
-    dest = os.path.join(job_dir(job_id), ".pw-browsers")
+    dest = dest or os.path.join(job_dir(job_id), ".pw-browsers")
     os.makedirs(dest, exist_ok=True)
     try:
         entries = os.listdir(PW_BROWSERS)
@@ -428,6 +436,9 @@ def ensure(job_id: int, log: Callable[[str], None], repo: str | None = None, ste
         os.makedirs(d, exist_ok=True)
     playwright_browsers(job_id)
     state = docker("inspect", "-f", "{{.State.Status}}", n, timeout=30)
+    if state.returncode != 0 and _ws(job_id, repo, log):
+        playwright_browsers(job_id, f"{workspace.pasta(repo or '')}/pw-browsers")
+        log(f"[sandbox] {n}: ambiente do workspace {workspace.pasta(repo or '')} (caches, navegadores e banco ficam entre os jobs)")
     if state.returncode != 0:
         r = docker(*run_args(job_id, job_network(job_id, log), repo, step, cad), timeout=180)
         if r.returncode != 0:
@@ -540,6 +551,9 @@ def gc_loop() -> None:
     while True:
         time.sleep(60)
         now = time.time()
+        if int(now) // 60 % 60 == 0:  # uma vez por hora, a pasta de workspace que nenhum job usa há DIAS dias
+            for n in workspace.faxina(now):
+                print(f"[sandbox] workspace {n}: sem job há {workspace.DIAS} dias, removido", flush=True)
         with _lock:
             idle = ociosos(now)
         for job_id in idle:
