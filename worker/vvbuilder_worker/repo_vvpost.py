@@ -18,6 +18,7 @@ from . import midia, steps
 
 # O último bundle aplicado fica dentro do bare: a próxima vez pede só os que vieram depois.
 MARCA = "vvpost-bundle"
+SEM_MANUTENCAO = (("gc.auto", "0"), ("maintenance.auto", "false"), ("receive.autogc", "false"))
 
 
 def e_vvpost(cfg: dict | None) -> bool:
@@ -47,6 +48,10 @@ def sincronizar(task: dict, api: Callable, api_bytes: Callable, log: Callable[[s
         fcntl.flock(trava, fcntl.LOCK_EX)  # dois passos do mesmo repositório na máquina não aplicam juntos
         if not os.path.isdir(caminho):
             steps.git(["init", "-q", "--bare", "-b", cfg.get("default_branch") or "main", caminho], os.path.dirname(caminho))
+        # Sem manutenção automática no bare: o clone dos jobs copia os packs dele, e o repack em segundo plano (gc ou o
+        # maintenance que o fetch dispara) apagava um pack no meio da cópia. O bare é pequeno e de vida curta.
+        for chave, valor in SEM_MANUTENCAO:
+            steps.git(["config", chave, valor], caminho)
         feito = _aplicado(caminho)
         novos = (api("GET", f"/repos/{cfg['name']}/bundles?after={feito}") or {}).get("bundles") or []
         if not novos and not feito:
@@ -60,7 +65,7 @@ def sincronizar(task: dict, api: Callable, api_bytes: Callable, log: Callable[[s
                 f.write(dados)
                 f.flush()
                 ref = f"refs/heads/{item['ref']}"
-                steps.git(["fetch", "-q", "--no-tags", "--force", f.name, f"+{ref}:{ref}"], caminho)
+                steps.git(["fetch", "-q", "--no-tags", "--force", "--no-auto-maintenance", f.name, f"+{ref}:{ref}"], caminho)
             with open(os.path.join(caminho, MARCA), "w", encoding="utf-8") as m:
                 m.write(str(item["id"]))
             log(f"[vvpost] {cfg['name']}: {item['ref']} @ {item['head'][:10]} do VVPost aplicado")
