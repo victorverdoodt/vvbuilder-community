@@ -31,21 +31,36 @@ _applied: dict[str, dict] = {}
 _before: dict[str, str | None] = {}
 
 
+PARES = ("publicKey", "privateKey", "publicKeyPq", "privateKeyPq")
+
+
+def _gravar_par(keys: dict) -> None:
+    os.makedirs(os.path.dirname(KEYPAIR), exist_ok=True)
+    tmp = KEYPAIR + ".tmp"
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        json.dump(keys, f)
+    os.replace(tmp, KEYPAIR)
+
+
 def keypair() -> dict[str, str]:
+    """O par X25519 e, com Node 24, o ML-KEM-768 (envelope v2, pós-quântico). O par antigo, só X25519, ganha o ML-KEM
+    na primeira leitura em que o Node o tiver."""
     global _keys
     if _keys is None:
         if machine.installed() and os.path.exists(machine.STATE):
             state = json.load(open(machine.STATE, encoding="utf-8"))
-            _keys = {"publicKey": state["publicKey"], "privateKey": state["privateKey"]}
+            if not state.get("publicKeyPq") and (pq := machine.seal("keygen-pq", {})):
+                state.update(pq)
+                machine._save(state)
+            _keys = {k: state[k] for k in PARES if state.get(k)}
         elif os.path.exists(KEYPAIR):
             _keys = json.load(open(KEYPAIR, encoding="utf-8"))
+            if not _keys.get("publicKeyPq") and (pq := machine.seal("keygen-pq", {})):
+                _keys.update(pq)
+                _gravar_par(_keys)
         else:
             _keys = machine.seal("keygen", {})
-            os.makedirs(os.path.dirname(KEYPAIR), exist_ok=True)
-            tmp = KEYPAIR + ".tmp"
-            with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
-                json.dump(_keys, f)
-            os.replace(tmp, KEYPAIR)
+            _gravar_par(_keys)
     return _keys
 
 
@@ -57,6 +72,18 @@ def public_key() -> str | None:
         return None
 
 
+def public_key_pq() -> str | None:
+    try:
+        return keypair().get("publicKeyPq")
+    except Exception:
+        return None
+
+
+def abrir(envelope: dict) -> dict:
+    k = keypair()
+    return machine.seal("open", {"privateKey": k["privateKey"], "privateKeyPq": k.get("privateKeyPq"), "sealed": envelope})
+
+
 def apply(sealed: dict[str, dict]) -> list[str]:
     """Aplica os envelopes do heartbeat (variável -> envelope). Devolve as variáveis que mudaram."""
     changed: list[str] = []
@@ -64,7 +91,7 @@ def apply(sealed: dict[str, dict]) -> list[str]:
         if var not in VARS or _applied.get(var) == envelope:
             continue
         try:
-            value = machine.seal("open", {"privateKey": keypair()["privateKey"], "sealed": envelope}).get(var)
+            value = abrir(envelope).get(var)
         except Exception as e:
             print(f"[agent-keys] não consegui abrir a chave {var} do painel: {e}", flush=True)
             continue
@@ -97,7 +124,7 @@ def repassar(pedidos: list[dict], enviar, log=print) -> int:
             if var not in _applied or not valor or not p.get("public_key"):
                 continue
             try:
-                enviar(p["name"], var, machine.seal("seal", {"publicKey": p["public_key"], "plain": {var: valor}}))
+                enviar(p["name"], var, machine.seal("seal", {"publicKey": p["public_key"], "publicKeyPq": p.get("public_key_pq"), "plain": {var: valor}}))
                 n += 1
                 log(f"[agent-keys] chave {var} do painel cifrada para {p['name']}")
             except Exception as e:

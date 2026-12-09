@@ -19,6 +19,7 @@ from app import agent_keys
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 ENVELOPE = os.path.join(ROOT, "orchestrator", "app", "static", "envelope.js")
 SEAL = os.path.join(ROOT, "worker", "vvbuilder_worker", "seal.mjs")
+MLKEM = os.path.join(ROOT, "orchestrator", "app", "static", "mlkem768.js")
 ENV_OK = {"v": 1, "epk": "QUJD", "iv": "QUJD", "data": "QUJD", "tag": "QUJD"}
 
 
@@ -72,6 +73,35 @@ class EnvelopeDoNavegador(unittest.TestCase):
         self.assertNotIn("sk-ant-teste", json.dumps(sealed))
         opened = json.loads(self.node(SEAL, "open", stdin=json.dumps({"privateKey": keys["privateKey"], "sealed": sealed})))
         self.assertEqual(opened, {"ANTHROPIC_API_KEY": "sk-ant-teste"})
+
+    def test_v2_o_ml_kem_do_navegador_abre_no_worker(self):
+        """O envelope v2 (pós-quântico): o ML-KEM do @noble/post-quantum no painel e o do node:crypto no worker."""
+        keys = json.loads(self.node(SEAL, "keygen"))
+        if "publicKeyPq" not in keys:
+            self.skipTest("Node sem ML-KEM (precisa do 24.7+, o da imagem do worker)")
+        script = (f"require({json.dumps(MLKEM)}); require({json.dumps(ENVELOPE)}); vvEnvelope.seal({json.dumps(keys['publicKey'])}, "
+                  f"{{ANTHROPIC_API_KEY: 'sk-ant-teste'}}, {json.dumps(keys['publicKeyPq'])}).then((e) => process.stdout.write(JSON.stringify(e)))")
+        sealed = json.loads(self.node("-e", script))
+        self.assertEqual(sealed["v"], 2)
+        self.assertTrue(agent_keys.valid_envelope(sealed))
+        opened = json.loads(self.node(SEAL, "open", stdin=json.dumps({"privateKey": keys["privateKey"], "privateKeyPq": keys["privateKeyPq"], "sealed": sealed})))
+        self.assertEqual(opened, {"ANTHROPIC_API_KEY": "sk-ant-teste"})
+
+
+class EnvelopeValido(unittest.TestCase):
+    def test_v2_com_ct_e_sem_ct(self):
+        self.assertTrue(agent_keys.valid_envelope({**ENV_OK, "v": 2, "ct": "QUJD"}))
+        self.assertFalse(agent_keys.valid_envelope({**ENV_OK, "v": 2}))
+        self.assertFalse(agent_keys.valid_envelope({**ENV_OK, "v": 2, "ct": "A" * 1456}))
+        self.assertFalse(agent_keys.valid_envelope({**ENV_OK, "v": 3, "ct": "QUJD"}))
+
+    def test_repasse_leva_a_chave_pq_de_quem_tem(self):
+        workers = [{"name": "operador", "public_key": "pk-o"}, {"name": "pc", "public_key": "pk-pc", "public_key_pq": "pq-pc"}]
+        with mock.patch.object(agent_keys, "recipients", return_value=workers), \
+             mock.patch.object(agent_keys.db, "q", return_value=[{"var": "ANTHROPIC_API_KEY"}]), \
+             mock.patch.object(agent_keys.db, "one", return_value=None):
+            self.assertEqual(agent_keys.a_repassar("operador"),
+                             [{"name": "pc", "public_key": "pk-pc", "vars": ["ANTHROPIC_API_KEY"], "public_key_pq": "pq-pc"}])
 
 
 

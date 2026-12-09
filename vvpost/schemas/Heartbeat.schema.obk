@@ -1,6 +1,6 @@
 openbackend 1 Heartbeat
 
-schema required=["name"] title=Heartbeat type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"c502d4de52788db8"}
+schema required=["name"] title=Heartbeat type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"0b37499169a0a80d"}
   properties
     arch anyOf=[{"type":"string"},{"type":"null"}] title=Arch
     boot anyOf=[{"type":"string"},{"type":"null"}] title=Boot
@@ -15,6 +15,8 @@ schema required=["name"] title=Heartbeat type=object x-vvpost={"source":"openapi
     pastas default=[] items={"type":"integer"} title=Pastas type=array
     pausando anyOf=[{"type":"boolean"},{"type":"null"}] title=Pausando
     public_key anyOf=[{"type":"string"},{"type":"null"}] title="Public Key"
+    public_key_pq anyOf=[{"type":"string"},{"type":"null"}] title="Public Key Pq"
     repos default=[] items={"type":"string"} title=Repos type=array
     sandboxes default=[] items={"type":"integer"} title=Sandboxes type=array
     tenant anyOf=[{"type":"boolean"},{"type":"null"}] title=Tenant
+    tls anyOf=[{"additionalProperties":true,"type":"object"},{"type":"null"}] title=Tls

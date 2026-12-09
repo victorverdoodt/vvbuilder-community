@@ -1,8 +1,8 @@
 """Chaves dos agentes coladas no painel, cifradas no navegador para cada worker.
 
-O worker manda no heartbeat a chave pública X25519 dele. O painel (static/envelope.js) cifra a chave do modelo para
-cada worker com o mesmo envelope que as máquinas usam entre si (X25519 + HKDF-SHA256 + AES-256-GCM, seal.mjs) e manda
-só os envelopes. Aqui eles ficam guardados e voltam na resposta do heartbeat; o orquestrador não tem a chave privada de
+O worker manda no heartbeat a chave pública X25519 dele e, com Node 24, a ML-KEM-768. O painel (static/envelope.js)
+cifra a chave do modelo para cada worker com o mesmo envelope que as máquinas usam entre si (X25519 + HKDF-SHA256 +
+AES-256-GCM, seal.mjs; v2 com o ML-KEM-768 junto, pós-quântico, quando o worker tem a chave) e manda só os envelopes. Aqui eles ficam guardados e voltam na resposta do heartbeat; o orquestrador não tem a chave privada de
 nenhum worker e não consegue abrir. Um worker que aparecer depois (ou que não estava na lista quando a chave foi colada)
 recebe a chave de um worker que já a tem: no heartbeat, o orquestrador diz a quem falta (repassar), o worker cifra a
 chave para a chave pública de quem falta e devolve só o envelope (repassada_de). Colar uma vez vale para todas as
@@ -45,7 +45,7 @@ def init() -> None:
 def recipients() -> list[dict]:
     """Os workers que mandaram chave pública e não foram revogados."""
     revogadas = extensoes.revogadas()  # as máquinas pareadas revogadas (nuvem); no motor sozinho, nenhuma
-    return [w for w in db.q("""SELECT w.name, w.info->>'public_key' AS public_key, w.last_seen, coalesce(w.info->'chaves', '{}'::jsonb) AS chaves,
+    return [w for w in db.q("""SELECT w.name, w.info->>'public_key' AS public_key, w.info->>'public_key_pq' AS public_key_pq, w.last_seen, coalesce(w.info->'chaves', '{}'::jsonb) AS chaves,
                                       coalesce(now() - w.last_seen < interval '30 seconds', false) AS online
                                FROM workers w WHERE coalesce(w.info->>'public_key', '') <> '' ORDER BY w.name""")
             if w["name"] not in revogadas]
@@ -78,14 +78,17 @@ def a_repassar(giver: str) -> list[dict]:
             continue
         faltam = [v for v in tem if not db.one("SELECT 1 FROM agent_keys WHERE worker = %s AND var = %s", w["name"], v)]
         if faltam:
-            out.append({"name": w["name"], "public_key": w["public_key"], "vars": faltam})
+            # Com a chave ML-KEM de quem falta, o worker cifra no envelope v2 (pós-quântico).
+            out.append({"name": w["name"], "public_key": w["public_key"], "vars": faltam,
+                        **({"public_key_pq": w["public_key_pq"]} if w.get("public_key_pq") else {})})
     return out
 
 
 def valid_envelope(e: object) -> bool:
-    if not isinstance(e, dict) or e.get("v") != 1:
+    """v1: X25519; v2: X25519 + ML-KEM-768, com o texto cifrado do ML-KEM (1088 bytes) em ct (seal.mjs)."""
+    if not isinstance(e, dict) or e.get("v") not in (1, 2):
         return False
-    sizes = {"epk": 64, "iv": 32, "tag": 32, "data": 16384}
+    sizes = {"epk": 64, "iv": 32, "tag": 32, "data": 16384, **({"ct": 1452} if e["v"] == 2 else {})}
     return all(isinstance(e.get(k), str) and 0 < len(e[k]) <= n and B64.fullmatch(e[k]) for k, n in sizes.items())
 
 

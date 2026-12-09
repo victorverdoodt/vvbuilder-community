@@ -22,6 +22,15 @@ from typing import Any
 from .util import HttpError
 
 OCIOSA_S = 4.0
+# O OpenSSL 3.5 oferece por padrão, no TLS 1.3, a troca de chaves híbrida pós-quântica X25519MLKEM768. Com ele dos dois
+# lados, o canal mTLS resiste a quem grava o tráfego hoje para decifrar quando houver computador quântico. A imagem do
+# worker sobre o Debian trixie traz o 3.5; a de bookworm trazia o 3.0, só clássico (scripts/pq-check.mjs --python mede).
+HIBRIDO_DESDE = (3, 5)
+
+
+def tls_local(versao: str = ssl.OPENSSL_VERSION, info: tuple = ssl.OPENSSL_VERSION_INFO) -> dict:
+    """O OpenSSL do Python desta máquina e se ele oferece o grupo híbrido (vai no heartbeat; o painel mostra)."""
+    return {"openssl": versao, "hibrido": versao.startswith("OpenSSL ") and tuple(info[:2]) >= HIBRIDO_DESDE}
 
 _local = threading.local()
 

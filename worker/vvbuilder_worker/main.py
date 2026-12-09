@@ -93,7 +93,7 @@ def canal_do_portao(job: int, metodo: str, rota: str, corpo: bytes) -> tuple[int
     if rota.startswith("anexos?") and metodo == "POST":
         rota += "&" + urllib.parse.urlencode({"passo": passo or ""})
     elif metodo not in ("GET", "POST"):
-        return 405, b'{"erro": "s\u00f3 GET e POST"}', "application/json"
+        return 405, rb'{"erro": "s\u00f3 GET e POST"}', "application/json"
     return api_bruto(metodo, f"/canal/{job}/{rota}", corpo if metodo == "POST" else None)
 
 
@@ -654,8 +654,8 @@ def main() -> int:
     drenagem.limpar_no_boot()
     # A arquitetura aos testes e à aplicação (VVBUILDER_ARCH), e no heartbeat para o orquestrador manter o item nela.
     os.environ["VVBUILDER_ARCH"] = carga.arquitetura()
-    state = {"name": NAME, "capabilities": capabilities(), "repos": repos, "tenant": steps.tenant_enabled(), "public_key": agent_keys.public_key(),
-             "comporta_mb": carga.comporta_mb(), "arch": os.environ["VVBUILDER_ARCH"]}
+    state = {"name": NAME, "capabilities": capabilities(), "repos": repos, "tenant": steps.tenant_enabled(), "public_key": agent_keys.public_key(), "public_key_pq": agent_keys.public_key_pq(),
+             "comporta_mb": carga.comporta_mb(), "arch": os.environ["VVBUILDER_ARCH"], "tls": conexao.tls_local()}
     ready = [c["id"] for c in state["capabilities"] if c["installed"] and c["configured"]]
     service_log(f"{NAME} no ar: repositórios locais {repos}; agentes prontos {ready}; tenant {'ligado' if state['tenant'] else 'desligado'}")
     threading.Thread(target=heartbeat_loop, args=(state,), daemon=True).start()

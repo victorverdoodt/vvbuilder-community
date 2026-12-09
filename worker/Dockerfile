@@ -11,7 +11,7 @@ ARG ENTERPRISE=sim
 # "ARG PLAYWRIGHT_VERSION" dos outros chegava vazio e o npm instalava a última (a imagem 0.15.1 saiu com a 1.65.2).
 ARG PLAYWRIGHT_VERSION=1.65.2
 
-FROM node:22-bookworm-slim AS cli
+FROM node:24-trixie-slim AS cli
 WORKDIR /vvpost
 COPY --from=vvpost . .
 # O CLI e o MCP rodam em Node puro: o binário do Electron não é necessário.
@@ -21,13 +21,13 @@ RUN npm ci && npm run build && npm prune --omit=dev
 # O módulo Enterprise (ENTERPRISE=sim, o padrão) precisa do repositório vvpost-enterprise. No modo local
 # (docker-compose.local.yml, ENTERPRISE=nao) o worker roda sem tenant e sem ele: o estágio deixa um dist vazio, o
 # contexto "vvpost-enterprise" pode ser qualquer pasta e o compose zera o VVPOST_ENTERPRISE_MODULE.
-FROM node:22-bookworm-slim AS enterprise-sim
+FROM node:24-trixie-slim AS enterprise-sim
 WORKDIR /enterprise
 COPY --from=vvpost-enterprise package.json package-lock.json tsconfig.json tsconfig.build.json ./
 COPY --from=vvpost-enterprise src src
 RUN npm ci && npm run build
 
-FROM node:22-bookworm-slim AS enterprise-nao
+FROM node:24-trixie-slim AS enterprise-nao
 RUN mkdir -p /enterprise/dist && echo '{"name": "sem-enterprise", "private": true}' > /enterprise/package.json
 
 FROM enterprise-${ENTERPRISE:-sim} AS enterprise
@@ -40,7 +40,10 @@ FROM enterprise-${ENTERPRISE:-sim} AS enterprise
 # Parte da slim, com só o que os gates e os agentes usam da completa (git, python3, compilador para módulo nativo do npm e
 # do pip, curl, ssh, unzip...): a node:22-bookworm trazia ~900 MB de bibliotecas -dev (ImageMagick, MySQL, Kerberos,
 # GLib), mercurial e subversion que nada aqui usa.
-FROM node:22-bookworm-slim AS agente
+# Debian trixie e Node 24 (criptografia pós-quântica, fase 1): o python3 do trixie usa o OpenSSL 3.5, que oferece a troca
+# de chaves híbrida X25519MLKEM768 no canal mTLS com o orquestrador (no bookworm era o 3.0, só clássico), e o Node 24 tem
+# o ML-KEM no node:crypto para o envelope das credenciais (seal.mjs). scripts/pq-check.mjs --python confere.
+FROM node:24-trixie-slim AS agente
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       ca-certificates curl wget gnupg netbase git openssh-client procps less file patch \
@@ -69,7 +72,7 @@ RUN npm install -g --no-audit --no-fund \
 # (initdb/pg_ctl) para o banco descartável de cada rodada. O Postgres não roda como serviço na imagem. O ripgrep no PATH
 # é o que a busca do OpenCode usa; sem ele, ela tenta baixar o rg no sandbox sem internet e falha (job #329 do DW3).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends postgresql libicu72 ripgrep ccache python3-venv \
+ && apt-get install -y --no-install-recommends postgresql libicu76 ripgrep ccache python3-venv \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=mcr.microsoft.com/dotnet/sdk:10.0 /usr/share/dotnet /usr/share/dotnet
 RUN ln -s /usr/share/dotnet/dotnet /usr/local/bin/dotnet

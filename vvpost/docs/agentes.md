@@ -1,8 +1,9 @@
 ## Escolher a CLI do agente
 
 O worker diz ao painel quais CLIs estão instaladas e com credencial. Para ligar uma, cole a chave no painel (Agentes e
-regras → CLIs de agente nos workers) ou ponha no `.env`. A chave do painel sai do navegador cifrada para a chave pública
-X25519 de cada worker (`static/envelope.js`, o mesmo envelope do `seal.mjs`), o orquestrador só guarda e repassa o envelope
+regras → CLIs de agente nos workers) ou ponha no `.env`. A chave do painel sai do navegador cifrada para as chaves públicas
+de cada worker (`static/envelope.js`, o mesmo envelope do `seal.mjs`: X25519 e ML-KEM-768 juntos no v2, pós-quântico; o
+ML-KEM do navegador é o `static/mlkem768.js`, montado por `scripts/mlkem-navegador.sh`), o orquestrador só guarda e repassa o envelope
 no heartbeat (`orchestrator/app/agent_keys.py`) e o worker abre em memória (`worker/vvbuilder_worker/agent_keys.py`). Ela
 vale mais que a do `.env`; tirada no painel, volta a do `.env`. O painel precisa de https (ou localhost) para cifrar.
 Colar uma vez vale para todas as máquinas: o worker que entrar depois (ou que não estava na lista quando a chave foi

@@ -38,7 +38,7 @@ jobs:
       # O node da imagem do worker (o benchmark roda os oráculos com ele).
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
       - name: Dependências do orquestrador
         run: python -m pip install -r orchestrator/requirements.txt
       # Com VVBUILDER_TEST_DB, os cenários de ponta a ponta do ciclo de projeto (test_ciclo_projeto.py) rodam no Postgres
@@ -116,7 +116,7 @@ jobs:
           cache-dependency-path: orchestrator/requirements.txt
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
       - name: CLI do VVPost
         working-directory: .vvpost
         run: npm ci --ignore-scripts && npm run build
