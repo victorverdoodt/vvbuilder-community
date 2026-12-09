@@ -35,7 +35,7 @@ import threading
 import time
 from typing import Any, Callable
 
-from . import agente_remoto, ajuste, caderno, entrada, filtro_saida, gateway, mecanismos, ponte, preparo, vagas, web
+from . import agente_remoto, ajuste, caderno, entrada, filtro_saida, gateway, login_cli, mecanismos, ponte, preparo, vagas, web
 from .util import Cancelled, Pausado, arquivo_de_pausa, cancelled
 
 MODE = os.environ.get("VVBUILDER_SANDBOX", "auto").strip().lower()
@@ -361,7 +361,8 @@ def _mount_args(job_id: int, repo: str | None = None, cad: str | None = None) ->
     if repo and preparo.existe(repo):
         args += monta(preparo.sub_pronto(repo), preparo.SANDBOX_DIR, readonly=True)
         args += monta(preparo.sub_agentes(repo), preparo.CCACHE_AGENTES)
-    return args
+    # O login das CLIs (login_cli.py): a pasta do usuário no HOME do sandbox, sem o worker ler o que tem nela.
+    return args + login_cli.montagens(f"{jd}/.home")
 
 
 def job_network(job_id: int, log: Callable[[str], None]) -> str:

@@ -233,7 +233,7 @@ class Recusado(RuntimeError):
     """O provedor recusou as chamadas da CLI enquanto ela rodava (a cota acabou): o recusa do run parou o processo."""
 
 
-def run(cmd: list[str], cwd: str, log: Callable[[str], None], env: dict[str, str] | None = None, timeout: float = 900, prefix: str = "",
+def run(cmd: list[str], cwd: str, log: Callable[[str], None], env: dict[str, str | None] | None = None, timeout: float = 900, prefix: str = "",
         on_line: Callable[[str], list[str]] | None = None, stop: Callable[[], str | None] | None = None,
         recusa: Callable[[str], str | None] | None = None, agente: bool = False) -> tuple[int, str]:
     """Roda o comando com a saída ao vivo no log. Devolve o código de saída e o fim da saída. on_line, quando vem,
@@ -248,11 +248,13 @@ def run(cmd: list[str], cwd: str, log: Callable[[str], None], env: dict[str, str
         raise Pausado("o worker vai ser atualizado")
     # A CLI do agente, com o contêiner do agente separado (agente_remoto.py), roda lá pelo worker.
     from . import agente_remoto
+    # None numa variável tira ela do ambiente (o login da CLI, login_cli.py, sem as chaves nem o portão).
+    ambiente = {k: v for k, v in {**child_env(), **(env or {})}.items() if v is not None}
     if agente and agente_remoto.remoto():
-        proc: Any = agente_remoto.Processo(cmd, cwd, {**child_env(), **(env or {})})
+        proc: Any = agente_remoto.Processo(cmd, cwd, ambiente)
     else:
         # Grupo de processos próprio: parar o passo para também o que o agente abriu (servidor MCP, testes, a aplicação).
-        proc = subprocess.Popen(cmd, cwd=cwd, env={**child_env(), **(env or {})}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        proc = subprocess.Popen(cmd, cwd=cwd, env=ambiente, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, bufsize=1, start_new_session=True)
     tail: list[str] = []
     deadline = time.monotonic() + timeout

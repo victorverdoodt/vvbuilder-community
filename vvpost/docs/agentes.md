@@ -35,6 +35,41 @@ do job no lugar dela e o portão troca um pelo outro a cada chamada ao modelo (v
 | Gemini CLI | `GEMINI_API_KEY` | `~/.gemini` em `/home/worker/.gemini` |
 | OpenCode | a chave de qualquer provedor (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `DEEPSEEK_API_KEY`, `NVIDIA_API_KEY` para os modelos grátis de build.nvidia.com como `nvidia/<modelo>`, que o portão segura em 35 pedidos por minuto por worker, ou `VVBUILDER_RPM_NVIDIA`; como o limite da NVIDIA é da chave, dois workers com a mesma chave ainda podem levar 429, e aí o portão pausa os pedidos daquele worker e repete o mesmo pedido em até quatro esperas, de 15 s a 60 s, antes de passar o 429 à CLI, que trata o 429 como erro passageiro, nunca como chave recusada), ou a assinatura do OpenCode (Go) ou o Zen com `OPENCODE_API_KEY` (a chave de opencode.ai/auth; modelos `opencode-go/...` e `opencode/...`), e, se quiser fixar, `OPENCODE_MODEL` (ex.: `anthropic/claude-sonnet-4-5`, `deepseek/deepseek-flash`, `opencode-go/kimi-k3`) | `~/.local/share/opencode` (de `opencode auth login`) em `/home/worker/.local/share/opencode` |
 
+### Login da própria CLI, sem chave
+
+Na sua máquina, o agente pode usar a assinatura em que a CLI já está logada (Claude Pro/Max, ChatGPT, GitHub Copilot,
+Google), sem chave de API. Os fornecedores deixam a assinatura pessoal valer só na CLI oficial deles, sem modificação, e
+proíbem que outro programa pegue, guarde ou repasse o token da sessão. Por isso o modo login (`worker/vvbuilder_worker/login_cli.py`)
+não passa pelo portão:
+
+- a pasta de login da CLI vai montada no HOME do sandbox, para leitura e escrita: a CLI renova o token ali mesmo. Uma
+  cópia não serviria, porque a renovação giraria o token na cópia e derrubaria a sua sessão;
+- o worker nunca lê o arquivo de login, e as variáveis de chave e de endereço do portão saem do ambiente da CLI;
+- o sandbox alcança só os hosts do fornecedor daquele agente, além dos de sempre;
+- no máximo 2 passos do mesmo agente ao mesmo tempo (`login_cli.PARALELO`), porque o plano pessoal tem limite de uso.
+
+Vale só no worker da sua máquina, com a sua assinatura. Nunca ligue num worker que atende outras pessoas.
+
+| Agente | Entrar uma vez, no terminal da máquina | Pasta | Termos |
+| --- | --- | --- | --- |
+| `claude-code` | `claude`, depois `/login` | `.claude` | Pode, com o binário oficial (no macOS o login fica no Keychain e não chega ao contêiner: use o worker no modo processo) |
+| `codex` | `codex login --device-auth` | `.codex` | Pode, na CLI oficial |
+| `gemini` | `gemini`, depois Login with Google | `.gemini` | Pode, só na CLI oficial. O Google suspende contas que usam o token fora dela, e o painel avisa |
+| `acp-copilot` | `copilot login --device-code` (ou o token do `gh`) | `.copilot` | Pode. O Copilot CLI entra como agente ACP sem o `acp.json` quando está instalado ou no login |
+| `opencode` | `opencode auth login`, depois GitHub Copilot | `.local/share/opencode` | Só com o provedor GitHub Copilot (parceria do GitHub). Claude pelo OpenCode só com a chave da API: o roteador recusa o login |
+
+No `.env` da máquina:
+
+```bash
+WORKER_LOGIN_CLI=claude-code,codex,acp-copilot
+# No Compose, o HOME do usuário como o Docker do host vê (as pastas são montadas por esse caminho):
+WORKER_LOGIN_HOME=C:/Users/voce
+```
+
+O painel mostra o agente como configurado pelo login da CLI, com o comando para entrar. Com o worker no Linux, a pasta
+precisa ser legível pelo usuário do sandbox (`setfacl -R -m u:10002:rwX ~/.claude`). O `CLAUDE_CODE_OAUTH_TOKEN` da tabela de
+chaves passa pelo portão como as outras chaves: na sua máquina, prefira o login da CLI.
+
 O arquivo de regras do repositório chega a todas: o Claude Code lê o `CLAUDE.md` (que costuma importar o `AGENTS.md`),
 o Codex lê o `AGENTS.md` e, sem ele, o `CLAUDE.md` (`project_doc_fallback_filenames`), o Gemini lê `AGENTS.md`,
 `CLAUDE.md` e `GEMINI.md` (`context.fileName`) e o OpenCode lê os dois.

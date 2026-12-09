@@ -84,6 +84,16 @@ class Escolher(unittest.TestCase):
         r = self.escolher("simples", caps("opencode", "claude-code", keys=["ANTHROPIC_API_KEY"]))
         self.assertEqual((r["agent"], r["model"]), ("claude-code", "claude-haiku-5-5"))
 
+    def test_claude_pelo_opencode_so_com_a_chave_da_api(self):
+        # A Anthropic proíbe a assinatura em ferramenta de terceiros: o login do OpenCode não vale para anthropic/...
+        claude = {"niveis": {"simples": ["opencode:anthropic/claude-haiku-5-5", "claude-code:claude-haiku-5-5"]}}
+        prontos = caps("opencode", "claude-code", keys=[])
+        prontos["opencode"]["login"] = True
+        r = self.escolher("simples", prontos, claude)
+        self.assertEqual((r["agent"], r["model"]), ("claude-code", "claude-haiku-5-5"))
+        r = self.escolher("simples", caps("opencode", "claude-code", keys=["ANTHROPIC_API_KEY"]), claude)
+        self.assertEqual((r["agent"], r["model"]), ("opencode", "anthropic/claude-haiku-5-5"))
+
     def test_assinatura_do_opencode_vale_para_opencode_go(self):
         go = {"niveis": {"simples": ["opencode:opencode-go/kimi-k3", "claude-code:claude-haiku-5-5"]}}
         r = self.escolher("simples", caps("opencode", "claude-code", keys=["OPENCODE_API_KEY"]), go)

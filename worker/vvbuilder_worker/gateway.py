@@ -28,7 +28,7 @@ from typing import Callable
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import audio, filtro_saida, limites, medidor, visao, web
+from . import audio, filtro_saida, limites, login_cli, medidor, visao, web
 
 PORT = int(os.environ.get("VVBUILDER_GATEWAY_PORT") or "8399")
 
@@ -244,6 +244,8 @@ def allowed_hosts() -> list[str]:
         if host and host not in ("localhost", "127.0.0.1", "tenant-net"):
             extra.append(host.lower())
     extra += CATALOGOS
+    # Os agentes no login da própria CLI (login_cli.py) falam direto com o fornecedor: o portão só deixa passar.
+    extra += login_cli.hosts()
     return list(DEFAULT_ALLOW) + extra
 
 
