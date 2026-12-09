@@ -61,6 +61,10 @@ def context() -> ssl.SSLContext:
     mtime = os.path.getmtime(os.path.join(TLS, "cert.pem"))
     if _context is None or _context[0] != mtime:
         ctx = ssl.create_default_context(cafile=os.path.join(TLS, "ca.pem"))
+        # O Python 3.13 (Debian trixie) liga o X509_STRICT no contexto padrão, que exige o identificador de chave na CA
+        # e nos certificados. A CA dos orquestradores de antes da v0.18.1 não o tem: sem isto, a máquina não confia mais no
+        # servidor. A confiança continua só na CA do VVBuilder; a CA nova (pki.py) já sai com os identificadores.
+        ctx.verify_flags &= ~ssl.VERIFY_X509_STRICT
         ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.load_cert_chain(os.path.join(TLS, "cert.pem"), os.path.join(TLS, "key.pem"))
         _context = (mtime, ctx)
