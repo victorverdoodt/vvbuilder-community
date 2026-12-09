@@ -23,6 +23,8 @@ a primeira. Sem nenhuma, o job termina na entrega (o PR juntado) e os campos de 
     refazer(job_id, job)      o Retomar do painel para um job da extensão: True quando cuidou dele
     credencial_do_passo[step](client, payload)  o que o claim daquele passo leva a mais (ex.: o login de um cofre)
     validar_play(campos)      a opção play da etapa tag da esteira (ValueError com o motivo)
+    decisao(job_id, d, quem)  antes de aprovar, recusar ou pedir mudança na revisão do código: HTTPException recusa
+                              (ex.: a regra de aprovação por cliente do painel do cliente). quem: "operador" no painel
 """
 
 from __future__ import annotations
@@ -67,6 +69,7 @@ retomar: dict[str, Callable[[int], None]] = {}
 refazer: list[Callable[[int, dict], bool]] = []
 credencial_do_passo: dict[str, Callable[[dict | None, dict], dict]] = {}
 validar_play: Callable[[dict], None] | None = None
+decisao: list[Callable[[int, dict, str], None]] = []
 
 DE_DENTRO = ("app.nuvem", "app.ext_vvcloud")
 _tentou = False
