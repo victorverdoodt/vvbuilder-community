@@ -434,6 +434,7 @@ def ensure(job_id: int, log: Callable[[str], None], repo: str | None = None, ste
     jd = job_dir(job_id)
     for d in (jd, f"{jd}/.home", f"{jd}/.tmp", f"{jd}/.vvbuilder", build_cache_dir(job_id)):
         os.makedirs(d, exist_ok=True)
+    login_cli.preparar_home(f"{jd}/.home")
     playwright_browsers(job_id)
     state = docker("inspect", "-f", "{{.State.Status}}", n, timeout=30)
     if state.returncode != 0 and _ws(job_id, repo, log):

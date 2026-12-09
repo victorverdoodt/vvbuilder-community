@@ -106,5 +106,27 @@ class Login(unittest.TestCase):
             pass
 
 
+class PrepararHomeTest(unittest.TestCase):
+    def test_cria_o_claude_json_minimo_so_com_o_claude_no_login(self):
+        with tempfile.TemporaryDirectory() as h:
+            with mock.patch.dict(os.environ, {"WORKER_LOGIN_CLI": "codex"}):
+                login_cli.preparar_home(h)
+            self.assertFalse(os.path.exists(os.path.join(h, ".claude.json")))
+            with mock.patch.dict(os.environ, {"WORKER_LOGIN_CLI": "claude-code"}):
+                login_cli.preparar_home(h)
+            with open(os.path.join(h, ".claude.json"), encoding="utf-8") as f:
+                self.assertIn("hasCompletedOnboarding", f.read())
+
+    def test_nao_sobrescreve_o_que_a_cli_ja_gravou(self):
+        with tempfile.TemporaryDirectory() as h:
+            arq = os.path.join(h, ".claude.json")
+            with open(arq, "w", encoding="utf-8") as f:
+                f.write('{"numStartups": 3}')
+            with mock.patch.dict(os.environ, {"WORKER_LOGIN_CLI": "claude-code"}):
+                login_cli.preparar_home(h)
+            with open(arq, encoding="utf-8") as f:
+                self.assertEqual(f.read(), '{"numStartups": 3}')
+
+
 if __name__ == "__main__":
     unittest.main()
