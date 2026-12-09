@@ -1,0 +1,19 @@
+openbackend 1 conectar_cluster
+
+flow vvbuilder.conectar_cluster "Conectar Cluster" extends=vvbuilder order=243
+  description |
+    Cadastra (ou troca) um cluster do Kubernetes: confere o endereço, o token e a CA com GET /version e guarda o token e a CA
+    cifrados.
+  node request "Request" type=request
+    request method=POST url=/api/connections/kubernetes
+      body ca=string client=string name=string server=https://exemplo.com token="{{VVBUILDER_TOKEN}}"
+      bodySchema: ClusterInput
+  example ok-201 "201 Successful Response" status=201 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/connections/kubernetes" hash=65a36ef4b697c065 operationId=conectar_cluster
+  scenario ca_invalida "CA que não é PEM: 400 antes de falar com o cluster"
+    overrides
+      body ca=nao-e-pem name=acme-hml server=https://127.0.0.1:1 token=token-de-teste-1
+    assert target=status operator=equals expected=400

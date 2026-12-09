@@ -1,0 +1,7 @@
+openbackend 1 Producao
+
+schema required=["aprovar"] title=Producao type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"a258a2ea75623c99"}
+  properties
+    aprovar title=Aprovar type=boolean
+    by default=painel maxLength=120 title=By type=string
+    nota default="" maxLength=2000 title=Nota type=string

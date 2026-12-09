@@ -1,0 +1,38 @@
+# O que o scripts/kubernetes_e2e.py precisa num cluster de verdade (o kind do CI): o namespace, um Deployment pequeno com
+# prazo de rollout curto e a conta de serviço com o papel mínimo do deploy no Kubernetes (get e patch em deployments do
+# namespace), o mesmo do exemplo em vvpost/docs/esteira-yaml.md.
+apiVersion: v1
+kind: Namespace
+metadata: {name: vvbuilder-e2e}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: vvbuilder, namespace: vvbuilder-e2e}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: vvbuilder-deploy, namespace: vvbuilder-e2e}
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: vvbuilder-deploy, namespace: vvbuilder-e2e}
+subjects: [{kind: ServiceAccount, name: vvbuilder, namespace: vvbuilder-e2e}]
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: vvbuilder-deploy}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api, namespace: vvbuilder-e2e}
+spec:
+  replicas: 2
+  progressDeadlineSeconds: 30
+  selector: {matchLabels: {app: api}}
+  template:
+    metadata: {labels: {app: api}}
+    spec:
+      containers:
+        - name: api
+          image: registry.k8s.io/pause:3.9

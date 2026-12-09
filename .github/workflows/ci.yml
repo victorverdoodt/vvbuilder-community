@@ -54,6 +54,34 @@ jobs:
       - name: Fumaça (orquestrador e worker com as variáveis do compose vazias)
         run: python scripts/fumaca.py
 
+  # O deploy no Kubernetes contra um cluster de verdade (scripts/kubernetes_e2e.py): um kind com o papel mínimo da conta
+  # de serviço; a troca da imagem, o rollout pronto, o rollout vencido e o 403 fora do namespace.
+  kubernetes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: orchestrator/requirements.txt
+      - name: Dependências do orquestrador
+        run: python -m pip install -r orchestrator/requirements.txt
+      - name: Cluster kind
+        run: |
+          curl -fsSLo /usr/local/bin/kind https://kind.sigs.k8s.io/dl/v0.24.0/kind-linux-amd64
+          chmod +x /usr/local/bin/kind
+          kind create cluster --name vvbuilder --wait 120s
+          kubectl apply -f scripts/kubernetes_e2e.yaml
+      - name: Deploy no Kubernetes de ponta a ponta
+        run: |
+          kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' | base64 -d > /tmp/ca.crt
+          export K8S_SERVER=$(kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}')
+          export K8S_TOKEN=$(kubectl create token vvbuilder -n vvbuilder-e2e --duration 30m)
+          export K8S_CA_FILE=/tmp/ca.crt
+          python scripts/kubernetes_e2e.py
+
   # O contrato da API no VVPost (vvpost/, em .obk): spec e conector em dia, lint, e os cenários contra o orquestrador
   # num banco vazio (scripts/contrato.py). O CLI do VVPost vem do vvpost-community.
   contrato:

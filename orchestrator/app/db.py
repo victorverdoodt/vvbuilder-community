@@ -133,6 +133,8 @@ ALTER TABLE repos ADD COLUMN IF NOT EXISTS deploy_branches jsonb;
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS mobile_release jsonb;
 -- Deploy pelo GitHub Actions do próprio repositório ({workflow, staging, production, environment}, deploy_actions.py).
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS deploy_actions jsonb;
+-- Deploy no Kubernetes do cliente ({branch, imagem, staging: {cluster, namespace, deployment, container}, producao}, deploy_kubernetes.py).
+ALTER TABLE repos ADD COLUMN IF NOT EXISTS deploy_kubernetes jsonb;
 -- Clientes do VVBuilder do operador: cada um com o próprio VVCloud (endereço, login do agente no realm do cliente,
 -- robô do registro, chave da documentação) e o segredo do webhook (clients.py). config guarda o que não é segredo;
 -- secret, cifrado com VVBUILDER_SECRET_KEY, o resto. Repositório e job sem cliente usam a configuração única do .env.
