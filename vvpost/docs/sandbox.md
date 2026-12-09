@@ -130,6 +130,33 @@ portão, em `127.0.0.1`. No `auto` sem Docker, o worker avisa no log que roda se
 | `VVBUILDER_EGRESS_ALLOW` | — | Hosts a mais na saída |
 | `VVBUILDER_GATEWAY_ORIGINS` | — | Outra origem por provedor |
 
+### Ambiente por workspace (modo local)
+
+No modo local (uma pessoa, uma máquina, `TENANT_ENABLED=false`), o repositório pode pedir `"sandbox": "workspace"` no
+`vvbuilder.json` (`worker/vvbuilder_worker/workspace.py`). O que é caro de montar e não muda de um job para o outro fica
+numa pasta do repositório, `<WORKER_DATA>/workspace/<repo>`, montada no sandbox de cada job no mesmo caminho:
+
+| O que fica | Como |
+| --- | --- |
+| Caches de download | npm, Yarn, pnpm, pip, uv, NuGet, Go, Gradle, Maven, Cargo e o `XDG_CACHE_HOME` apontam para `cache/`, no lugar do `HOME` do job, que começa vazio. `node_modules` e `.venv` continuam na pasta do job: o que fica mais rápido é o download |
+| Navegadores | `PLAYWRIGHT_BROWSERS_PATH` aponta para `pw-browsers/`, com os links da imagem e o que um `playwright install` baixou |
+| Postgres | O cluster do `services.postgres` é criado uma vez (`pg/`) e ligado nos gates; o banco da rodada é apagado e criado de novo, e o cluster é desligado no fim. Uma trava (`flock`) dá o cluster a um job por vez: o outro usa um descartável, como antes |
+| Git | Um espelho da principal (`espelho.git`), que o clone de cada job usa como referência (`--reference-if-able --dissociate`): da origem vem só o que falta, e a pasta do job não depende do espelho |
+
+Cada job continua com a pasta dele (o worktree) e o contêiner dele, que reinicia antes de cada passo: nenhum processo
+passa de um job para outro nem do agente para os gates. O que fica são arquivos. Com o tenant ligado (vários clientes
+na mesma máquina) a opção é recusada com aviso no log e o job roda por job, porque a pasta é dividida entre os jobs do
+repositório.
+
+`sandbox.IDLE_S` não mexe na pasta: ele tira o contêiner parado, e a pasta fica para o próximo. A faxina de hora em hora
+apaga a pasta do repositório que nenhum job usou há `workspace.DIAS` dias (14), nunca com o Postgres dela em uso.
+
+Quanto se ganha depende de onde o tempo vai. `scripts/tempo_ambiente.py --url <orquestrador>` lê os logs dos últimos
+jobs e separa sandbox, preparo, serviços, preparação e subida da aplicação. Numa amostra local (contêiner Linux, sem o
+portão): `npm ci` do backoffice da Une Vie em 13,7 s com o cache vazio e 12,3 s com ele cheio; `pip install` do
+orquestrador em 11,4 s e 6,2 s; o Postgres em 0,59 s (initdb e subida) e 0,16 s reaproveitado. O ganho cresce quando o
+download passa pelo portão, quando há navegadores a baixar e em disco lento (Docker no WSL).
+
 ### Disco do worker
 
 O worker cuida do próprio disco (`worker/vvbuilder_worker/disco.py`), para ele não lotar com o tempo (o do PC do DW3

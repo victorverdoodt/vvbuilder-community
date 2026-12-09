@@ -45,6 +45,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from . import forma as forma_mod
+from . import workspace as workspace_mod
 from .util import child_env
 
 FILE = "vvbuilder.json"
@@ -94,6 +95,9 @@ class Manifest:
     # grava), "campo" e "falha_se" (os valores do campo que mandam o item ao Fixer, padrão nao_alcancado), "parado_s" e
     # "progresso" (o smoke que não progride falha antes do teto, passo_gates.smoke_do_gate)}, ou None.
     smoke: dict | None = None
+    # sandbox: "job" (o padrão, um sandbox por job) ou "workspace" (modo local: caches, navegadores e o banco do
+    # repositório ficam de pé entre os jobs, workspace.py).
+    sandbox: str = "job"
 
 
 def ler_smoke(raw: Any, onde: str, base: dict | None = None) -> dict:
@@ -261,6 +265,8 @@ def load(repo: str) -> Manifest:
     elif not isinstance(ccache, bool):
         raise ManifestError(f"{FILE}: ccache deve ser true, false ou {{\"basedir\": ...}}")
     smoke = ler_smoke(data["smoke"], FILE) if data.get("smoke") is not None else None
+    if data.get("sandbox", "job") not in ("job", "workspace"):
+        raise ManifestError(f'{FILE}: sandbox é "job" (o padrão, um por job) ou "workspace" (modo local, o ambiente fica entre os jobs)')
     return Manifest(
         test=step(data["test"], "test", 1200) if data.get("test") else None,
         app=step(app, "app") if app else None,
@@ -272,7 +278,7 @@ def load(repo: str) -> Manifest:
         source=FILE, forma=forma, grupos=grupos, grupos_paralelo=paralelo, preparar=preparar, ccache=bool(ccache),
         ccache_basedir=(ccache.get("basedir") or None) if isinstance(ccache, dict) else None,
         ccache_debug=bool(ccache.get("debug")) if isinstance(ccache, dict) else False,
-        oraculo=oraculo, smoke=smoke)
+        oraculo=oraculo, smoke=smoke, sandbox=str(data.get("sandbox", "job")))
 
 
 def describe(repo: str, workspace: str, cli: str) -> str:
@@ -351,15 +357,33 @@ class Context:
 class Postgres:
     """Um cluster descartável (initdb + pg_ctl) numa pasta temporária, numa porta livre, só nesta rodada."""
 
-    def __init__(self, database: str, log: Log):
+    def __init__(self, database: str, log: Log, workspace: bool = False):
         self.database = database
         self.log = log
         self.dir = tempfile.mkdtemp(prefix="vvbuilder-pg-")
         self.port = _free_port()
         self.password = secrets.token_urlsafe(18)
         self.bin = _pg_bin()
+        # "sandbox": "workspace" (workspace.py): o cluster do repositório, se nenhum outro gates o está usando.
+        self.ws = None
+        if workspace and os.environ.get(workspace_mod.ENV):
+            ws = workspace_mod.BancoDoWorkspace(os.environ[workspace_mod.ENV], database, self.bin, self.port, log)
+            if ws.tomar():
+                self.ws = ws
+            else:
+                log("[gates] o Postgres do workspace está com outro job: esta rodada usa um descartável")
 
     def start(self) -> None:
+        if self.ws is not None:
+            shutil.rmtree(self.dir, ignore_errors=True)
+            self.dir = self.ws.dir
+            try:
+                self.ws.start(self._run)
+            except Exception:
+                self.ws.stop()
+                raise
+            self.password = self.ws.password
+            return
         pwfile = os.path.join(self.dir, "pw")
         with open(pwfile, "w") as f:
             f.write(self.password)
@@ -373,6 +397,9 @@ class Postgres:
         self.log(f"[gates] Postgres descartável na porta {self.port} (banco {self.database})")
 
     def stop(self) -> None:
+        if self.ws is not None:
+            self.ws.stop()
+            return
         subprocess.run([os.path.join(self.bin, "pg_ctl"), "-D", os.path.join(self.dir, "data"), "-m", "immediate", "stop"],
                        capture_output=True, text=True)
         shutil.rmtree(self.dir, ignore_errors=True)
@@ -414,7 +441,7 @@ def start_services(manifest: Manifest, ctx: Context, log: Log) -> list[Postgres]
     started: list[Postgres] = []
     try:
         if "postgres" in manifest.services:
-            pg = Postgres(str(manifest.services["postgres"].get("database", "app")), log)
+            pg = Postgres(str(manifest.services["postgres"].get("database", "app")), log, manifest.sandbox == "workspace")
             pg.start()
             started.append(pg)
             ctx.values.update(pg.values())
