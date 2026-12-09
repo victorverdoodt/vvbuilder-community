@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from . import agent_keys, assumir, budget, cotas, db, diagnostico, extensoes, limites, esteira, metrics, observability, parada, passagem, projetos, replicas, roteador, saidas, tickets
-from . import conducao
+from . import conducao, notas_diff
 from .api_worker import PRIORITY
 
 router = APIRouter()
@@ -34,6 +34,8 @@ class Decision(BaseModel):
     note: str = Field(default="", max_length=2000)
     # Pedir mudança: não aprova nem recusa; a nota vai para o Fixer e a mudança volta para a revisão.
     changes: bool = False
+    # Notas presas a uma linha do diff (notas_diff.py): com o pedir mudança, cada uma vai ao Fixer, pelo canal quando ligado.
+    notas: list[notas_diff.NotaDiff] = Field(default_factory=list, max_length=notas_diff.NOTAS_MAX)
 
 
 
@@ -252,14 +254,17 @@ def job_logs(job_id: int, step: str, after: int = 0):
 
 @router.post("/api/jobs/{job_id}/decision")
 def decide(job_id: int, body: Decision):
+    """Aprovar, recusar ou pedir mudança no job que aguarda aprovação. O pedido de mudança leva o comentário ou notas
+    presas a uma linha do diff (notas: arquivo, linha, lado, texto e o trecho lido); cada nota vai ao Fixer e, com o
+    mecanismo canal, vira uma mensagem aberta para ele, como os achados do Revisor (notas_diff.py)."""
     job = db.one("SELECT status FROM jobs WHERE id = %s", job_id)
     if job is None:
         raise HTTPException(404)
     if job["status"] != "awaiting_approval":
         raise HTTPException(409, "O job não está aguardando aprovação.")
     assumir.exigir_livre(job_id)
-    if body.changes and (body.approved or len(body.note.strip()) < 3):
-        raise HTTPException(400, "Pedir mudança precisa do comentário com o que mudar (e não aprova).")
+    if body.changes and (body.approved or (len(body.note.strip()) < 3 and not body.notas)):
+        raise HTTPException(400, "Pedir mudança precisa do comentário ou de uma nota no diff com o que mudar (e não aprova).")
     conducao.start(job_id, body.model_dump())
     return {"ok": True}
 

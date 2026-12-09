@@ -1,11 +1,26 @@
 openbackend 1 decide
 
 flow vvbuilder.decide "Decide" extends=vvbuilder order=115
+  description |
+    Aprovar, recusar ou pedir mudança no job que aguarda aprovação. O pedido de mudança leva o comentário ou notas
+    presas a uma linha do diff (notas: arquivo, linha, lado, texto e o trecho lido); cada nota vai ao Fixer e, com o
+    mecanismo canal, vira uma mensagem aberta para ele, como os achados do Revisor (notas_diff.py).
   node request "Request" type=request
-    request method=POST url=/api/jobs/{job_id}/decision body={"approved":true,"by":"painel","changes":false,"note":""}
+    request method=POST url=/api/jobs/{job_id}/decision
+      body approved=true by=painel changes=false notas=[{"arquivo":"string","lado":"proposta","linha":1,"texto":"string","trecho":""}] note=""
       bodySchema: Decision
   example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
     schema: any
   example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
     schema: HTTPValidationError
-  source operation="POST /api/jobs/{job_id}/decision" hash=f03f1cc4c196162f operationId=decide
+  source operation="POST /api/jobs/{job_id}/decision" hash=0ed7d7b663f5d67d operationId=decide
+  scenario nota_no_diff_job_inexistente "Pedir mudança só com uma nota no diff, em job que não existe: 404"
+    overrides
+      pathParams job_id="999999"
+      body approved=false by=vvpost changes=true note="" notas=[{"arquivo":"src/a.js","linha":12,"lado":"proposta","texto":"trate o 404","trecho":"return null"}]
+    assert target=status operator=equals expected=404
+  scenario nota_linha_zero "Nota no diff com linha 0: 422"
+    overrides
+      pathParams job_id="999999"
+      body approved=false changes=true notas=[{"arquivo":"src/a.js","linha":0,"texto":"x"}]
+    assert target=status operator=equals expected=422

@@ -1,0 +1,9 @@
+openbackend 1 NotaDiff
+
+schema description="Uma nota presa a uma linha do diff: `proposta` é o lado novo (a linha no arquivo do job), `base` o de antes." required=["arquivo","linha","texto"] title=NotaDiff type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"c250e1bf3c658203"}
+  properties
+    arquivo maxLength=500 minLength=1 title=Arquivo type=string
+    lado default=proposta title=Lado type=string
+    linha maximum=10000000 minimum=1 title=Linha type=integer
+    texto maxLength=2000 minLength=1 title=Texto type=string
+    trecho default="" maxLength=400 title=Trecho type=string
