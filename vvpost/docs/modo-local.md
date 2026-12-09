@@ -85,7 +85,11 @@ VVPost com `vvpost.repo` nas páginas de plugin):
    empacotado num bundle só com o que o workspace não tem (`PUT /api/worker/jobs/{id}/vvpost/previa`; a última fica, e
    o job a marca em `result.previa_vvpost`). Com o job aguardando aprovação, **Revisar no painel Git** no VVPost traz a
    prévia (`GET /api/jobs/{id}/vvpost/previa`, em partes) para uma ref escondida do workspace e abre o diff no painel Git,
-   com aprovar, pedir mudança e recusar. A falha da prévia nunca derruba o passo.
+   com aprovar, pedir mudança e recusar. A falha da prévia nunca derruba o passo. No diff, clicar no número de uma linha
+   abre uma nota presa a ela; as notas vão com a decisão (`notas` em `POST /api/jobs/{id}/decision`: arquivo, linha,
+   lado e o trecho lido) e bastam para pedir mudança sem o comentário. O Fixer recebe cada nota com o arquivo e a linha
+   no pedido e, com o mecanismo `canal`, como uma mensagem aberta da pessoa para ele, pelo mesmo caminho dos achados do
+   Revisor: ele responde resolvida ou contestada, e a revisão seguinte confere cada nota (`notas_diff.py`).
 4. Na entrega, a branch `vvbuilder/job-<id>` fica no bare e volta ao orquestrador num bundle só com o que o job fez. A
    página traz a branch para o workspace (`GET /api/jobs/{id}/vvpost`), sem trocar a branch atual nem mexer nos
    arquivos. O push e o PR ficam com você, pelo painel Git do VVPost.

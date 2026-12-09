@@ -901,6 +901,14 @@
             "title": "Changes",
             "type": "boolean"
           },
+          "notas": {
+            "items": {
+              "$ref": "#/components/schemas/NotaDiff"
+            },
+            "maxItems": 50,
+            "title": "Notas",
+            "type": "array"
+          },
           "note": {
             "default": "",
             "maxLength": 2000,
@@ -1662,6 +1670,47 @@
           "texto"
         ],
         "title": "Nota",
+        "type": "object"
+      },
+      "NotaDiff": {
+        "description": "Uma nota presa a uma linha do diff: `proposta` é o lado novo (a linha no arquivo do job), `base` o de antes.",
+        "properties": {
+          "arquivo": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Arquivo",
+            "type": "string"
+          },
+          "lado": {
+            "default": "proposta",
+            "title": "Lado",
+            "type": "string"
+          },
+          "linha": {
+            "maximum": 10000000.0,
+            "minimum": 1.0,
+            "title": "Linha",
+            "type": "integer"
+          },
+          "texto": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Texto",
+            "type": "string"
+          },
+          "trecho": {
+            "default": "",
+            "maxLength": 400,
+            "title": "Trecho",
+            "type": "string"
+          }
+        },
+        "required": [
+          "arquivo",
+          "linha",
+          "texto"
+        ],
+        "title": "NotaDiff",
         "type": "object"
       },
       "Note": {
@@ -8892,6 +8941,7 @@
     },
     "/api/jobs/{job_id}/decision": {
       "post": {
+        "description": "Aprovar, recusar ou pedir mudança no job que aguarda aprovação. O pedido de mudança leva o comentário ou notas\npresas a uma linha do diff (notas: arquivo, linha, lado, texto e o trecho lido); cada nota vai ao Fixer e, com o\nmecanismo canal, vira uma mensagem aberta para ele, como os achados do Revisor (notas_diff.py).",
         "operationId": "decide",
         "parameters": [
           {

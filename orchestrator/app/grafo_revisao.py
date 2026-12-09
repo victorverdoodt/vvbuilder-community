@@ -6,7 +6,7 @@ import os
 import re
 import time
 
-from . import cotas, db, delegacao, esteira, esteira_nova, github, graph, guia_revisao, memory, regua, roteador
+from . import cotas, db, delegacao, esteira, esteira_nova, github, graph, guia_revisao, memory, notas_diff, regua, roteador
 
 
 # O passo de evidência não tem agente (o diff, a documentação e a mídia): falhou depois dos gates aprovados, é o worker ou
@@ -576,10 +576,8 @@ def review(state: graph.State) -> graph.State:
     db.event(job["id"], "step", "review: aguardando aprovação humana no painel", "review")
     decision = graph.interrupt({"score": state["score"], "gates_ok": state["gates"].get("ok")})
     if decision.get("changes") and not decision.get("approved"):
-        note = str(decision.get("note") or "").strip()
-        db.event(job["id"], "info", f"Mudança pedida por {decision.get('by', '?')}: {note}. Vai para o Fixer (conta como uma rodada de correção).")
-        return {"approval": decision, "human_changes": note, "human_review": True,
-                "pedidos_humanos": [*(state.get("pedidos_humanos") or []), {"by": decision.get("by"), "nota": note}][-regua.PEDIDOS_MAX:]}
+        # A nota geral e as notas na linha do diff (notas_diff.py), pelo canal quando ligado.
+        return notas_diff.pedido_de_mudanca(job, ticket, decision, state)
     db.event(job["id"], "info", f"{'Aprovado' if decision.get('approved') else 'Recusado'} por {decision.get('by', '?')}" + (f": {decision['note']}" if decision.get("note") else ""))
     return {"approval": decision}
 
