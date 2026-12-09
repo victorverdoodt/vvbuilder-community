@@ -184,7 +184,11 @@ def concluir(conversa: dict, texto: str | None, patch: str | None = None) -> Non
         anexos = []
         if cr.get("delegacao"):
             if patch and patch.strip():
-                anexos = [canal.guardar(patch.encode(), f"tarefa-{msg_id}.patch", "codigo")["sha256"]]
+                try:
+                    anexos = [canal.guardar(patch.encode(), f"tarefa-{msg_id}.patch", "codigo")["sha256"]]
+                except Exception as e:  # noqa: BLE001 - sem onde guardar o diff, o resumo ainda volta a quem delegou
+                    db.log("canal", f"conversa #{conversa['id']}: o diff da tarefa #{msg_id} não foi guardado: {e}", "warn")
+                    texto = f"{texto.strip()}\n\n(O diff não foi guardado no canal: {e}. As mudanças estão na conversa #{conversa['id']}.)"
             else:
                 texto = f"{texto.strip()}\n\n(A tarefa não mudou nenhum arquivo.)"
         canal.responder_como(job_id, msg_id, para, texto.strip(), anexos)
