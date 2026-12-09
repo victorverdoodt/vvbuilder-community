@@ -2850,6 +2850,78 @@
         "title": "Repasse",
         "type": "object"
       },
+      "RepoGitlab": {
+        "properties": {
+          "client": {
+            "anyOf": [
+              {
+                "maxLength": 41,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client"
+          },
+          "connection_id": {
+            "title": "Connection Id",
+            "type": "integer"
+          },
+          "issues_label": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "vvbuilder",
+            "title": "Issues Label"
+          },
+          "projeto": {
+            "examples": [
+              "acme/api"
+            ],
+            "maxLength": 200,
+            "pattern": "^[\\w.-]+(/[\\w.-]+)+$",
+            "title": "Projeto",
+            "type": "string"
+          },
+          "vvpost_environment": {
+            "default": "vvbuilder",
+            "maxLength": 100,
+            "title": "Vvpost Environment",
+            "type": "string"
+          },
+          "vvpost_project": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vvpost Project"
+          },
+          "vvpost_workspace": {
+            "default": "vvpost",
+            "maxLength": 200,
+            "title": "Vvpost Workspace",
+            "type": "string"
+          }
+        },
+        "required": [
+          "connection_id",
+          "projeto"
+        ],
+        "title": "RepoGitlab",
+        "type": "object"
+      },
       "RepoInput": {
         "properties": {
           "client": {
@@ -12059,6 +12131,43 @@
           }
         },
         "summary": "Add Repo"
+      }
+    },
+    "/api/repos/gitlab": {
+      "post": {
+        "description": "Cadastra um projeto do GitLab como repositório de código: confere na API que o token o vê e pode escrever.",
+        "operationId": "cadastrar_gitlab",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepoGitlab"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cadastrar Gitlab"
       }
     },
     "/api/repos/vvpost": {

@@ -51,10 +51,11 @@ def git(args: list[str], cwd: str, auth: dict | None = None) -> str:
 
 
 def git_auth(repo: dict) -> dict[str, str]:
-    """O token do passo vai num cabeçalho só para o processo do git: nada no .git/config nem na URL."""
+    """O token do passo vai num cabeçalho só para o processo do git: nada no .git/config nem na URL. O usuário é o do
+    GitHub (x-access-token) ou o que o orquestrador manda (oauth2 no GitLab)."""
     if not repo.get("token"):
         return {}
-    basic = base64.b64encode(f"x-access-token:{repo['token']}".encode()).decode()
+    basic = base64.b64encode(f"{repo.get('auth_user') or 'x-access-token'}:{repo['token']}".encode()).decode()
     return {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.extraHeader", "GIT_CONFIG_VALUE_0": f"Authorization: Basic {basic}",
             "GIT_TERMINAL_PROMPT": "0"}
 
