@@ -7,7 +7,7 @@ import re
 import shutil
 import subprocess
 
-from . import entrada, midia, sandbox, screenshots, steps, trem
+from . import entrada, midia, sandbox, screenshots, steps, trem, workspace
 
 
 # ---------------------------------------------------------------- repositórios
@@ -89,7 +89,10 @@ def workdir(task: dict) -> str:
         os.makedirs(base, exist_ok=True)
         if cfg["kind"] != "bench" and not steps.git(["ls-remote", "--heads", url], base, cfg).strip():
             steps.start_empty(url, cfg, log=lambda line: print(f"[worker] job {job['id']}: {line}", flush=True))
-        steps.git(["clone", "-q", "--branch", cfg["default_branch"], url, repo], base, cfg)
+        # "sandbox": "workspace" (workspace.py): o clone usa o espelho do repositório e só busca da origem o que falta.
+        ref = workspace.espelho(cfg["name"], url, steps.git, cfg) if (
+            cfg["kind"] not in ("bench", "local", "vvpost") and workspace.local() and os.path.isdir(workspace.pasta(cfg["name"]))) else None
+        steps.git(["clone", "-q", *(["--reference-if-able", ref, "--dissociate"] if ref else []), "--branch", cfg["default_branch"], url, repo], base, cfg)
         if steps.branch(job) != f"vvbuilder/job-{job['id']}":
             # Continuação (orchestrator conversa.py): a pasta parte da branch do job anterior, e a entrega vai para ela,
             # no mesmo PR.
