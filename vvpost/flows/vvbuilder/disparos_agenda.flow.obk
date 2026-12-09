@@ -1,0 +1,14 @@
+openbackend 1 disparos_agenda
+
+flow vvbuilder.disparos_agenda "Disparos Agenda" description="Os últimos disparos: o job criado ou o motivo do pulo (disjuntor, estado desconhecido, anterior rodando)." extends=vvbuilder order=242
+  node request "Request" type=request
+    request method=GET url=/api/agendas/{source_id}/disparos query={"limite":"50"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/agendas/{source_id}/disparos" hash=acbc02863d7576d5 operationId=disparos_agenda
+  scenario inexistente "Agenda que não existe: 404"
+    overrides
+      pathParams source_id="999999"
+    assert target=status operator=equals expected=404

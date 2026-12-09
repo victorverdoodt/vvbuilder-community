@@ -24,8 +24,8 @@ Victor, 09/12, item 4 dos aprendizados do Orca. Três regras:
    acaba sem ter começado o trabalho: o worker morreu (com prova) até INICIO_S depois de pegar o passo, a credencial do
    repositório falhou no claim, ou o passo falhou com erro de infraestrutura (o worker marca "infraestrutura:") até
    INICIO_S depois. A recusa do provedor (cota, roteador) e o erro do código do job não contam. A cadeia é o item do
-   projeto (as tentativas do item, de job em job) ou o job fora de projeto; o passo é a chave sem os sufixos de
-   repetição (-c2 da cota, -t1 do teto de turnos). Aberto, o passo da fila falha, o grafo não despacha nada da cadeia
+   projeto (as tentativas do item, de job em job), a agenda (os disparos dela, agenda.py) ou o job fora de projeto; o
+   passo é a chave sem os sufixos de repetição (-c2 da cota, -t1 do teto de turnos). Aberto, o passo da fila falha, o grafo não despacha nada da cadeia
    (exigir_fechado), o item do projeto para e o job parado escala para o dono. Reabre: o Retomar do job no painel, o
    Retomar do projeto ou POST /api/disjuntores/{id}/reabrir. O Retomar automático do job parado não reabre.
 
@@ -92,9 +92,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS disjuntores_aberto ON disjuntores (cadeia) WHE
 # ------------------------------------------------------------------ a cadeia
 
 def sql_cadeia(j: str) -> str:
-    """A cadeia do job em SQL: o item do projeto (ticket.external_id) ou o próprio job."""
+    """A cadeia do job em SQL: o item do projeto (ticket.external_id), a agenda (agenda-<id>) ou o próprio job."""
     return (f"(CASE WHEN {j}.ticket->>'kind' = 'projeto' AND coalesce({j}.ticket->>'external_id', '') <> '' "
-            f"THEN {j}.ticket->>'external_id' ELSE 'job-' || {j}.id END)")
+            f"THEN {j}.ticket->>'external_id' "
+            # Os jobs de uma agenda (agenda.py) são uma cadeia só: o disjuntor aberto para os disparos seguintes.
+            f"WHEN {j}.ticket->>'kind' = 'agenda' AND coalesce({j}.ticket->>'source_id', '') <> '' "
+            f"THEN 'agenda-' || ({j}.ticket->>'source_id') ELSE 'job-' || {j}.id END)")
 
 
 def cadeia(job_id: int) -> str:

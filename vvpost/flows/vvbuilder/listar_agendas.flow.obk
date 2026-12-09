@@ -1,0 +1,9 @@
+openbackend 1 listar_agendas
+
+flow vvbuilder.listar_agendas "Listar Agendas" description="As agendas, com a próxima volta, o último disparo e o disjuntor aberto da cadeia delas." extends=vvbuilder order=235
+  node request "Request" type=request request={"method":"GET","url":"/api/agendas"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/agendas" hash=acae266281a7b7dc operationId=listar_agendas
+  scenario vazio "Banco vazio: nenhuma agenda"
+    assert target=status operator=equals expected=200

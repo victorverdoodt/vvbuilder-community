@@ -98,6 +98,7 @@ ENGENHARIA = {
     "alerta_parado.py": "TICK_S SEM_EVENTO_MIN TENTATIVAS_MAX ESPACO_MIN WORKER_ESPERA_MIN REINICIOS_MAX JANELA_RECUPERACAO_H JANELA_FALHA_H",
     "recuperacao_worker.py": "SUMIU_H",
     "parada.py": "INICIO_S FALHAS_DISJUNTOR",
+    "agenda.py": "TICK_S",
     "tique.py": "EXECUTORES RAPIDAS RAPIDA_S TRILHA_MAX ESPERA_EVENTO_S ESPERA_LIDER_S",
     "github.py": "TOKEN_FOLGA_S",
     "grafo_despacho.py": "ROTEADOR_TENTATIVAS COTA_ESPERA_S COTA_ESPERA_MAX_S",
@@ -178,7 +179,7 @@ TABELAS_ENGENHARIA = ("db.py:DEFAULT_SETTINGS decisoes_ao_vivo.py:PONTOS esteira
                       "github.py:ESPERAS_MERGE nucleo_esteira.py:OPERACIONAIS observability.py:PRICES "
                       "projetos_conducao.py:ALERTAS_GASTO protocolo.py:TETO sintetico_busca.py:ESPACO "
                       "sintetico_busca.py:RODADAS sintetico_tokens.py:PRECO triagem.py:_MORTO "
-                      "contexto/orcamento.py:DEGRAUS_VARIAVEL contexto/orcamento.py:DEGRAUS_INTEIRO")
+                      "contexto/orcamento.py:DEGRAUS_VARIAVEL contexto/orcamento.py:DEGRAUS_INTEIRO agenda.py:LIMITES")
 TABELAS_NUCLEO = ("condutancia.py:PRIOR_PRIMEIRO condutancia.py:PRIOR_OUTROS condutancia.py:BENCH "
                   "estimadores.py:TURNOS estimadores.py:DURACAO estimadores.py:ORCAMENTO estimadores.py:MCP "
                   "estimadores.py:CATALOGO")

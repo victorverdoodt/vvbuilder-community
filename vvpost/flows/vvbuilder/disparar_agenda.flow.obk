@@ -1,0 +1,15 @@
+openbackend 1 disparar_agenda
+
+flow vvbuilder.disparar_agenda "Disparar Agenda" description="Dispara fora do horário, com as mesmas regras (o disjuntor e o desconhecido valem)." extends=vvbuilder order=241
+  node request "Request" type=request
+    request method=POST url=/api/agendas/{source_id}/disparar body={"por":"manual"}
+      bodySchema: any json{"anyOf":[{"$ref":"schema:QuemDispara"},{"type":"null"}],"title":"Body"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/agendas/{source_id}/disparar" hash=d96133bdbd9c3a88 operationId=disparar_agenda
+  scenario inexistente "Agenda que não existe: 404"
+    overrides
+      pathParams source_id="999999"
+    assert target=status operator=equals expected=404

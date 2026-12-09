@@ -89,11 +89,32 @@ Três regras (`orchestrator/app/parada.py`, vindas do Orca):
 - **Três falhas de início na mesma cadeia abrem um disjuntor que só a pessoa reabre.** Falha de início é a tentativa
   que acaba antes de `parada.INICIO_S` (300 s) depois do claim, por morte provada do worker ou erro de
   infraestrutura (o worker marca `infraestrutura:`), ou a credencial do repositório que falha no claim. A cota do
-  provedor e o erro do código do job não contam. A cadeia é o item do projeto (de job em job) ou o job; o passo ignora
+  provedor e o erro do código do job não contam. A cadeia é o item do projeto (de job em job), a agenda (os disparos dela) ou o job; o passo ignora
   os sufixos de repetição (`-c2`, `-t1`). Aberto, nada da cadeia é despachado, o item do projeto para e o job parado
   escala para o dono. Reabrem: o Retomar do job no painel, o Retomar do projeto ou
   `POST /api/disjuntores/{id}/reabrir`; o Retomar automático do job parado não reabre. `GET /api/disjuntores` lista os
   abertos.
+
+### Jobs agendados
+
+Uma agenda é um prompt com uma expressão cron num repositório, que vira job pela entrada de tickets
+(`orchestrator/app/agenda.py`): no horário, o líder cria o job pelo mesmo caminho das issues, com as regras da aba
+"Agentes e regras" e o grafo de sempre. Serve o que ninguém abre como issue: as dependências à noite e a varredura de
+testes instáveis (`GET /api/agendas/modelos` traz os dois, que nunca pulam um teste para ficar verde).
+
+- **Cron de cinco campos** no fuso da agenda (padrão `America/Sao_Paulo`), com listas, faixas, passos e os atalhos
+  `@hourly`, `@daily`, `@nightly` (03:00), `@weekly` e `@monthly`. `GET /api/agendas/cron?expr=` mostra as próximas
+  voltas antes de gravar.
+- **Uma volta, um job.** O horário vencido é o `external_id` do ticket (`agenda:AAAA-MM-DDTHH:MM`), então a mesma volta
+  não cria dois jobs nem com duas réplicas. Horários perdidos com o orquestrador fora viram um disparo só; criar,
+  mudar o cron ou religar a agenda conta a próxima volta a partir de agora.
+- **O disparo respeita a recuperação só com prova.** A agenda pula, e registra o motivo em
+  `GET /api/agendas/{id}/disparos`, quando o disjuntor da cadeia dela está aberto (os jobs da agenda são a cadeia
+  `agenda-<id>`: três falhas de início seguidas param os disparos até a pessoa reabrir), quando um passo de um job dela
+  está em estado desconhecido, e quando o job do disparo anterior ainda não terminou. `POST /api/agendas/{id}/disparar`
+  dispara fora do horário com as mesmas regras (409 com o motivo quando pula).
+
+As rotas: `GET`/`POST /api/agendas`, `PATCH`/`DELETE /api/agendas/{id}`. Apagar a agenda mantém os jobs que ela criou.
 
 ### Vigia local do worker
 
