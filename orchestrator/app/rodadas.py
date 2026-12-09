@@ -74,6 +74,8 @@ def voltar(job_id: int, task_key: str, body: Pedido | None = None):
         raise HTTPException(404)
     if job["status"] not in VOLTA:
         raise HTTPException(409, "Só um job parado nos gates, que falhou ou que espera aprovação volta a uma rodada.")
+    from . import assumir
+    assumir.exigir_livre(job_id)
     r = db.one("SELECT base, ref, patch, merge_head FROM job_rodadas WHERE job_id = %s AND task_key = %s", job_id, task_key)
     if r is None:
         raise HTTPException(404, f"A rodada {task_key} não está guardada neste job.")

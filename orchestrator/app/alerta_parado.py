@@ -299,10 +299,11 @@ def _jobs() -> list[dict]:
                              ORDER BY t.status = 'running' DESC LIMIT 1) AS passo,
                            j.updated_at < (SELECT em FROM alertas_job_inicio) AS de_antes
                     FROM jobs j
-                    WHERE (j.status = ANY(%s) AND j.updated_at > now() - make_interval(hours => %s))
+                    -- O job com uma pessoa no terminal (assumir.py) não é parado: o que valer é o que ela devolver.
+                    WHERE NOT (j.result ? 'assumido') AND ((j.status = ANY(%s) AND j.updated_at > now() - make_interval(hours => %s))
                        OR j.status IN ('budget_exceeded', 'awaiting_approval', 'running')
                        OR (j.status IN ('paused', 'queued') AND j.result ? 'esperar_nota')
-                       OR j.id IN (SELECT job_id FROM alertas_job WHERE voltou_em IS NULL)
+                       OR j.id IN (SELECT job_id FROM alertas_job WHERE voltou_em IS NULL))
                     ORDER BY j.id""", PREFIXO + "%", list(FALHAS), JANELA_FALHA_H)
 
 

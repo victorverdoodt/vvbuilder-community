@@ -1,0 +1,8 @@
+openbackend 1 Devolucao
+
+schema required=["versao","base"] title=Devolucao type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"1c88cc376387e461"}
+  properties
+    base maxLength=64 minLength=7 title=Base type=string
+    patch default="" title=Patch type=string
+    por default=terminal maxLength=120 title=Por type=string
+    versao maxLength=64 minLength=1 title=Versao type=string

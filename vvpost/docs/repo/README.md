@@ -21,7 +21,7 @@ Planner → Coder → **Gates** ⇄ Fixer → Evidências → **Revisor** → Sc
 | Evidências | sandbox do job | O diff, a documentação gerada pelo VVPost e as capturas de tela da rodada que passou. |
 | Revisor | sandbox do job, com outra CLI | Um agente que não escreveu o código lê o diff contra a issue. Achado bloqueante volta para o Fixer. |
 | Score | orquestrador | Confiança pelos gates, rodadas de correção, tamanho, contrato e achados do Revisor. |
-| Revisão | você | Aprovar, recusar ou pedir mudança (volta ao Fixer e passa de novo pelos gates). |
+| Revisão | você | Aprovar, recusar, pedir mudança (volta ao Fixer e passa de novo pelos gates) ou assumir o job no terminal (`scripts/assumir.py`: a sua CLI abre com o que os agentes fizeram, e o que você devolver passa pelos gates). |
 | Entrega | worker | Commit no branch `vvbuilder/job-<n>` e o PR, com as evidências no corpo. |
 
 O sandbox do job é um contêiner só daquele job, sem chaves e sem internet: a saída passa pelo portão do worker.
