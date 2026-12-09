@@ -3,6 +3,8 @@ dele, sem GitHub App. A página do plugin vvpost-vvbuilder manda o histórico co
 (vvpost.repo.send, em partes de base64) para POST /api/repos/{nome}/vvpost; o worker aplica os bundles no repositório
 bare dele antes de cada passo (worker repo_vvpost.py). Na entrega, o worker devolve a branch do job num bundle, que a
 página traz para o workspace por GET /api/jobs/{id}/vvpost (vvpost.repo.receive); o push fica com quem usa o VVPost.
+Antes da entrega, a cada gates, o worker manda a prévia (o que o job fez até ali, sem mexer na pasta dele): o VVPost a
+mostra no painel Git (review do plugin) para a pessoa ler o diff antes de aprovar, por GET /api/jobs/{id}/vvpost/previa.
 """
 
 from __future__ import annotations
@@ -44,6 +46,14 @@ CREATE TABLE IF NOT EXISTS job_bundles (
   job_id int PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
   branch text NOT NULL,
   head text NOT NULL,
+  data bytea NOT NULL,
+  criado_em timestamptz NOT NULL DEFAULT now()
+);
+-- A prévia do job antes da aprovação (a cada gates): um commit do que o job fez até ali, sobre a principal.
+CREATE TABLE IF NOT EXISTS job_previas (
+  job_id int PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+  head text NOT NULL,
+  base text NOT NULL,
   data bytea NOT NULL,
   criado_em timestamptz NOT NULL DEFAULT now()
 );
@@ -167,6 +177,21 @@ def devolver_bundle_job(job_id: int, part: int = 0):
             "data": base64.b64encode(bytes(pedaco["d"])).decode()}
 
 
+@router.get("/api/jobs/{job_id}/vvpost/previa")
+def devolver_previa_job(job_id: int, part: int = 0):
+    """A prévia do job num bundle, em partes de base64 (o review do VVPost): o que o job fez até os últimos gates, para a
+    pessoa ler o diff no painel Git antes de aprovar. O commit da prévia fica numa ref só dela, nunca numa branch."""
+    row = db.one("SELECT head, base, length(data) AS n, criado_em FROM job_previas WHERE job_id = %s", job_id)
+    if not row:
+        raise HTTPException(404, f"O job #{job_id} ainda não tem prévia (ela chega depois dos gates).")
+    partes = max(1, -(-row["n"] // PARTE))
+    if part < 0 or part >= partes:
+        raise HTTPException(400, f"part vai de 0 a {partes - 1}")
+    pedaco = db.one("SELECT substring(data FROM %s FOR %s) AS d FROM job_previas WHERE job_id = %s", part * PARTE + 1, PARTE, job_id)
+    return {"parts": partes, "part": part, "head": row["head"], "base": row["base"], "em": row["criado_em"],
+            "data": base64.b64encode(bytes(pedaco["d"])).decode()}
+
+
 # ---------------------------------------------------------------- o worker
 
 @router.get("/api/worker/repos/{nome}/bundles")
@@ -199,3 +224,20 @@ async def guardar_bundle_job(job_id: int, request: Request, branch: str, head: s
             ON CONFLICT (job_id) DO UPDATE SET branch = EXCLUDED.branch, head = EXCLUDED.head, data = EXCLUDED.data, criado_em = now()""",
          job_id, branch, head, dados)
     return {"job": job_id, "bytes": len(dados)}
+
+
+@router.put("/api/worker/jobs/{job_id}/vvpost/previa")
+async def guardar_previa_job(job_id: int, request: Request, head: str, base: str, _who: str | None = Depends(worker_auth)):
+    """A prévia do job (worker repo_vvpost.previa, a cada gates): a última fica, e o job diz qual é em result.previa_vvpost."""
+    if not SHA.match(head) or not re.match(r"^[\w./-]{1,100}$", base):
+        raise HTTPException(400, "head ou base inválido")
+    dados = await request.body()
+    if not dados or len(dados) > MAX_PARTES * PARTE:
+        raise HTTPException(400, "bundle vazio ou maior que 512 MB")
+    if not db.one("SELECT id FROM jobs WHERE id = %s", job_id):
+        raise HTTPException(404, f"job #{job_id} não existe")
+    db.q("""INSERT INTO job_previas (job_id, head, base, data) VALUES (%s, %s, %s, %s)
+            ON CONFLICT (job_id) DO UPDATE SET head = EXCLUDED.head, base = EXCLUDED.base, data = EXCLUDED.data, criado_em = now()""",
+         job_id, head, base, dados)
+    db.merge_result(job_id, {"previa_vvpost": {"head": head, "base": base, "bytes": len(dados)}})
+    return {"job": job_id, "head": head, "bytes": len(dados)}

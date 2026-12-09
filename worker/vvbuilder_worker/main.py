@@ -291,6 +291,11 @@ def execute(task: dict) -> None:
             chaves = task.get("_cache_chaves") or {}
         if step == "deliver":
             result = repo_vvpost.entregar(task, result, api_bytes, log)  # a branch volta ao VVPost pelo orquestrador
+        if step == "gates":
+            try:
+                repo_vvpost.previa(task, api_bytes, log)  # o diff para a revisão no painel Git do VVPost
+            except Exception as e:  # noqa: BLE001 - a prévia nunca derruba o passo
+                log(f"[vvpost] a prévia para o VVPost não foi: {e}")
         if step == "gates" and chaves:
             cache_gates.gravar(chaves, result, int(task["job"]["id"]))
         conta = oraculo.resumo_do_job(int(task["job"]["id"]))

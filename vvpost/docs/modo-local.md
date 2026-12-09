@@ -80,7 +80,13 @@ VVPost com `vvpost.repo` nas páginas de plugin):
 2. Antes de cada passo de um job desse repositório, o worker aplica os bundles novos no repositório bare dele
    (`/data/repos/<nome>.git`), e o job clona dali como de um repositório local. Sem nenhum bundle, o passo para e diz
    para mandar o repositório pela página.
-3. Na entrega, a branch `vvbuilder/job-<id>` fica no bare e volta ao orquestrador num bundle só com o que o job fez. A
+3. A cada gates, o worker manda a prévia: o que o job fez até ali (os commits e a pasta, como a entrega commitaria, sem a
+   mídia das evidências) num commit sobre o HEAD, montado num index à parte, sem mexer na pasta nem na branch do job, e
+   empacotado num bundle só com o que o workspace não tem (`PUT /api/worker/jobs/{id}/vvpost/previa`; a última fica, e
+   o job a marca em `result.previa_vvpost`). Com o job aguardando aprovação, **Revisar no painel Git** no VVPost traz a
+   prévia (`GET /api/jobs/{id}/vvpost/previa`, em partes) para uma ref escondida do workspace e abre o diff no painel Git,
+   com aprovar, pedir mudança e recusar. A falha da prévia nunca derruba o passo.
+4. Na entrega, a branch `vvbuilder/job-<id>` fica no bare e volta ao orquestrador num bundle só com o que o job fez. A
    página traz a branch para o workspace (`GET /api/jobs/{id}/vvpost`), sem trocar a branch atual nem mexer nos
    arquivos. O push e o PR ficam com você, pelo painel Git do VVPost.
 

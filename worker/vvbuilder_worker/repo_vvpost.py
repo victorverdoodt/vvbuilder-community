@@ -1,18 +1,20 @@
 """Repositório que vem do VVPost (kind "vvpost"; orquestrador repo_vvpost.py): o workspace aberto no VVPost manda o
 histórico em bundles do Git, e o worker aplica cada um, na ordem, no repositório bare local /data/repos/<nome>.git antes
 do passo (como um repositório "local"). Na entrega, a branch do job volta ao orquestrador num bundle, que a página do
-plugin traz para o workspace. Nada aqui usa token do GitHub: o push é de quem usa o VVPost.
+plugin traz para o workspace. Antes dela, a cada gates, vai a prévia (o que o job fez até ali), para a pessoa ler o diff
+no painel Git do VVPost antes de aprovar. Nada aqui usa token do GitHub: o push é de quem usa o VVPost.
 """
 
 from __future__ import annotations
 
 import fcntl
 import os
+import subprocess
 import tempfile
 import urllib.parse
 from typing import Callable
 
-from . import steps
+from . import midia, steps
 
 # O último bundle aplicado fica dentro do bare: a próxima vez pede só os que vieram depois.
 MARCA = "vvpost-bundle"
@@ -86,3 +88,52 @@ def entregar(task: dict, result: dict, api_bytes: Callable, log: Callable[[str],
     api_bytes("PUT", f"/jobs/{task['job']['id']}/vvpost?{urllib.parse.urlencode({'branch': branch, 'head': head})}", dados)
     log(f"[vvpost] {branch} @ {head[:10]} pronto para o VVPost trazer ({len(dados)} bytes)")
     return {**result, "vvpost": {"branch": branch, "head": head, "bytes": len(dados)}}
+
+
+# A ref da prévia na pasta do job: existe só enquanto o bundle é montado, nunca vira branch nem entra no push.
+PREVIA = "refs/vvbuilder/previa"
+
+
+def _git(args: list[str], cwd: str, env: dict | None = None) -> str:
+    r = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *args], cwd=cwd, capture_output=True, text=True,
+                       env={**os.environ, **steps.GIT_ENV, **(env or {})})
+    if r.returncode != 0:
+        raise RuntimeError(f"git {args[0]} falhou: {r.stderr.strip()[-500:]}")
+    return r.stdout
+
+
+def previa(task: dict, api_bytes: Callable, log: Callable[[str], None]) -> dict | None:
+    """Depois dos gates: o que o job fez até ali (commits e a árvore de trabalho, como o deliver commitaria) vira um
+    commit sobre o HEAD num index à parte, sem mexer na pasta, no index nem na branch do job, e vai ao orquestrador num
+    bundle só com o que o workspace do VVPost não tem. O VVPost mostra o diff no painel Git antes da aprovação."""
+    cfg = task.get("repo") or {}
+    if not e_vvpost(cfg) or task.get("_pasta"):
+        return None
+    job_id = task["job"]["id"]
+    repo = f"{steps.DATA}/work/job-{job_id}/repo"
+    if not os.path.isdir(os.path.join(repo, ".git")):
+        return None
+    base = cfg.get("default_branch") or "main"
+    with tempfile.TemporaryDirectory() as pasta:
+        indice = {"GIT_INDEX_FILE": os.path.join(pasta, "index")}
+        _git(["read-tree", "HEAD"], repo, indice)
+        _git(["add", "-A"], repo, indice)
+        # A mídia das evidências nunca entra (como no deliver).
+        _git(["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", midia.PASTA], repo, indice)
+        arvore = _git(["write-tree"], repo, indice).strip()
+        pai = _git(["rev-parse", "HEAD"], repo).strip()
+        head = _git(["commit-tree", arvore, "-p", pai, "-m", f"Prévia do job #{job_id} (antes da aprovação)"], repo).strip()
+        _git(["update-ref", PREVIA, head], repo)
+        arquivo = os.path.join(pasta, "previa.bundle")
+        try:
+            try:
+                _git(["bundle", "create", "-q", arquivo, PREVIA, f"^refs/remotes/origin/{base}"], repo)
+            except RuntimeError:
+                _git(["bundle", "create", "-q", arquivo, PREVIA], repo)  # sem a principal do origin aqui: vai inteiro
+        finally:
+            _git(["update-ref", "-d", PREVIA], repo)
+        with open(arquivo, "rb") as f:
+            dados = f.read()
+    api_bytes("PUT", f"/jobs/{job_id}/vvpost/previa?{urllib.parse.urlencode({'head': head, 'base': base})}", dados)
+    log(f"[vvpost] prévia {head[:10]} pronta para a revisão no VVPost ({len(dados)} bytes)")
+    return {"head": head, "base": base, "bytes": len(dados)}

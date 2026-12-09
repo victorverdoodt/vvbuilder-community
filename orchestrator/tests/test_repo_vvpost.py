@@ -146,6 +146,37 @@ class RepoDoVvpost(unittest.TestCase):
         finally:
             repo_vvpost.PARTE = antes
 
+    def test_a_previa_antes_da_aprovacao_volta_em_partes_e_marca_o_job(self):
+        job = db.one("INSERT INTO jobs (title, issue, repo, agent) VALUES ('t', 'i', 'projeto', 'auto') RETURNING id")["id"]
+        self.assertEqual(self.api.get(f"/api/jobs/{job}/vvpost/previa").status_code, 404)
+        with open(os.path.join(self.repo, "b.txt"), "w") as f:
+            f.write("prévia\n" * 3000)
+        git(self.repo, "add", "-A")
+        arvore = git(self.repo, "write-tree")
+        head = git(self.repo, "commit-tree", arvore, "-p", "HEAD", "-m", "prévia")
+        git(self.repo, "update-ref", "refs/vvbuilder/previa", head)
+        dados = self.bundle("refs/vvbuilder/previa", "^refs/heads/main")
+        self.assertEqual(self.sem_token.put(f"/api/worker/jobs/{job}/vvpost/previa?head={head}&base=main", content=dados).status_code, 401)
+        self.assertEqual(self.api.put(f"/api/worker/jobs/{job}/vvpost/previa?head=xyz&base=main", content=dados).status_code, 400)
+        self.assertEqual(self.api.put(f"/api/worker/jobs/99999/vvpost/previa?head={head}&base=main", content=dados).status_code, 404)
+        r = self.api.put(f"/api/worker/jobs/{job}/vvpost/previa?head={head}&base=main", content=dados)
+        self.assertEqual(r.json(), {"job": job, "head": head, "bytes": len(dados)})
+        self.assertEqual(db.one("SELECT result FROM jobs WHERE id = %s", job)["result"]["previa_vvpost"],
+                         {"head": head, "base": "main", "bytes": len(dados)})
+        antes, repo_vvpost.PARTE = repo_vvpost.PARTE, 100
+        try:
+            primeira = self.api.get(f"/api/jobs/{job}/vvpost/previa?part=0").json()
+            self.assertGreater(primeira["parts"], 1)
+            self.assertEqual((primeira["head"], primeira["base"]), (head, "main"))
+            partes = [base64.b64decode(self.api.get(f"/api/jobs/{job}/vvpost/previa?part={i}").json()["data"]) for i in range(primeira["parts"])]
+            self.assertEqual(b"".join(partes), dados)
+            self.assertEqual(self.api.get(f"/api/jobs/{job}/vvpost/previa?part=-1").status_code, 400)
+        finally:
+            repo_vvpost.PARTE = antes
+        # A prévia nova (gates de novo, depois do Fixer) troca a anterior.
+        self.api.put(f"/api/worker/jobs/{job}/vvpost/previa?head={'b' * 40}&base=main", content=b"x")
+        self.assertEqual(self.api.get(f"/api/jobs/{job}/vvpost/previa").json()["head"], "b" * 40)
+
 
 if __name__ == "__main__":
     unittest.main()

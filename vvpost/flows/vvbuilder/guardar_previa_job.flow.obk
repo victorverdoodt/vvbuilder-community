@@ -1,0 +1,10 @@
+openbackend 1 guardar_previa_job
+
+flow vvbuilder.guardar_previa_job "Guardar Previa Job" description="A prévia do job (worker repo_vvpost.previa, a cada gates): a última fica, e o job diz qual é em result.previa_vvpost." extends=vvbuilder order=229
+  node request "Request" type=request
+    request method=PUT url=/api/worker/jobs/{job_id}/vvpost/previa query={"head":"","base":""}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="PUT /api/worker/jobs/{job_id}/vvpost/previa" hash=baada446016e565a operationId=guardar_previa_job
