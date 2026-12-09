@@ -80,7 +80,7 @@ def create_job_from_ticket(source: dict, repo: dict, external_id: str, url: str 
     if ticket is None:
         return None
     s = esteira.regras(repo["name"])
-    agent = source["config"].get("agent") or s["default_agent"]
+    agent = source["config"].get("agent") or esteira.agente_padrao(repo["name"], s)
     issue = f"{body or '(sem descrição)'}\n\nTicket: {url or external_id}"
     job = db.one("INSERT INTO jobs (title, issue, repo, agent, max_fixes, require_approval, ticket) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
                  title[:200], issue[:20000], repo["name"], agent, int(s["max_fixes"]), bool(s["require_approval"]),

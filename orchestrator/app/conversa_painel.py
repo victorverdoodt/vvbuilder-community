@@ -114,7 +114,7 @@ def _conversa(job_id: int) -> dict:
 def criar(body: ConversaInput) -> dict:
     if db.one("SELECT 1 FROM repos WHERE name = %s", body.repo) is None:
         raise HTTPException(400, f"Repositório {body.repo} não está cadastrado.")
-    agente = body.agente or esteira.regras(body.repo)["default_agent"]
+    agente = body.agente or esteira.agente_padrao(body.repo)
     primeira = body.mensagem.strip().splitlines()[0][:80] if body.mensagem.strip() else ""
     titulo = body.titulo.strip() or primeira or f"Conversa em {body.repo}"
     job = db.one("""INSERT INTO jobs (title, issue, repo, agent, max_fixes, require_approval, status, ticket)

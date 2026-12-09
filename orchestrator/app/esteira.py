@@ -113,10 +113,34 @@ class Invalido(Exception):
 def regras(repo: str | None) -> dict:
     """As regras do painel com as do repositório por cima (esteira.yaml, etapa desenvolver)."""
     s = db.settings()
+    gravado = "default_agent" in s and s["default_agent"] != db.DEFAULT_SETTINGS["default_agent"]
     if repo:
         row = db.one("SELECT esteira FROM repos WHERE name = %s", repo)
-        s.update(((row or {}).get("esteira") or {}).get("regras") or {})
+        do_repo = ((row or {}).get("esteira") or {}).get("regras") or {}
+        gravado = gravado or "default_agent" in do_repo
+        s.update(do_repo)
+    # agente_padrao: o "simulado" que ninguém escolheu (o padrão de fábrica) pode dar lugar a uma CLI pronta.
+    s["_agente_de_fabrica"] = not gravado
     return s
+
+
+# A ordem em que o padrão de fábrica ("simulado") dá lugar a uma CLI de verdade pronta num worker online.
+PREFERIDAS = ("claude-code", "codex", "acp-copilot", "gemini", "opencode")
+
+
+def agente_padrao(repo: str | None, s: dict | None = None) -> str:
+    """O agente de um trabalho novo sem agente escolhido: o default_agent das regras. O "simulado" de fábrica (o painel
+    não gravou outro agente e a esteira do repositório não declara um) dá lugar à primeira CLI pronta nos workers online:
+    na instalação local com o login da CLI, "Agente padrão" rodava o simulado com o Claude Code pronto. Quem quer o
+    simulado mesmo assim o escolhe na execução ou na esteira do repositório."""
+    s = s if s is not None else regras(repo)
+    agente = s["default_agent"]
+    if agente != "simulado" or not s.get("_agente_de_fabrica"):
+        return agente
+    workers = db.q("SELECT info FROM workers WHERE now() - last_seen < interval '30 seconds'")
+    prontas = {c.get("id") for w in workers for c in ((w.get("info") or {}).get("capabilities") or [])
+               if c.get("installed") and c.get("configured")}
+    return next((a for a in PREFERIDAS if a in prontas), agente)
 
 
 def perfil(repo: str | None, papel: str) -> dict | None:
