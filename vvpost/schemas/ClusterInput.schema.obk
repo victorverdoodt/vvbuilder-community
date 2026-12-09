@@ -1,0 +1,9 @@
+openbackend 1 ClusterInput
+
+schema required=["name","server","token"] title=ClusterInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"214dab4d7e96635e"}
+  properties
+    ca anyOf=[{"maxLength":20000,"type":"string"},{"type":"null"}] title=Ca
+    client anyOf=[{"maxLength":41,"type":"string"},{"type":"null"}] title=Client
+    name maxLength=60 minLength=2 pattern=^[a-z0-9][a-z0-9-]*$ title=Name type=string
+    server examples=["https://exemplo.com"] maxLength=300 minLength=8 pattern=^https?://\S+$ title=Server type=string
+    token maxLength=8000 minLength=10 title=Token type=string

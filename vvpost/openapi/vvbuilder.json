@@ -949,6 +949,62 @@
         "title": "ClientInput",
         "type": "object"
       },
+      "ClusterInput": {
+        "properties": {
+          "ca": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ca"
+          },
+          "client": {
+            "anyOf": [
+              {
+                "maxLength": 41,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 2,
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "server": {
+            "example": "https://exemplo.com",
+            "maxLength": 300,
+            "minLength": 8,
+            "pattern": "^https?://\\S+$",
+            "title": "Server",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 8000,
+            "minLength": 10,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "server",
+          "token"
+        ],
+        "title": "ClusterInput",
+        "type": "object"
+      },
       "Completion": {
         "properties": {
           "error": {
@@ -2190,6 +2246,31 @@
           }
         },
         "title": "PorInput",
+        "type": "object"
+      },
+      "Producao": {
+        "properties": {
+          "aprovar": {
+            "title": "Aprovar",
+            "type": "boolean"
+          },
+          "by": {
+            "default": "painel",
+            "maxLength": 120,
+            "title": "By",
+            "type": "string"
+          },
+          "nota": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Nota",
+            "type": "string"
+          }
+        },
+        "required": [
+          "aprovar"
+        ],
+        "title": "Producao",
         "type": "object"
       },
       "ProjetoInput": {
@@ -5547,6 +5628,43 @@
           }
         },
         "summary": "Github Installed"
+      }
+    },
+    "/api/connections/kubernetes": {
+      "post": {
+        "description": "Cadastra (ou troca) um cluster do Kubernetes: confere o endereço, o token e a CA com GET /version e guarda o token e a CA\ncifrados.",
+        "operationId": "conectar_cluster",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClusterInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Conectar Cluster"
       }
     },
     "/api/connections/{connection_id}": {
@@ -9972,6 +10090,54 @@
           }
         },
         "summary": "Listar"
+      }
+    },
+    "/api/jobs/{job_id}/producao": {
+      "post": {
+        "description": "Aprovar ou recusar a produção de um deploy no Kubernetes que espera (awaiting_production).",
+        "operationId": "aprovar_producao",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Producao"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Aprovar Producao"
       }
     },
     "/api/jobs/{job_id}/retry": {

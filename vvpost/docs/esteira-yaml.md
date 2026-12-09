@@ -46,15 +46,16 @@ repositorios:
 | Etapa | O que faz |
 | --- | --- |
 | `desenvolver` | Ticket ou pedido no painel → plano, código, gates com auto-correção, score e revisão do código. `agente` (um nome de `agentes` ou a CLI), `revisor` (o Revisor: um nome de `agentes`, a CLI, `auto` ou `off`), `revisor_passadas` (`1`, `2` ou `auto`), `correcoes` (0 a 5), `revisao` (`humana`, ou `automatica` com `score_minimo`) e `sem_produto` (`pedir`, `prototipar` ou `parar`: o que a esteira faz com o item de projeto que precisa de um produto para gravar e o projeto não tem repositório, página nem protótipo; ver **Recursos da entrega** em [Projetos](projetos.md)); sem opções, valem as regras do painel |
-| `staging` | A imagem do PR sobe em staging no app do VVCloud (`vvcloud`, `servico` do template), ou o workflow do próprio repositório roda com `ambiente=staging` (`github_actions`, abaixo) |
+| `staging` | A imagem do PR sobe em staging no app do VVCloud (`vvcloud`, `servico` do template), ou o workflow do próprio repositório roda com `ambiente=staging` (`github_actions`), ou a imagem do commit sobe no Deployment do cluster do cliente (`kubernetes`; os dois abaixo) |
 | `promover` | A branch de trabalho vai para a de produção por PR juntado; conflito vira o job "Juntar main na develop" |
-| `aprovar` | Pedido de produção no painel do VVCloud (serviço: a imagem; app de celular: a versão, com notas e changelog), ou os revisores obrigatórios do environment do GitHub (`github_actions`) |
-| `producao` | Serviço: a imagem aprovada sobe em produção |
+| `aprovar` | Pedido de produção no painel do VVCloud (serviço: a imagem; app de celular: a versão, com notas e changelog), ou os revisores obrigatórios do environment do GitHub (`github_actions`), ou o painel do VVBuilder (`kubernetes`) |
+| `producao` | Serviço: a imagem aprovada sobe em produção (no Kubernetes, `{kubernetes: <cluster>, namespace}` diz onde) |
 | `tag` | App de celular: a versão nativa e a tag `vX.Y.Z-teste`, que dispara o workflow de release do repositório |
 
 Só existem as sequências que o código sabe rodar (só o PR; serviço com ou sem deploy por branch; app de celular com
 ou sem promoção e com ou sem aprovação); outra sequência é recusada com a lista das que valem. Cliente sem VVCloud fica
-com `desenvolver` só (o VVBuilder entrega o PR e o CI dele faz o deploy) ou com o deploy pelo GitHub Actions dele.
+com `desenvolver` só (o VVBuilder entrega o PR e o CI dele faz o deploy), com o deploy pelo GitHub Actions dele ou com o
+Kubernetes dele.
 
 ### Deploy pelo GitHub Actions do repositório
 
@@ -99,6 +100,42 @@ dispara o mesmo commit de novo.
 
 O GitHub App do VVBuilder pede a permissão **Actions (escrita)** para disparar o workflow. Uma instalação feita antes
 dela precisa aceitar a permissão nova (o GitHub avisa o dono da instalação); sem isso, o job falha dizendo o que fazer.
+
+### Deploy no Kubernetes do cliente
+
+Cliente com o próprio cluster: a imagem que o CI do repositório publica para cada commit sobe no Deployment de staging
+e, aprovada no painel do VVBuilder, a mesma imagem sobe no de produção (o VVBuilder não faz build; promove a imagem
+testada):
+
+```yaml
+    etapas:
+      - desenvolver
+      - staging: {kubernetes: acme-hml, namespace: acme, deployment: api, imagem: "ghcr.io/acme/api:{sha}"}
+      - aprovar                                     # no painel do VVBuilder
+      - producao: {kubernetes: acme-prod, namespace: acme}   # deployment e container: os do staging, se não mudarem
+```
+
+`imagem` leva `{sha}` (o commit inteiro) ou `{sha_curto}` (7 caracteres); `container` escolhe o contêiner quando o
+Deployment tem mais de um; `branch` no staging, quando a branch vigiada não é a de trabalho. `acme-hml` e `acme-prod` são
+clusters cadastrados no VVBuilder (`POST /api/connections/kubernetes` com `name`, `server`, `token`, `ca` em PEM e o
+`client`): o VVBuilder confere com `GET /version` e guarda o token e a CA cifrados. A conta de serviço precisa só de
+`get` e `patch` em `deployments` do namespace:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: vvbuilder-deploy, namespace: acme}
+rules: [{apiGroups: ["apps"], resources: ["deployments"], verbs: ["get", "patch"]}]
+```
+
+Cada commit novo na branch troca a imagem do Deployment de staging (o mesmo patch do `kubectl set image`) e o job do
+agente `kubernetes` acompanha o rollout como o `kubectl rollout status`. Enquanto o CI ainda não publicou a imagem, o
+Kubernetes tenta de novo sozinho; o prazo é o `progressDeadlineSeconds` do Deployment (ou 30 minutos). Staging no ar, o
+job fica em **aguardando produção** e o painel aprova ou recusa (`POST /api/jobs/<id>/producao` com `aprovar`); um commit
+novo que chega ao staging cancela o pedido anterior. Rollout que falha vira **deploy falhou** com as réplicas antigas
+no ar, e o Retomar aplica a mesma imagem de novo. A primeira ponta vista da branch só marca o ponto de partida.
+
+### Os sinais do VVCloud
 
 Os `sinais` (com `staging` ou, no app de celular, com `aprovar` no VVCloud, onde só o erro de log chega) são a regra de cada cliente para o que o VVCloud avisa. Para incidente, erro de log e
 cada tipo de alerta da telemetria (`fora_do_ar`, `lentidao`, `memoria`, `conexoes`, `bloqueios`, `consulta_longa`,

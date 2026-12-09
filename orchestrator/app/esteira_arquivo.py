@@ -18,10 +18,17 @@ def campos(spec: dict) -> dict:
     etapas = dict(spec["etapas"])
     out: dict = {"vvpost_project": spec["vvpost"]["projeto"], "vvpost_workspace": spec["vvpost"]["workspace"],
                  "vvpost_environment": spec["vvpost"]["ambiente"],
-                 "vvcloud_app": None, "deploy_branches": None, "deploy_mirrors": None, "mobile_release": None, "deploy_actions": None}
+                 "vvcloud_app": None, "deploy_branches": None, "deploy_mirrors": None, "mobile_release": None, "deploy_actions": None,
+                 "deploy_kubernetes": None}
     if spec["branch"]:
         out["default_branch"] = spec["branch"]
-    if "github_actions" in (etapas.get("staging") or {}):
+    if "kubernetes" in (etapas.get("staging") or {}):
+        st, pr = etapas["staging"], etapas["producao"]
+        alvo = lambda e: {"cluster": e["kubernetes"], "namespace": e["namespace"], "deployment": e["deployment"],  # noqa: E731
+                          **({"container": e["container"]} if e.get("container") else {})}
+        out["deploy_kubernetes"] = {"branch": st.get("branch") or spec["branch"] or "", "imagem": st["imagem"],
+                                    "staging": alvo(st), "producao": alvo(pr)}
+    elif "github_actions" in (etapas.get("staging") or {}):
         st = etapas["staging"]
         out["deploy_actions"] = {"workflow": st["github_actions"], "staging": st.get("branch") or spec["branch"] or "",
                                  "production": etapas["promover"], "environment": (etapas.get("aprovar") or {}).get("github_actions") or "production"}
@@ -136,7 +143,15 @@ def de_banco(row: dict) -> tuple[dict, list[str]]:
     etapas: list = [("desenvolver", d)]
     branch = row["default_branch"]
     sig = None
-    if row.get("deploy_actions"):
+    if row.get("deploy_kubernetes"):
+        dk = row["deploy_kubernetes"]
+        de = lambda a: {"kubernetes": a["cluster"], "namespace": a["namespace"], "deployment": a["deployment"],  # noqa: E731
+                        **({"container": a["container"]} if a.get("container") else {})}
+        st = {**de(dk["staging"]), "imagem": dk["imagem"]}
+        if dk.get("branch") and dk["branch"] != branch:
+            st["branch"] = dk["branch"]
+        etapas += [("staging", st), ("aprovar", "painel"), ("producao", de(dk["producao"]))]
+    elif row.get("deploy_actions"):
         da = row["deploy_actions"]
         st = {"github_actions": da["workflow"]}
         if da.get("staging") and da["staging"] != branch:
@@ -249,7 +264,20 @@ def explicar(spec: dict) -> dict:
                         + ("" if d else " Sem opções, valem as regras do painel (agente, correcoes, revisao e score_minimo mudam isso aqui).")}]
     tem_staging = "staging" in et
     prod = et.get("promover")
-    if tem_staging and "github_actions" in et["staging"]:
+    if tem_staging and "kubernetes" in et["staging"]:
+        st, pr = et["staging"], et["producao"]
+        sb = st.get("branch") or branch
+        out.append({"etapa": "staging", "titulo": "Staging", "texto":
+                    f"O PR entra na {sb}. Commit novo na {sb} troca a imagem do Deployment {st['deployment']} (namespace "
+                    f"{st['namespace']}, cluster {st['kubernetes']}) por {st['imagem']}, a que o CI do repositório publica para o "
+                    "commit, e o VVBuilder acompanha o rollout."})
+        out.append({"etapa": "aprovar", "titulo": "Aprovar", "texto":
+                    "Staging no ar, o pedido de produção espera no painel do VVBuilder (Aprovar ou Recusar). Um commit novo que "
+                    "chega ao staging substitui o pedido anterior."})
+        out.append({"etapa": "producao", "titulo": "Produção", "texto":
+                    f"Aprovado, a mesma imagem testada sobe no Deployment {pr['deployment']} (namespace {pr['namespace']}, "
+                    f"cluster {pr['kubernetes']}). Rollout que falha deixa as réplicas antigas no ar."})
+    elif tem_staging and "github_actions" in et["staging"]:
         st = et["staging"]
         sb = st.get("branch") or branch
         env = (et.get("aprovar") or {}).get("github_actions") or "production"
@@ -385,8 +413,9 @@ def para_yaml(doc: dict) -> str:
          "# cada etapa faz e são refeitos a cada exportação. Para aplicar (simular=true mostra o que muda, sem gravar):",
          "#   curl -X PUT '<VVBUILDER>/api/esteira?simular=true' --data-binary @esteira.yaml",
          "# Etapas: desenvolver, staging, promover, aprovar, producao, tag. Cliente sem VVCloud: só desenvolver (o VVBuilder",
-         "# entrega o PR e o CI do cliente faz o deploy) ou staging: {github_actions: deploy.yml}, com a aprovação pelo",
-         "# environment do GitHub. Sequências que existem:"]
+         "# entrega o PR e o CI do cliente faz o deploy), staging: {github_actions: deploy.yml}, com a aprovação pelo",
+         "# environment do GitHub, ou staging: {kubernetes: <cluster>, namespace, deployment, imagem} e producao:",
+         "# {kubernetes: <cluster>, namespace}, com a aprovação no painel. Sequências que existem:"]
     l += [f"#   {' → '.join(s)}: {d}" for s, d in esteira.SEQUENCIAS.items()]
     l += ["# Agente auto: o roteador escolhe a CLI e o modelo de cada passo pela complexidade (simples, media, complexa) e",
           "# sobe de nível quando a correção não sai (até maxima).", "versao: 1"]

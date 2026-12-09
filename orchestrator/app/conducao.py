@@ -18,7 +18,7 @@ def adopt(jobs: list[dict]) -> None:
     """Jobs em andamento sem réplica que os conduza continuam aqui, do último checkpoint. Os de deploy por branch
     (agente "deploy", da extensão de entrega) não têm grafo: o que parou no meio fica como falha. Os jobs sem grafo de
     uma extensão (extensoes.retomar, como a análise de erro do ar) voltam a esperar o mesmo passo na fila. Os de deploy
-    pelo GitHub Actions ficam com o líder, que acompanha a execução (deploy_actions.py)."""
+    pelo GitHub Actions e no Kubernetes ficam com o líder, que acompanha o deploy (deploy_actions.py, deploy_kubernetes.py)."""
     for job in jobs:
         if job["agent"] == "deploy":
             if replicas.claim(job["id"]):
@@ -26,8 +26,8 @@ def adopt(jobs: list[dict]) -> None:
                 db.event(job["id"], "error", "O orquestrador que conduzia este deploy parou no meio: refaça pelo Retomar.")
                 replicas.release(job["id"])
             continue
-        if (job.get("ticket") or {}).get("kind") == "deploy_actions":
-            continue  # o líder acompanha a execução no GitHub Actions (deploy_actions.py), sem grafo
+        if (job.get("ticket") or {}).get("kind") in ("deploy_actions", "deploy_kubernetes"):
+            continue  # o líder acompanha o deploy (deploy_actions.py, deploy_kubernetes.py), sem grafo
         try:
             if retomar := extensoes.pronto().retomar.get((job.get("ticket") or {}).get("kind")):  # ex.: a análise de log
                 retomar(job["id"])

@@ -126,6 +126,15 @@ def validar_repo(r, i: int, agentes: dict | None = None) -> dict:
     for nome, valor in etapas:
         if nome == "desenvolver":
             out["etapas"].append(("desenvolver", esteira._desenvolver(valor, f"{onde}.desenvolver", agentes or {})))
+        elif nome == "staging" and isinstance(valor, dict) and "kubernetes" in valor:
+            out["etapas"].append(("staging", _staging_k8s(valor, f"{onde}.staging", seq)))
+        elif nome == "aprovar" and "kubernetes" in (dict(out["etapas"]).get("staging") or {}):
+            if valor not in (None, "painel"):
+                raise esteira.Invalido(f"{onde}.aprovar: no deploy no Kubernetes a produção é aprovada no painel do VVBuilder "
+                                       "(\"- aprovar\" ou \"- aprovar: painel\").")
+            out["etapas"].append(("aprovar", "painel"))
+        elif nome == "producao" and "kubernetes" in (dict(out["etapas"]).get("staging") or {}):
+            out["etapas"].append(("producao", _producao_k8s(valor, f"{onde}.producao", dict(out["etapas"])["staging"])))
         elif nome == "staging" and isinstance(valor, dict) and "github_actions" in valor:
             out["etapas"].append(("staging", _staging_actions(valor, f"{onde}.staging", seq)))
         elif nome == "staging":
@@ -248,6 +257,55 @@ def _staging_actions(valor: dict, onde: str, seq: tuple) -> dict:
     if valor.get("branch") is not None:
         st["branch"] = esteira._texto(valor["branch"], f"{onde}.branch", esteira.BRANCH)
     return st
+
+
+K8S_NOME = re.compile(r"^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$")
+K8S_CLUSTER = re.compile(r"^[a-z0-9][a-z0-9-]{0,59}$")
+
+
+def _k8s(valor, onde: str, campo: str, regex=K8S_NOME, oque: str = "nome do Kubernetes") -> str:
+    if not isinstance(valor, str) or not regex.match(valor):
+        raise esteira.Invalido(f"{onde}.{campo}: {oque} (letras minúsculas, números e hífen).")
+    return valor
+
+
+def _staging_k8s(valor: dict, onde: str, seq: tuple) -> dict:
+    """Staging no Kubernetes do cliente (deploy_kubernetes.py): a imagem que o CI do repositório publica para o commit sobe no
+    Deployment; a produção recebe a mesma imagem depois da aprovação no painel."""
+    esteira._so(valor, onde, ("kubernetes", "namespace", "deployment", "container", "imagem", "branch"))
+    if seq != ("desenvolver", "staging", "aprovar", "producao"):
+        raise esteira.Invalido(f"{onde}.kubernetes: o deploy no Kubernetes promove a imagem testada, sem branch de produção: "
+                               "desenvolver → staging → aprovar → producao.")
+    st: dict = {"kubernetes": _k8s(valor.get("kubernetes"), onde, "kubernetes", K8S_CLUSTER, "o nome do cluster cadastrado em Conexões"),
+                "namespace": _k8s(valor.get("namespace"), onde, "namespace"),
+                "deployment": _k8s(valor.get("deployment"), onde, "deployment")}
+    if valor.get("container") is not None:
+        st["container"] = _k8s(valor["container"], onde, "container")
+    img = valor.get("imagem")
+    if not isinstance(img, str) or len(img) > 300 or not re.match(r"^[\w.:/@-]*(\{sha\}|\{sha_curto\})[\w.:/@{}-]*$", img) \
+            or re.sub(r"\{sha(_curto)?\}", "", img).count("{") or re.sub(r"\{sha(_curto)?\}", "", img).count("}"):
+        raise esteira.Invalido(f"{onde}.imagem: a imagem que o CI publica para cada commit, com {{sha}} ou {{sha_curto}} "
+                               "(ex.: ghcr.io/acme/api:{sha}).")
+    st["imagem"] = img
+    if valor.get("branch") is not None:
+        st["branch"] = esteira._texto(valor["branch"], f"{onde}.branch", esteira.BRANCH)
+    return st
+
+
+def _producao_k8s(valor, onde: str, st: dict) -> dict:
+    """O Deployment de produção: cluster e namespace (obrigatórios); deployment e container, por padrão os do staging."""
+    if not isinstance(valor, dict):
+        raise esteira.Invalido(f"{onde}: {{kubernetes: <cluster>, namespace: <namespace>}} (deployment e container, se mudarem).")
+    esteira._so(valor, onde, ("kubernetes", "namespace", "deployment", "container"))
+    out: dict = {"kubernetes": _k8s(valor.get("kubernetes"), onde, "kubernetes", K8S_CLUSTER, "o nome do cluster cadastrado em Conexões"),
+                 "namespace": _k8s(valor.get("namespace"), onde, "namespace"),
+                 "deployment": _k8s(valor.get("deployment", st["deployment"]), onde, "deployment")}
+    cont = valor.get("container", st.get("container"))
+    if cont is not None:
+        out["container"] = _k8s(cont, onde, "container")
+    if (out["kubernetes"], out["namespace"], out["deployment"]) == (st["kubernetes"], st["namespace"], st["deployment"]):
+        raise esteira.Invalido(f"{onde}: a produção é o mesmo Deployment do staging; aponte outro namespace ou cluster.")
+    return out
 
 
 def _aprovar_actions(valor, onde: str) -> dict:
