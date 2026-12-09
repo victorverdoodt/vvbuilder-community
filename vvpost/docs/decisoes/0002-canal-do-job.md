@@ -2,7 +2,8 @@
 
 **Status:** aceita (25/11, pedido do Victor: "comunicação bidirecional entre os agentes sem dependência de repo, com
 anexo de arquivos, texto etc., pelos próprios agentes"). Fases 1 a 5 entregues: `orchestrator/app/canal.py`,
-`orchestrator/app/canal_retencao.py` e `worker/vvbuilder_worker/canal.py`.
+`orchestrator/app/canal_retencao.py` e `worker/vvbuilder_worker/canal.py`. Em 09/12, o canal ligado no modo local e a delegação entre
+etapas (`canal_delegar`, no fim).
 
 **Contexto.** Hoje cada passo fala com o seguinte por um caminho diferente, e quase todos são de mão única:
 
@@ -266,3 +267,22 @@ guarda, aplicado) como as outras mudanças de comportamento da esteira.
 - Os agentes podem discordar com argumento e anexo, em vez de reescrever o que acham que o outro quis dizer.
 - O orquestrador passa a guardar bytes: precisa de volume, de backup (o mesmo do banco) e de teto por job.
 - O canal é texto de outro agente: entra no prompt marcado como registro, e o MCP só vê o canal do próprio job.
+
+## Etapas que conversam e se chamam (09/12)
+
+Pedido do Victor: "o chat rodar interno para elas se comunicarem, poder chamar uma etapa a outra como threads do Claude
+Code". O chat é este canal, que o balão do plugin já mostra; três mudanças:
+
+- **Ligado no modo local.** A esteira nova `etapas_conversam` liga o mecanismo `canal` (as regras ainda o desligam), e o
+  `docker-compose.local.yml` sobe com ela em `VVBUILDER_ESTEIRA_NOVA`: todo passo de agente tem o MCP canal e o bloco
+  "Canal do job". No operador, liga por projeto ou pelo ambiente; sem ela, o canal segue desligado até o braço.
+- **Quem responde roda na CLI da etapa perguntada.** Com `roteador.etapas` (página do roteador), a conversa que responde
+  uma pergunta ao Revisor roda na CLI de `critique`, a do Coder na de `code`, e assim por diante.
+- **`canal_delegar(para, tarefa, anexos)`: uma etapa pede trabalho a outra.** Vai pela mesma rota da pergunta
+  (`POST .../perguntas` com `delegar`), e entra no canal como `tipo = tarefa`, aberta até o resultado. A conversa abre em modo `delegacao`, numa cópia da pasta (o checkpoint do job), e
+  pode mudar arquivos; no fim, o worker devolve o diff do turno (`git diff --binary` entre a árvore do começo e a do fim,
+  até 2 MB) e o orquestrador o põe no canal como `tarefa-<id>.patch` na resposta. O MCP de quem delegou baixa o diff para
+  `evidencias/midia/` (fora do git) e diz o caminho; o agente decide aplicar (`git apply`). Espera até 20 minutos e
+  divide com a pergunta o limite de 2 por passo. Sem aninhamento: a conversa que responde ou faz uma tarefa não pergunta
+  com espera nem delega. O custo conta no teto de gasto do job que delegou (escolha do Victor, `budget.conta_de` e
+  `budget.job_spent`); job sem teto (`job_budget_usd` vazio ou 0) delega sem teto.

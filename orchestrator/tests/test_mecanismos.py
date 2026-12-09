@@ -37,6 +37,14 @@ class Chaves(unittest.TestCase):
         self.assertTrue(self.do_job({}, {"kind": "github", "mecanismos": {"mapa": False}})["mapa"])
 
 
+    def test_etapas_conversam_liga_o_canal_e_a_regra_vence(self):
+        # O modo local sobe com VVBUILDER_ESTEIRA_NOVA=especificar,etapas_conversam: o chat do balão é o canal do job.
+        with mock.patch.dict("os.environ", {"VVBUILDER_ESTEIRA_NOVA": "especificar,etapas_conversam"}):
+            self.assertTrue(self.do_job({})["canal"])
+            self.assertFalse(self.do_job({"mecanismos": {"canal": False}})["canal"])
+        with mock.patch.dict("os.environ", {"VVBUILDER_ESTEIRA_NOVA": "especificar"}):
+            self.assertFalse(self.do_job({})["canal"])
+
 class Uso(unittest.TestCase):
     def test_soma_por_passo_e_lista_as_carregadas_sem_uso(self):
         rows = [

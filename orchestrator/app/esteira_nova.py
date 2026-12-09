@@ -94,6 +94,10 @@ para um projeto de validação, para a comparação ficar limpa.
                      (grafo_plano.especificar). Mudança só de tela, texto ou refatoração responde "Nada a especificar".
                      Auditoria de 09/12: o Planner não gravava nada e o Coder escrevia o contrato junto com o código.
 
+    etapas_conversam o mecanismo canal ligado (mecanismos.py): todo passo de agente tem o MCP canal, conversa no canal do
+                     job (o chat do balão do plugin), pergunta e delega a outra etapa (canal_perguntar, canal_delegar) e
+                     recebe o bloco "Canal do job". Pedido do Victor, 09/12; o modo local sobe com ela.
+
 VVBUILDER_ESTEIRA_NOVA (nomes separados por vírgula) liga para todo projeto; "todas" liga tudo.
 """
 
@@ -107,7 +111,7 @@ MUDANCAS = ("visual_fechada", "gate_uma_passada", "smoke_antes", "fix_exige_diff
             "documentar", "auto_cura", "regulador", "delegacao",
             "criterio_auditado", "escalar_modelo", "criterio_no_plano", "explorador", "memoria_itens",
             "nota_viva", "dividir", "mapa_fluxo", "verificar_bloqueantes", "teto_revisor", "fatos_projeto",
-            "plano_revisado", "especificar")
+            "plano_revisado", "especificar", "etapas_conversam")
 
 
 def _do_ambiente() -> set[str]:

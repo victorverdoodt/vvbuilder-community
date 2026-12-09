@@ -106,6 +106,43 @@ class Espera(unittest.TestCase):
             self.assertIn("desligada", self.perguntar(passo="code-1")["motivo"])
         self.assertEqual(len(self.pedidos), 2)
 
+    def test_tarefa_delegada_volta_com_o_diff_e_conta_no_teto_do_job(self):
+        patch = "diff --git a/t.py b/t.py\nnew file mode 100644\n--- /dev/null\n+++ b/t.py\n@@ -0,0 +1 @@\n+ok\n"
+        # Os bytes do anexo numa pasta temporária, sem o bucket (o volume /data/anexos não existe fora do compose).
+        import tempfile
+        pasta = tempfile.TemporaryDirectory()
+        self.addCleanup(pasta.cleanup)
+        for p in (mock.patch.object(canal, "PASTA", pasta.name), mock.patch.object(canal.anexos_s3, "config", return_value=None)):
+            p.start()
+            self.addCleanup(p.stop)
+        with self.despacho({"resposta": "Escrevi os testes do carrinho.", "session": "s1", "patch": patch, "diff_stat": "t.py | 1 +"}):
+            out = self.perguntar(passo="code", para="fixer", delegar=True)
+        self.assertEqual(out["espera_max_s"], canal_espera.DELEGACAO_MAX_S)
+        conv = self.db.one("SELECT ticket FROM jobs WHERE id = %s", out["espera"])["ticket"]
+        self.assertEqual((conv["modo"], conv["canal_resposta"]["delegacao"]), ("delegacao", True))
+        self.assertIn("faça a tarefa nela", self.pedidos[0]["prompt"])
+        self.assertEqual(self.pedidos[0]["modo"], "delegacao")
+        r = canal_espera.esperar(self.job, out["id"], 0)["resposta"]
+        self.assertEqual(r["texto"], "Escrevi os testes do carrinho.")
+        self.assertEqual(len(r["anexos"]), 1)
+        self.assertEqual(canal.ler(r["anexos"][0]).decode(), patch)
+        tarefa = self.db.one("SELECT tipo, estado, para FROM canal_mensagens WHERE id = %s", out["id"])
+        self.assertEqual(tarefa, {"tipo": "tarefa", "estado": "respondida", "para": "fixer"})
+        # O custo da conversa entra no teto do job que delegou.
+        from app import budget, observability
+        self.db.script(observability.SCHEMA)
+        self.db.q("INSERT INTO agent_runs (job_id, step, agent, cost_usd) VALUES (%s, 'conversa', 'claude', 0.4), (%s, 'code', 'claude', 0.1)",
+                  out["espera"], self.job)
+        self.assertAlmostEqual(budget.job_spent(self.job), 0.5)
+        self.assertEqual(budget.conta_de(out["espera"]), self.job)
+        self.assertEqual(budget.conta_de(self.job), self.job)
+
+    def test_quem_responde_nao_delega(self):
+        aninhado = self.db.one("INSERT INTO jobs (repo, title, issue, agent, status, ticket) VALUES ('dw3', 'c', '', 'claude', 'conversa', %s) "
+                               "RETURNING id", self.db.j({"canal_resposta": {"job": self.job, "delegacao": True}}))["id"]
+        out = canal_espera.perguntar(aninhado, canal_espera.PerguntaInput(texto="x", para="coder", passo="turno-1", delegar=True))
+        self.assertIn("sem aninhamento", out["motivo"])
+
     def test_esperar_mensagem_de_outro_job_e_404(self):
         from fastapi import HTTPException
         outro = self.db.one("INSERT INTO jobs (repo, title, issue, agent) VALUES ('dw3', 'x', '', 'claude') RETURNING id")["id"]

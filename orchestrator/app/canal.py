@@ -48,7 +48,8 @@ PASTA = "/data/anexos"
 TEXTO_MAX = 16_000
 # O que vai no prompt de um passo: as mensagens novas do canal até este tamanho (as perguntas abertas primeiro).
 BLOCO_MAX = 8_000
-TIPOS = ("texto", "pergunta", "resposta", "achado", "passagem", "evidencia", "nota")
+# tarefa: o que uma etapa delegou a outra (canal_espera.py, canal_delegar); fica aberta até o resultado voltar.
+TIPOS = ("texto", "pergunta", "resposta", "achado", "passagem", "evidencia", "nota", "tarefa")
 ESTADOS = ("aberta", "respondida", "contestada", "resolvida", "superada")
 NOME_MAX = 200
 ORIGENS = ("jogo", "log", "codigo", "imagem", "outro")
@@ -59,7 +60,9 @@ ASSINATURAS = (
     (b"GIF87a", "image/gif"), (b"GIF89a", "image/gif"), (b"\x89PNG\r\n\x1a\n", "image/png"),
     (b"\xff\xd8\xff", "image/jpeg"), (b"\x1a\x45\xdf\xa3", "video/webm"),
 )
-TEXTOS = {".json": "application/json", ".txt": "text/plain", ".log": "text/plain", ".md": "text/markdown"}
+TEXTOS = {".json": "application/json", ".txt": "text/plain", ".log": "text/plain", ".md": "text/markdown",
+          # O diff que uma etapa delegada devolve a quem a chamou (canal_espera.py, canal_delegar).
+          ".patch": "text/x-diff", ".diff": "text/x-diff"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS canal_anexos (
@@ -247,12 +250,13 @@ def nota_da_pessoa(job_id: int, msg_id: int, texto: str, de: str) -> None:
     notas_gerente.adicionar(job_id, texto, de.removeprefix("pessoa:") if de.startswith("pessoa:") else "painel", canal_id=msg_id)
 
 
-def responder_como(job_id: int, msg_id: int, de: str, texto: str) -> int:
+def responder_como(job_id: int, msg_id: int, de: str, texto: str, anexos: list[str] | None = None) -> int:
     """A resposta que não vem de um passo do job (a conversa da pergunta com espera, canal_espera.py): vai para quem
     perguntou, e a pergunta ainda aberta fica respondida."""
     original = db.one("SELECT de FROM canal_mensagens WHERE id = %s AND job_id = %s", msg_id, job_id)
-    linha = db.one("""INSERT INTO canal_mensagens (job_id, de, para, tipo, texto, responde_a) VALUES (%s, %s, %s, 'resposta', %s, %s)
-                      RETURNING id""", job_id, de, (original or {}).get("de") or "todos", texto[:TEXTO_MAX], msg_id)
+    linha = db.one("""INSERT INTO canal_mensagens (job_id, de, para, tipo, texto, responde_a, anexos)
+                      VALUES (%s, %s, %s, 'resposta', %s, %s, %s) RETURNING id""",
+                   job_id, de, (original or {}).get("de") or "todos", texto[:TEXTO_MAX], msg_id, list(anexos or []))
     db.q("UPDATE canal_mensagens SET estado = 'respondida' WHERE id = %s AND estado = 'aberta'", msg_id)
     return int(linha["id"])
 
@@ -443,8 +447,8 @@ def escrever(job_id: int, m: MensagemInput) -> dict:
     linha = db.one("""INSERT INTO canal_mensagens (job_id, passo, de, para, tipo, texto, anexos, responde_a, estado)
                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
                    job["id"], m.passo, papel(m.passo), original["de"] if original is not None and m.para == "todos" else m.para[:40], tipo, m.texto, m.anexos, m.responde_a,
-                   "aberta" if tipo in ("pergunta", "achado") and original is None else None)
-    if original is not None and original["tipo"] in ("pergunta", "achado"):
+                   "aberta" if tipo in ("pergunta", "achado", "tarefa") and original is None else None)
+    if original is not None and original["tipo"] in ("pergunta", "achado", "tarefa"):
         db.q("UPDATE canal_mensagens SET estado = %s WHERE id = %s", m.estado or "respondida", original["id"])
     return {"id": int(linha["id"])}
 

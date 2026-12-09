@@ -18,7 +18,7 @@ DB = os.environ.get("VVBUILDER_TEST_DB")
 
 class Historico(unittest.TestCase):
     def test_modos_tem_texto(self):
-        self.assertEqual(set(cp.MODOS), set(cp.MODO_TEXTO))
+        self.assertEqual({*cp.MODOS, *cp.MODOS_INTERNOS}, set(cp.MODO_TEXTO))
 
     def test_entrada_valida_o_modo(self):
         with self.assertRaises(Exception):
