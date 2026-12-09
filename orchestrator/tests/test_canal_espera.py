@@ -119,6 +119,8 @@ class Espera(unittest.TestCase):
         self.assertEqual(r["texto"], "Escrevi os testes do carrinho.")
         self.assertEqual(len(r["anexos"]), 1)
         self.assertEqual(canal.ler(r["anexos"][0]).decode(), patch)
+        tarefa = self.db.one("SELECT tipo, estado, para FROM canal_mensagens WHERE id = %s", out["id"])
+        self.assertEqual(tarefa, {"tipo": "tarefa", "estado": "respondida", "para": "fixer"})
         # O custo da conversa entra no teto do job que delegou.
         from app import budget, observability
         self.db.script(observability.SCHEMA)

@@ -279,7 +279,7 @@ Code". O chat é este canal, que o balão do plugin já mostra; três mudanças:
 - **Quem responde roda na CLI da etapa perguntada.** Com `roteador.etapas` (página do roteador), a conversa que responde
   uma pergunta ao Revisor roda na CLI de `critique`, a do Coder na de `code`, e assim por diante.
 - **`canal_delegar(para, tarefa, anexos)`: uma etapa pede trabalho a outra.** Vai pela mesma rota da pergunta
-  (`POST .../perguntas` com `delegar`). A conversa abre em modo `delegacao`, numa cópia da pasta (o checkpoint do job), e
+  (`POST .../perguntas` com `delegar`), e entra no canal como `tipo = tarefa`, aberta até o resultado. A conversa abre em modo `delegacao`, numa cópia da pasta (o checkpoint do job), e
   pode mudar arquivos; no fim, o worker devolve o diff do turno (`git diff --binary` entre a árvore do começo e a do fim,
   até 2 MB) e o orquestrador o põe no canal como `tarefa-<id>.patch` na resposta. O MCP de quem delegou baixa o diff para
   `evidencias/midia/` (fora do git) e diz o caminho; o agente decide aplicar (`git apply`). Espera até 20 minutos e

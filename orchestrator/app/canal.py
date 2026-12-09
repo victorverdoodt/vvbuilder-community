@@ -48,7 +48,8 @@ PASTA = "/data/anexos"
 TEXTO_MAX = 16_000
 # O que vai no prompt de um passo: as mensagens novas do canal até este tamanho (as perguntas abertas primeiro).
 BLOCO_MAX = 8_000
-TIPOS = ("texto", "pergunta", "resposta", "achado", "passagem", "evidencia", "nota")
+# tarefa: o que uma etapa delegou a outra (canal_espera.py, canal_delegar); fica aberta até o resultado voltar.
+TIPOS = ("texto", "pergunta", "resposta", "achado", "passagem", "evidencia", "nota", "tarefa")
 ESTADOS = ("aberta", "respondida", "contestada", "resolvida", "superada")
 NOME_MAX = 200
 ORIGENS = ("jogo", "log", "codigo", "imagem", "outro")
@@ -446,8 +447,8 @@ def escrever(job_id: int, m: MensagemInput) -> dict:
     linha = db.one("""INSERT INTO canal_mensagens (job_id, passo, de, para, tipo, texto, anexos, responde_a, estado)
                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
                    job["id"], m.passo, papel(m.passo), original["de"] if original is not None and m.para == "todos" else m.para[:40], tipo, m.texto, m.anexos, m.responde_a,
-                   "aberta" if tipo in ("pergunta", "achado") and original is None else None)
-    if original is not None and original["tipo"] in ("pergunta", "achado"):
+                   "aberta" if tipo in ("pergunta", "achado", "tarefa") and original is None else None)
+    if original is not None and original["tipo"] in ("pergunta", "achado", "tarefa"):
         db.q("UPDATE canal_mensagens SET estado = %s WHERE id = %s", m.estado or "respondida", original["id"])
     return {"id": int(linha["id"])}
 

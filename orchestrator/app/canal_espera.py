@@ -142,7 +142,8 @@ def perguntar(job_id: int, body: PerguntaInput) -> dict:
     job = db.one("SELECT id, title, issue, repo, agent, status, ticket FROM jobs WHERE id = %s", job_id)
     if job is None:
         raise HTTPException(404)
-    msg = canal.escrever(job_id, canal.MensagemInput(texto=body.texto, para=body.para, tipo="pergunta", anexos=body.anexos, passo=body.passo))
+    msg = canal.escrever(job_id, canal.MensagemInput(texto=body.texto, para=body.para, tipo="tarefa" if body.delegar else "pergunta",
+                                                     anexos=body.anexos, passo=body.passo))
     motivo = "a pergunta não pediu espera" if not body.esperar and not body.delegar else sem_espera(job, body.passo, body.para)
     if motivo is None and job["status"] in FIM:
         motivo = f"o job está {job['status']}"

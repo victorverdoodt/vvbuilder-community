@@ -29,6 +29,7 @@ DELEGACAO_PADRAO_S = 1200
 ESPERA_CHAMADA_S = 30
 DESTINO_PADRAO = "evidencias/midia"
 TIPOS = ("texto", "pergunta", "achado", "passagem", "evidencia", "nota")
+# O que canal_ler filtra, além do que o agente posta: a resposta e a tarefa delegada (canal_delegar).
 
 FERRAMENTAS = [
     {"name": "canal_ler",
@@ -36,7 +37,7 @@ FERRAMENTAS = [
                      "fixer, pessoa), para quem, o tipo, o estado das perguntas e dos achados, e os anexos (nome e sha256)."),
      "inputSchema": {"type": "object", "additionalProperties": False,
                      "properties": {"desde": {"type": "integer", "description": "só as mensagens com id maior que este"},
-                                    "tipo": {"type": "string", "enum": [*TIPOS, "resposta"]}}}},
+                                    "tipo": {"type": "string", "enum": [*TIPOS, "resposta", "tarefa"]}}}},
     {"name": "canal_postar",
      "description": ("Escreve no canal do job, para os próximos passos e as pessoas. anexos são caminhos na pasta do job "
                      "(captura, GIF, log, JSON), que sobem pelo sha256 e não entram no git. Uma pergunta (tipo pergunta) fica "
