@@ -1138,6 +1138,36 @@
         "title": "ContaInput",
         "type": "object"
       },
+      "Contas": {
+        "properties": {
+          "contas": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contas"
+          },
+          "cotas": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cotas"
+          }
+        },
+        "title": "Contas",
+        "type": "object"
+      },
       "ConversaInput": {
         "properties": {
           "agente": {
@@ -6165,6 +6195,66 @@
           }
         },
         "summary": "Connect"
+      }
+    },
+    "/api/contas": {
+      "get": {
+        "description": "As contas (geradas e cadastradas) com as cotas da pessoa, o uso de agora e se bateu; e as janelas dos planos.",
+        "operationId": "listar_contas",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Listar Api Contas Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Listar"
+      },
+      "put": {
+        "description": "Troca as contas cadastradas e/ou as cotas (a lista inteira de cada); tudo ou nada.",
+        "operationId": "gravar_contas",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Contas"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Gravar Contas Api Contas Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Gravar Contas"
       }
     },
     "/api/conversas": {

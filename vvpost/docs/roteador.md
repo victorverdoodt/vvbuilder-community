@@ -85,7 +85,7 @@ tira os candidatos que casam com o padrão de tudo o que vem depois, inclusive d
 | --- | --- |
 | `quando` | `etapa`, `nivel` (o que o roteador deu ao passo), `rodada` (a partir de qual rodada do Fixer), `repo`, `cliente`, `projeto`, `tipo` (o `kind` do ticket), `etiqueta`; uma lista casa com qualquer valor; vazio casa sempre |
 | `usar` | `cli:modelo` (com peso depois do espaço, para `como: peso`), `grupo:<nome>` e `dificuldade` (os níveis). Sem `dificuldade`, nada pronto na lista cai nos níveis, como o modo fixo, a não ser com `senao: parar` |
-| `como` | `ordem` (o padrão), `folga` (mais folga na janela do plano, como o modo cota), `peso` (sorteio pelos pesos, estável no mesmo job e passo) e `rodizio` (cada job começa num candidato) |
+| `como` | `ordem` (o padrão), `folga` (mais folga na janela do plano, como o modo cota), `peso` (sorteio pelos pesos, estável no mesmo job e passo), `rodizio` (cada job começa num candidato) e `barato` (pela tabela de preços; sem preço, no fim) |
 | `evitar` | `mesma-cli-do-coder` e `mesma-conta-do-coder`: vão para o fim e só valem sem outro pronto |
 | `nunca` | padrões `cli:modelo` com `*` (`claude-code:*`, `*:claude-opus-*`, `opencode:deepseek/*`) |
 
@@ -110,6 +110,28 @@ benchmark) vem antes na lista. As `etapas` continuam valendo e viram regras no f
 meio, peso". Para ver antes o que seria escolhido, `POST /api/regras/simular` com `{repo, etapa, nivel, chave}` (e
 `regras`/`grupos` para testar uma lista antes de gravar) devolve a rota e, para cada regra, se casou e por quê, com os
 workers e as cotas de agora, sem gravar nada.
+
+**Contas e cotas da pessoa.** `GET /api/contas` (`orchestrator/app/contas.py`) lista as contas: sem nada cadastrado,
+uma por CLI com login e uma por chave presente nos workers (o id é o provedor da cota: `claude-code`, `codex`,
+`deepseek`, `opencode-go`...), com as cadastradas por cima pelo id (`PUT /api/contas` com `contas`: `id`, `tipo`
+`login`/`chave`/`gratis`, `cli`, `provedor`, `chave` com o nome da variável e nunca o valor, `paralelo`, `etiquetas`).
+Por enquanto cada CLI tem uma conta; várias contas da mesma CLI no worker vêm depois.
+
+As cotas da pessoa limitam o quanto a esteira usa de cada conta, além do limite do próprio provedor:
+
+```json
+{"cotas": [
+  {"conta": "claude-code", "janela": "7d", "ate": "60%"},
+  {"conta": "deepseek", "janela": "mes", "ate": "30 usd", "ao_bater": "parar"},
+  {"conta": "*", "janela": "dia", "ate": "200 passos"}
+]}
+```
+
+`ate` em `%` usa a janela que o provedor informa (`janela: plano` é a mais cheia); em `usd`, `tokens` ou `passos`, o
+uso dos passos da conta em `agent_runs` na janela (`5h`, `dia`, `7d`, `semana`, `mes`). `60%` é a reserva para uso
+manual: a esteira para em 60% e deixa o resto para a pessoa. Bateu: com `ao_bater: pular` (o padrão) a conta vai para o
+fim da lista e só roda sem outro candidato pronto; com `parar` ela fica de fora. A trilha diz por quê ("cota de
+claude-code: 61% de 60% na janela 7d"), e o `GET` devolve, por conta, as cotas com o uso de agora e `bateu`.
 
 No benchmark, `auto` é mais um agente da rodada: o roteador contra cada modelo fixo, nos mesmos casos.
 

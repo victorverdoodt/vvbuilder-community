@@ -24,7 +24,8 @@ usar: "cli:modelo" (com um peso depois do espaço para "como: peso"), "grupo:<no
     "dificuldade" (os níveis do roteador). Sem "dificuldade", nada pronto na lista cai nos níveis, como no modo fixo de
     hoje, a não ser com "senao: parar".
 como: ordem (o primeiro pronto), folga (o com mais folga na janela do plano, o modo cota), peso (sorteio pelos pesos,
-    estável no mesmo job e passo) e rodizio (cada job começa num candidato).
+    estável no mesmo job e passo), rodizio (cada job começa num candidato) e barato (pela tabela de preços,
+    observability.PRICES; o que não tem preço vai para o fim).
 evitar: mesma-cli-do-coder e mesma-conta-do-coder: vão para o fim, valem só sem outro pronto (como o Revisor de hoje).
 nunca: padrões "cli:modelo" com * ("claude-code:*", "*:claude-opus-*", "opencode:deepseek/*").
 
@@ -45,7 +46,7 @@ from pydantic import BaseModel
 router = APIRouter()
 
 QUANDO = ("etapa", "nivel", "rodada", "repo", "cliente", "projeto", "tipo", "etiqueta")
-COMOS = ("ordem", "folga", "peso", "rodizio")
+COMOS = ("ordem", "folga", "peso", "rodizio", "barato")
 EVITAR = ("mesma-cli-do-coder", "mesma-conta-do-coder")
 SENAO = ("seguir", "parar")
 DIFICULDADE = "dificuldade"
@@ -262,6 +263,13 @@ def alvos(regra: dict, grupos: dict) -> tuple[list[tuple[str, float]], bool]:
     return out, dificuldade
 
 
+def _preco(texto: str) -> float:
+    """Entrada mais saída por milhão de tokens (observability.PRICES); sem preço, depois de todos (e na ordem da lista)."""
+    from . import observability
+    p = observability.price(texto.split(":", 1)[1] if ":" in texto else None)
+    return p[0] + p[3] if p else float("inf")
+
+
 def _semente(ctx: dict) -> int:
     base = f"{ctx.get('job')}:{ctx.get('etapa')}:{ctx.get('rodada')}"
     return int(hashlib.sha256(base.encode()).hexdigest()[:12], 16)
@@ -274,6 +282,8 @@ def ordenar(lista: list[tuple[str, float]], como: str, ctx: dict, leituras: list
     if como == "folga":
         par = roteador.por_folga(textos, leituras)
         return [t for t, _ in par], dict(par)
+    if como == "barato":
+        return sorted(textos, key=_preco), {}
     if como == "rodizio" and textos:
         k = _semente(ctx) % len(textos)
         return textos[k:] + textos[:k], {}

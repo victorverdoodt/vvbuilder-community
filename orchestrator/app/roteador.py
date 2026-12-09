@@ -40,7 +40,7 @@ from __future__ import annotations
 import re
 import time
 
-from . import cotas, db, limites, regras
+from . import contas as contas_mod, cotas, db, limites, regras
 
 AUTO = "auto"
 NIVEIS = ("simples", "media", "complexa", "maxima")
@@ -424,13 +424,25 @@ def escolher(job: dict, nivel: str, motivo: str, evitar: set | None = None, outr
     # passa a lista de cotas: o teste que passa sem= decide sozinho.
     perto = _perto() if sem is None else {}
     sem = sem_cota() if sem is None else sem
+    # As cotas da pessoa (contas.py): a conta que bateu numa vai para o fim (pular) ou fica de fora (parar).
+    lista_cotas = contas_mod.lista_de_cotas()
+    bateu: dict[str, tuple[str, str] | None] = {}
+
+    def cota_da_pessoa(cli: str, model: str | None) -> tuple[str, str] | None:
+        cid = contas_mod.id_de(cli, model)
+        if cid not in bateu:
+            bateu[cid] = contas_mod.estado(cid, lista_cotas, leituras) if lista_cotas else None
+        return bateu[cid]
+
     # O provedor com a cota esgotada (cotas) fica para o fim: só vale quando nenhum outro candidato está pronto.
-    for pula_sem_cota in ((True, False) if sem or perto else (False,)):
+    for pula_sem_cota in ((True, False) if sem or perto or lista_cotas else (False,)):
         for prefere_outra in ((True, False) if outra_cli or evitar_conta else (False,)):
             for n, lista in listas:
                 for texto in lista:
                     cli, model = candidato(texto)
+                    pessoa = cota_da_pessoa(cli, model) if lista_cotas else None
                     if (cli, model) in evitar or conta(cli, model) in contas or (nunca and regras.proibido(cli, model, nunca)) \
+                            or (pessoa and (pessoa[0] == "parar" or pula_sem_cota)) \
                             or (prefere_outra and ((outra_cli and cli == outra_cli) or (evitar_conta and conta(cli, model) == evitar_conta))) \
                             or (pula_sem_cota and (esgotado(cli, model, sem) or (esgotado(cli, model, set(), perto)
                                                                                 and _outro_no_nivel(lista, texto, sem, perto, evitar, caps)))) \
@@ -456,6 +468,8 @@ def escolher(job: dict, nivel: str, motivo: str, evitar: set | None = None, outr
                     pulados = {cotas.provedor(*c) for c in antes if esgotado(*c, sem)}
                     if pulados:
                         m += "; cota esgotada em " + ", ".join(sorted(pulados))
+                    if lista_cotas and (batidas := sorted({b[1] for c in antes if (b := cota_da_pessoa(*c))})):
+                        m += "; " + "; ".join(batidas)
                     if limite := sorted({perto[g] for c in antes if (g := limites.portao(cotas.provedor(*c))) in perto
                                          and cotas.provedor(*c) not in sem}):
                         m += "; limite do plano: " + "; ".join(limite)

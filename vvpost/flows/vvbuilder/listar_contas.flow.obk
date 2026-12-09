@@ -1,0 +1,7 @@
+openbackend 1 listar_contas
+
+flow vvbuilder.listar_contas "Listar" description="As contas (geradas e cadastradas) com as cotas da pessoa, o uso de agora e se bateu; e as janelas dos planos." extends=vvbuilder order=249
+  node request "Request" type=request request={"method":"GET","url":"/api/contas"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Listar Api Contas Get"}
+  source operation="GET /api/contas" hash=17699a039675cafc operationId=listar_contas
