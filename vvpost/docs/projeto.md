@@ -12,6 +12,8 @@ que é, como subir e as peças; estas páginas, como cada parte funciona.
 
 {{> include docs/agentes.md}}
 
+{{> include docs/terminal.md}}
+
 {{> include docs/projetos.md}}
 
 {{> include docs/roteador.md}}

@@ -1,0 +1,6 @@
+openbackend 1 script_assumir
+
+flow vvbuilder.script_assumir "Script Assumir" description="O script do terminal, para quem não tem o vvbuilder-community clonado: curl … | python3 - <job>." extends=vvbuilder order=230
+  node request "Request" type=request request={"method":"GET","url":"/api/assumir.py"}
+  example ok-200 "200 Successful Response" status=200
+  source operation="GET /api/assumir.py" hash=2d5d33abfb163da0 operationId=script_assumir

@@ -10,7 +10,7 @@ from datetime import timezone
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from . import agent_keys, budget, cotas, db, diagnostico, extensoes, limites, esteira, metrics, observability, passagem, projetos, replicas, roteador, saidas, tickets
+from . import agent_keys, assumir, budget, cotas, db, diagnostico, extensoes, limites, esteira, metrics, observability, passagem, projetos, replicas, roteador, saidas, tickets
 from . import conducao
 from .api_worker import PRIORITY
 
@@ -257,6 +257,7 @@ def decide(job_id: int, body: Decision):
         raise HTTPException(404)
     if job["status"] != "awaiting_approval":
         raise HTTPException(409, "O job não está aguardando aprovação.")
+    assumir.exigir_livre(job_id)
     if body.changes and (body.approved or len(body.note.strip()) < 3):
         raise HTTPException(400, "Pedir mudança precisa do comentário com o que mudar (e não aprova).")
     conducao.start(job_id, body.model_dump())
@@ -386,6 +387,7 @@ def retry(job_id: int, body: RetryInput | None = None):
     job = db.one("SELECT status, result, agent, ticket FROM jobs WHERE id = %s", job_id)
     if job is None or job["status"] not in ("failed", "release_failed", "gates_failed", *budget.STOPPED):
         raise HTTPException(409, "Só um job que falhou, parou nos gates ou parou pelo teto de gasto pode ser retomado.")
+    assumir.exigir_livre(job_id)
     mais = body.mais_fixes if body else 0
     if mais and job["status"] != "gates_failed":
         raise HTTPException(409, "mais_fixes vale só para o job que parou nos gates (gates_failed).")
@@ -426,6 +428,7 @@ def revisar_de_novo(job_id: int, body: Quem | None = None):
     estado = conducao.compiled.get_state(config).values or {}
     if job["status"] != "awaiting_approval" or not (estado.get("critique") or {}).get("error"):
         raise HTTPException(409, "Só um job aguardando aprovação sem a revisão independente (o Revisor não rodou) revisa de novo.")
+    assumir.exigir_livre(job_id)
     conducao.compiled.update_state(config, {}, as_node="evidence")
     if tuple(conducao.compiled.get_state(config).next or ()) != ("critique",):
         raise HTTPException(409, "O job não voltou à revisão; veja os eventos do job.")

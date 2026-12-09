@@ -1,0 +1,5 @@
+openbackend 1 Pessoa
+
+schema title=Pessoa type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"9c773dcd48421786"}
+  properties
+    por default=terminal maxLength=120 title=Por type=string
