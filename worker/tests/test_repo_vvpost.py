@@ -97,6 +97,39 @@ class RepoDoVvpost(unittest.TestCase):
         git(self.origem, "fetch", "-q", arquivo, "refs/heads/vvbuilder/job-7:refs/heads/vvbuilder/job-7")
         self.assertEqual(git(self.origem, "show", "vvbuilder/job-7:b.txt"), "do job")
 
+    def test_a_previa_leva_o_diff_sem_mexer_na_pasta_do_job(self):
+        self.publicar()
+        repo_vvpost.sincronizar(self.task, self.api, self.api_bytes, print)
+        job = os.path.join(steps.DATA, "work", "job-7", "repo")
+        os.makedirs(os.path.dirname(job))
+        git(self.tmp.name, "clone", "-q", "--branch", "main", repo_vvpost.bare(self.task["repo"]), job)
+        git(job, "switch", "-q", "-c", "vvbuilder/job-7")
+        with open(os.path.join(job, "a.txt"), "w") as f:
+            f.write("mudado\n")
+        with open(os.path.join(job, "novo.txt"), "w") as f:
+            f.write("novo\n")
+        os.makedirs(os.path.join(job, "evidencias", "midia"))
+        with open(os.path.join(job, "evidencias", "midia", "x.png"), "w") as f:
+            f.write("captura")
+        status_antes = git(job, "status", "--porcelain")
+        r = repo_vvpost.previa(self.task, self.api_bytes, print)
+        # A pasta, o index e a branch do job ficam como estavam, e a ref da prévia some.
+        self.assertEqual(git(job, "status", "--porcelain"), status_antes)
+        self.assertEqual(git(job, "symbolic-ref", "--short", "HEAD"), "vvbuilder/job-7")
+        self.assertEqual(git(job, "for-each-ref", "refs/vvbuilder"), "")
+        self.assertIn(f"/jobs/7/vvpost/previa?head={r['head']}&base=main", self.guardado["caminho"])
+        # O workspace do VVPost lê o diff da prévia contra a principal dele.
+        arquivo = os.path.join(self.tmp.name, "previa.bundle")
+        with open(arquivo, "wb") as f:
+            f.write(self.guardado["dados"])
+        git(self.origem, "fetch", "-q", arquivo, f"{repo_vvpost.PREVIA}:refs/vvpost/review/x")
+        self.assertEqual(git(self.origem, "diff", "--name-status", "main", "refs/vvpost/review/x").split("\n"), ["M\ta.txt", "A\tnovo.txt"])
+
+    def test_sem_pasta_do_job_nao_ha_previa(self):
+        self.assertIsNone(repo_vvpost.previa(self.task, self.api_bytes, print))
+        self.assertIsNone(repo_vvpost.previa({**self.task, "repo": {"name": "x", "kind": "github"}}, self.api_bytes, print))
+        self.assertEqual(self.pedidos, [])
+
     def test_outros_repositorios_nao_mudam(self):
         task = {"repo": {"name": "x", "kind": "github"}, "job": {"id": 1}}
         self.assertEqual(repo_vvpost.sincronizar(task, self.api, self.api_bytes, print), 0)

@@ -1,0 +1,16 @@
+openbackend 1 devolver_previa_job
+
+flow vvbuilder.devolver_previa_job "Devolver Previa Job" extends=vvbuilder order=228
+  description |
+    A prévia do job num bundle, em partes de base64 (o review do VVPost): o que o job fez até os últimos gates, para a
+    pessoa ler o diff no painel Git antes de aprovar. O commit da prévia fica numa ref só dela, nunca numa branch.
+  node request "Request" type=request request={"method":"GET","url":"/api/jobs/{job_id}/vvpost/previa","query":{"part":"0"}}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/jobs/{job_id}/vvpost/previa" hash=34c41f7ad29745cf operationId=devolver_previa_job
+  scenario sem_previa "Job sem prévia (antes dos gates): 404"
+    overrides
+      pathParams job_id="999999"
+    assert target=status operator=equals expected=404

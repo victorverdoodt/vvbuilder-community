@@ -9495,6 +9495,54 @@
         "summary": "Devolver Bundle Job"
       }
     },
+    "/api/jobs/{job_id}/vvpost/previa": {
+      "get": {
+        "description": "A prévia do job num bundle, em partes de base64 (o review do VVPost): o que o job fez até os últimos gates, para a\npessoa ler o diff no painel Git antes de aprovar. O commit da prévia fica numa ref só dela, nunca numa branch.",
+        "operationId": "devolver_previa_job",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "part",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Part",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Devolver Previa Job"
+      }
+    },
     "/api/limites": {
       "get": {
         "description": "Os limites de uso de cada plano que o provedor disse (limites.py): a janela, o uso, o reset e o saldo, com o motivo\nquando o roteador deixa o provedor para o fim (ALTO por cento ou recusando).",
@@ -12597,6 +12645,62 @@
           }
         },
         "summary": "Guardar Bundle Job"
+      }
+    },
+    "/api/worker/jobs/{job_id}/vvpost/previa": {
+      "put": {
+        "description": "A prévia do job (worker repo_vvpost.previa, a cada gates): a última fica, e o job diz qual é em result.previa_vvpost.",
+        "operationId": "guardar_previa_job",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "head",
+            "required": true,
+            "schema": {
+              "title": "Head",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "base",
+            "required": true,
+            "schema": {
+              "title": "Base",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Guardar Previa Job"
       }
     },
     "/api/worker/logs": {
