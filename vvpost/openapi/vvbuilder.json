@@ -2956,6 +2956,11 @@
               }
             ],
             "title": "Remote"
+          },
+          "vazio": {
+            "default": false,
+            "title": "Vazio",
+            "type": "boolean"
           }
         },
         "required": [
@@ -12254,6 +12259,54 @@
           }
         },
         "summary": "Receber Bundle Vvpost"
+      }
+    },
+    "/api/repos/{nome}/vvpost/principal": {
+      "get": {
+        "description": "A principal inteira num bundle de uma ref só, em partes de base64, para o workspace trazer como\nvvbuilder/principal (vvpost.repo.receive): o que o VVBuilder juntou volta ao VVPost.",
+        "operationId": "devolver_principal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "nome",
+            "required": true,
+            "schema": {
+              "title": "Nome",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "part",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Part",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Devolver Principal"
       }
     },
     "/api/repos/{repo_id}": {

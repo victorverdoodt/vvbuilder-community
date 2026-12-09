@@ -123,9 +123,11 @@ def aplicar(p: dict) -> None:
 
 
 def _repo(p: dict) -> dict:
-    repo = db.one("SELECT connection_id, full_name, default_branch FROM repos WHERE name = %s", p["repo"])
+    repo = db.one("SELECT kind, connection_id, full_name, default_branch FROM repos WHERE name = %s", p["repo"])
     if not repo:
         raise ValueError(f"o repositório {p['repo']} não está conectado")
+    if repo.get("kind") == "vvpost":
+        raise ValueError(f"a divisão do item espera uma pessoa num PR, e {p['repo']} é o workspace do VVPost: divida o item no backlog")
     return repo
 
 

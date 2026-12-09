@@ -213,7 +213,7 @@ from .grafo_entrega import (  # noqa: E402, F401
     ATUALIZAR_NO_DELIVER, ENSAIOS_MAX, ENSAIO_S, ESPERA_MERGEABLE_S, ESPERA_VEZ_S, JUNTAR_COM_GATES,
     MANIFESTO_PRINCIPAL_S, SEM_COLISAO_GERENTE, SEM_COLISAO_UNIAO, VEZ_POR_ARQUIVO, _MANIFESTO_PRINCIPAL,
     after_deliver, app_of, arquivos_do_pr, colide_com_o_dono, continuacao_sem_pr, deliver, ensaiar_merge,
-    esperar_a_vez, gates_do_juntado, gates_failed, job_branch, juntar_com_gates, juntar_item, manifesto_da_principal,
+    esperar_a_vez, gates_do_juntado, gates_failed, job_branch, juntar_com_gates, juntar_item, juntar_vvpost, manifesto_da_principal,
     sem_colisao, vagas_da_principal, vvcloud_of,
 )
 from .grafo_fim import critique_md, pr_body, rejected, screenshots_md, superseded  # noqa: E402, F401

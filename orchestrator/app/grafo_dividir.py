@@ -85,7 +85,7 @@ def da_principal(ticket: dict, item: dict) -> tuple[dict, list[dict]]:
     from . import projetos
     p = db.one("SELECT repo, itens FROM projetos WHERE id = %s", int(ticket["projeto"])) or {}
     try:
-        repo = db.one("SELECT connection_id, full_name, default_branch FROM repos WHERE name = %s", p.get("repo"))
+        repo = db.one("SELECT id, name, kind, connection_id, full_name, default_branch FROM repos WHERE name = %s", p.get("repo"))
         lidos = projetos.ler_backlog(projetos.backlog_do_repo(repo), projetos.LER_ATE,
                                      [i["id"] for i in p.get("itens") or [] if i.get("status") in projetos.FIXOS])
     except Exception as e:  # segue com o que o projeto guarda

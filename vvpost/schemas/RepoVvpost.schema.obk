@@ -1,8 +1,9 @@
 openbackend 1 RepoVvpost
 
-schema required=["name"] title=RepoVvpost type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"3f6dec02903a0d45"}
+schema required=["name"] title=RepoVvpost type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"b0c01bd9601bdcb7"}
   example "projeto" default_branch=main remote=https://github.com/dono/projeto.git
   properties
     default_branch default=main pattern=^[\w./-]{1,100}$ title="Default Branch" type=string
     name pattern=^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$ title=Name type=string
     remote anyOf=[{"maxLength":500,"type":"string"},{"type":"null"}] title=Remote
+    vazio default=false title=Vazio type=boolean

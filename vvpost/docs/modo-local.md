@@ -113,3 +113,9 @@ VVPost com `vvpost.repo` nas páginas de plugin):
    arquivos. O push e o PR ficam com você, pelo painel Git do VVPost.
 
 O job desse repositório não abre PR nem comenta em issue: a entrega termina com a branch pronta para o VVPost trazer.
+
+Um projeto (backlog) também roda nesse repositório: o orquestrador lê o backlog e junta cada item na principal dele, e
+o workspace traz a principal numa branch própria do VVBuilder (a principal, com o prefixo das branches do VVBuilder) ([Projetos](projetos.md#projeto-no-workspace-do-vvpost-sem-github)).
+O workspace sem nenhum commit é cadastrado com `"vazio": true`, e o VVBuilder começa o repositório. Um envio inteiro do
+workspace (sem `since`) que não traz o último commit que o VVBuilder juntou é recusado com 409: traga a principal e
+junte antes, senão os itens entregues sumiriam.
