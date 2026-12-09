@@ -1,0 +1,19 @@
+openbackend 1 simular
+
+flow vvbuilder.simular "Simular" extends=vvbuilder order=248
+  description |
+    Qual regra casa e o que seria escolhido agora, com os workers e as cotas de agora, sem gravar nada. "regras" e
+    "grupos" no corpo testam uma lista antes de aplicar.
+  node request "Request" type=request
+    request method=POST url=/api/regras/simular
+      body chave=string cliente=string etapa=code grupos={} job=0 nivel=media regras=[] repo=string ticket={}
+      bodySchema: Simulacao
+  scenario etapa-invalida "Etapa que não existe: 422"
+    overrides
+      body etapa=deploy
+    assert target=status operator=equals expected=422
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Simular Api Regras Simular Post"}
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/regras/simular" hash=22ab09a907ce872d operationId=simular

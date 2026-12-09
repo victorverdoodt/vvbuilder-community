@@ -76,6 +76,41 @@ em `code`, `fixer` em `fix` e `revisor` em `critique`. A rota
 gravada ganha `modo` e `etapa`, e a trilha diz, por exemplo, "fix-1: o roteador escolheu codex com gpt-5 (etapa fix, modo
 cota (janela do plano em 22%))". Vale só no job `auto`: benchmark e projeto com modelo fixo não mudam.
 
+**Regras: uma lista só para escolher conta e modelo.** `regras` (`orchestrator/app/regras.py`) junta o que antes
+pedia formatos diferentes: cada regra diz quando vale (`quando`), o que usar (`usar`) e como escolher (`como`), e a
+**primeira regra que casa** com o passo põe os candidatos dela antes dos níveis. Uma regra só com `nunca` não escolhe:
+tira os candidatos que casam com o padrão de tudo o que vem depois, inclusive dos níveis.
+
+| Campo | Valores |
+| --- | --- |
+| `quando` | `etapa`, `nivel` (o que o roteador deu ao passo), `rodada` (a partir de qual rodada do Fixer), `repo`, `cliente`, `projeto`, `tipo` (o `kind` do ticket), `etiqueta`; uma lista casa com qualquer valor; vazio casa sempre |
+| `usar` | `cli:modelo` (com peso depois do espaço, para `como: peso`), `grupo:<nome>` e `dificuldade` (os níveis). Sem `dificuldade`, nada pronto na lista cai nos níveis, como o modo fixo, a não ser com `senao: parar` |
+| `como` | `ordem` (o padrão), `folga` (mais folga na janela do plano, como o modo cota), `peso` (sorteio pelos pesos, estável no mesmo job e passo) e `rodizio` (cada job começa num candidato) |
+| `evitar` | `mesma-cli-do-coder` e `mesma-conta-do-coder`: vão para o fim e só valem sem outro pronto |
+| `nunca` | padrões `cli:modelo` com `*` (`claude-code:*`, `*:claude-opus-*`, `opencode:deepseek/*`) |
+
+```yaml
+agentes:
+  livre:
+    cli: auto
+    grupos:
+      fortes: [claude-code:claude-opus-5-5, codex:gpt-5]
+    regras:
+      - { nome: Cliente Acme sem Claude, quando: { cliente: acme }, nunca: ["claude-code:*"] }
+      - { nome: Correção que não anda, quando: { etapa: fix, rodada: 3 }, usar: [grupo:fortes], como: rodizio }
+      - { nome: Simples meio a meio, quando: { etapa: [code, fix], nivel: simples },
+          usar: ["opencode:opencode-go/deepseek-v4.1-flash 50", "opencode:deepseek/deepseek-flash 50"], como: peso }
+      - { nome: Revisor de outra CLI, quando: { etapa: critique }, usar: [claude-code:claude-sonnet-5-5, codex:gpt-5],
+          evitar: [mesma-cli-do-coder] }
+```
+
+O mesmo vai nas regras do painel (`{"roteador": {"regras": [...], "grupos": {...}}}`); a camada de cima (a esteira, o
+benchmark) vem antes na lista. As `etapas` continuam valendo e viram regras no fim da lista, com a rota de antes (nível
+`etapa` e o `modo`). A rota de uma regra nova grava o nível `regra` e o nome dela, e a trilha diz "regra Simples meio a
+meio, peso". Para ver antes o que seria escolhido, `POST /api/regras/simular` com `{repo, etapa, nivel, chave}` (e
+`regras`/`grupos` para testar uma lista antes de gravar) devolve a rota e, para cada regra, se casou e por quê, com os
+workers e as cotas de agora, sem gravar nada.
+
 No benchmark, `auto` é mais um agente da rodada: o roteador contra cada modelo fixo, nos mesmos casos.
 
 **Condutância das rotas (modo sombra).** `GET /api/roteador/condutancia` (`orchestrator/app/condutancia.py`, aba *Rotas

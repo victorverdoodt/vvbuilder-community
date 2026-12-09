@@ -120,7 +120,7 @@ def revisor_roteado(job: dict, coder: dict) -> dict | None:
     try:
         rota = roteador.escolher(job, roteador.NIVEL_DO_PASSO["critique"], "Revisor", evitar={(coder.get("agent"), coder.get("model"))},
                                  outra_cli=coder.get("agent"), recusados=roteador.recusados(result), revisor=True,
-                                 etapa="critique")
+                                 etapa="critique", chave="critique")
     except roteador.SemCandidato:
         return None
     roteador.registrar(job["id"], "critique", rota)

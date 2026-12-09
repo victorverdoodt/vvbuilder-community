@@ -129,7 +129,7 @@ def _dispatch_rota(job: dict, key: str, step: str, extra: dict | None = None, ti
         rota = gravadas.get(k) if db.one("SELECT 1 FROM tasks WHERE job_id = %s AND key = %s", job["id"], k) else None
         if rota is None:
             try:
-                rota = roteador.escolher(job, nivel_, motivo, recusados=recusados, etapa=etapa)
+                rota = roteador.escolher(job, nivel_, motivo, recusados=recusados, etapa=etapa, chave=k)
             except roteador.SemCandidato as e:
                 db.event(job["id"], "error", f"{k}: {e}", k)
                 raise graph.StepFailed(f"{k}: {e}")

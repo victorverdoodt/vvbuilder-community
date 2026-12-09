@@ -69,6 +69,7 @@ ENGENHARIA = {
     "canal_espera.py": "POR_PASSO ESPERA_MAX_S DELEGACAO_MAX_S CHAMADA_MAX_S PEDIDO_MAX",
     "canal_retencao.py": "DIAS LOTE",
     "roteador.py": "USO_SEM_LEITURA",
+    "regras.py": "MAX_REGRAS MAX_ALVOS",
     "conversa_painel.py": "TURNO_TIMEOUT_S HISTORICO_MAX MENSAGEM_MAX PEDIDO_MAX",
     "cotas.py": "COTA_AVISO_H",
     "decisoes.py": "TICK_S",
