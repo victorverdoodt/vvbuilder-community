@@ -384,11 +384,7 @@ class RetryInput(BaseModel):
 @router.post("/api/jobs/{job_id}/retry")
 def retry(job_id: int, body: RetryInput | None = None):
     """O Retomar do painel: é a pessoa, então também reabre o disjuntor da cadeia do job (parada.py)."""
-    job = db.one("SELECT status FROM jobs WHERE id = %s", job_id)
-    if job is not None and job["status"] in ("failed", "release_failed", "gates_failed", *budget.STOPPED):
-        parada.exigir_parados(job_id)
-        parada.reabrir(job_id, "o Retomar do job no painel")
-    return _retomar(job_id, body)
+    return _retomar(job_id, body, pessoa=True)
 
 
 def retomar_automatico(job_id: int) -> dict:
@@ -399,15 +395,17 @@ def retomar_automatico(job_id: int) -> dict:
     return _retomar(job_id, None)
 
 
-def _retomar(job_id: int, body: RetryInput | None = None):
+def _retomar(job_id: int, body: RetryInput | None = None, pessoa: bool = False):
     job = db.one("SELECT status, result, agent, ticket FROM jobs WHERE id = %s", job_id)
     if job is None or job["status"] not in ("failed", "release_failed", "gates_failed", *budget.STOPPED):
         raise HTTPException(409, "Só um job que falhou, parou nos gates ou parou pelo teto de gasto pode ser retomado.")
     mais = body.mais_fixes if body else 0
     if mais and job["status"] != "gates_failed":
         raise HTTPException(409, "mais_fixes vale só para o job que parou nos gates (gates_failed).")
-    # Nenhum passo do job é refeito enquanto um agente dele pode estar vivo (parada.py).
+    # Nenhum passo do job é refeito enquanto um agente dele pode estar vivo (parada.py); a pessoa reabre o disjuntor.
     parada.exigir_parados(job_id)
+    if pessoa:
+        parada.reabrir(job_id, "o Retomar do job no painel")
     # Intervenção manual, para as métricas (metrics.py); a marca de falha do worker (graph.evidence) sai com o Retomar.
     db.q("UPDATE jobs SET retries = retries + 1, result = result - 'falha_infra' WHERE id = %s", job_id)
     # Os jobs da extensão de entrega (deploy, análise de erro do ar, release que falhou) voltam pelo caminho dela.

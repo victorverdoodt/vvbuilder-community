@@ -394,7 +394,7 @@ class NoBanco(unittest.TestCase):
         self.assertIn("não há prova de que o agente parou", self.mandados()[0])
         self.assertIn(f"POST /api/tasks/{tid}/parou", self.mandados()[0])
         from app import parada
-        self.assertTrue(parada.confirmar(tid, parada.Quem(por="victor"))["voltou_para_a_fila"])
+        self.assertTrue(parada.confirmar_parada(tid, parada.QuemConfirma(por="victor"))["voltou_para_a_fila"])
         self.evento_em(jid, 41)
         self.assertEqual(self.volta(41), [(jid, "voltou:desconhecido")])
         self.assertIn("voltou a andar", self.mandados()[1])

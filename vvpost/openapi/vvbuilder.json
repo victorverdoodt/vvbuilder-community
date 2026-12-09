@@ -1282,6 +1282,20 @@
             "title": "Name",
             "type": "string"
           },
+          "passos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passos"
+          },
           "pastas": {
             "default": [],
             "items": {
@@ -2257,6 +2271,18 @@
           }
         },
         "title": "Quem",
+        "type": "object"
+      },
+      "QuemConfirma": {
+        "properties": {
+          "por": {
+            "default": "painel",
+            "maxLength": 120,
+            "title": "Por",
+            "type": "string"
+          }
+        },
+        "title": "QuemConfirma",
         "type": "object"
       },
       "RecursoInput": {
@@ -5702,6 +5728,100 @@
         "summary": "Stream"
       }
     },
+    "/api/disjuntores": {
+      "get": {
+        "description": "Os disjuntores abertos (três falhas de início na mesma cadeia); com todos=true, os últimos 100.",
+        "operationId": "listar_disjuntores",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "todos",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Todos",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Listar Disjuntores"
+      }
+    },
+    "/api/disjuntores/{disjuntor_id}/reabrir": {
+      "post": {
+        "description": "A pessoa reabre o disjuntor: a cadeia volta a ser despachada e as falhas de início contam do zero.",
+        "operationId": "reabrir_disjuntor",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "disjuntor_id",
+            "required": true,
+            "schema": {
+              "title": "Disjuntor Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/QuemConfirma"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reabrir Disjuntor"
+      }
+    },
     "/api/espera": {
       "get": {
         "description": "O que precisa de uma pessoa agora: jobs nas situações de ESPERA (as de falha e observação dos últimos 7 dias),\nprojetos parados e comentários no ticket que não saem. O total é o tamanho da lista.",
@@ -9078,6 +9198,7 @@
     },
     "/api/jobs/{job_id}/retry": {
       "post": {
+        "description": "O Retomar do painel: é a pessoa, então também reabre o disjuntor da cadeia do job (parada.py).",
         "operationId": "retry",
         "parameters": [
           {
@@ -11854,6 +11975,78 @@
           }
         },
         "summary": "State"
+      }
+    },
+    "/api/tasks/desconhecidos": {
+      "get": {
+        "description": "Os passos em estado desconhecido: sem sinal (ou com a parada pedida) e sem prova de que o agente parou.",
+        "operationId": "listar_desconhecidos",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Listar Desconhecidos"
+      }
+    },
+    "/api/tasks/{task_id}/parou": {
+      "post": {
+        "description": "A pessoa confirma que o agente do passo desconhecido parou (a máquina foi desligada, o contêiner foi removido).",
+        "operationId": "confirmar_parada",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/QuemConfirma"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirmar Parada"
       }
     },
     "/api/tickets": {

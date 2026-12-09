@@ -1,0 +1,11 @@
+openbackend 1 listar_disjuntores
+
+flow vvbuilder.listar_disjuntores "Listar Disjuntores" description="Os disjuntores abertos (três falhas de início na mesma cadeia); com todos=true, os últimos 100." extends=vvbuilder order=230
+  node request "Request" type=request request={"method":"GET","url":"/api/disjuntores","query":{"todos":"false"}}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/disjuntores" hash=1fb3ef44913d626d operationId=listar_disjuntores
+  scenario nenhum_aberto "Banco vazio: nenhum disjuntor aberto"
+    assert target=status operator=equals expected=200

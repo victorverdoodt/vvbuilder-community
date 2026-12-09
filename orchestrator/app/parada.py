@@ -174,7 +174,7 @@ def da_maquina(worker: str, passos: list[int] | None) -> list[dict]:
 def exigir_parados(job_id: int) -> None:
     """O Retomar não refaz passo do job que pode ter um agente vivo (409 com o que falta)."""
     t = db.one("SELECT id, key, worker FROM tasks WHERE job_id = %s AND desconhecido_em IS NOT NULL ORDER BY id LIMIT 1", job_id)
-    if t:
+    if isinstance(t, dict) and "key" in t:
         raise HTTPException(409, f"O passo {t['key']} está em estado desconhecido em {t['worker'] or '?'}: não há prova de que o "
                                  f"agente parou. Ligue a máquina (o passo volta sozinho) ou confirme a parada em "
                                  f"POST /api/tasks/{t['id']}/parou.")
@@ -220,8 +220,10 @@ def abrir(job_id: int, c: str, p: str, n: int, motivo: str) -> dict | None:
 
 
 def aberto(job_id: int) -> dict | None:
-    return db.one(f"""SELECT d.id, d.cadeia, d.key, d.falhas, d.motivo, d.aberto_em FROM disjuntores d
+    """O disjuntor aberto da cadeia do job, ou None."""
+    r = db.one(f"""SELECT d.id, d.cadeia, d.key, d.falhas, d.motivo, d.aberto_em FROM disjuntores d
                       WHERE d.reaberto_em IS NULL AND d.cadeia = (SELECT {sql_cadeia('j')} FROM jobs j WHERE j.id = %s)""", job_id)
+    return r if isinstance(r, dict) and r.get("cadeia") else None
 
 
 def exigir_fechado(job_id: int, key: str) -> None:
@@ -255,37 +257,40 @@ def reabrir_projeto(projeto_id: int, por: str) -> list[dict]:
 
 # ------------------------------------------------------------------ a API
 
-class Quem(BaseModel):
+class QuemConfirma(BaseModel):
     por: str = Field(default="painel", max_length=120)
 
 
 @router.get("/api/disjuntores")
-def listar(todos: bool = False):
+def listar_disjuntores(todos: bool = False):
+    """Os disjuntores abertos (três falhas de início na mesma cadeia); com todos=true, os últimos 100."""
     return db.q(f"""SELECT id, cadeia, job_id, key, falhas, motivo, aberto_em, reaberto_em, reaberto_por FROM disjuntores
                     {'' if todos else 'WHERE reaberto_em IS NULL'} ORDER BY id DESC LIMIT 100""")
 
 
 @router.post("/api/disjuntores/{disjuntor_id}/reabrir")
-def reabrir_api(disjuntor_id: int, body: Quem | None = None):
-    rows = _fechar("id = %s", disjuntor_id, por=(body or Quem()).por)
+def reabrir_disjuntor(disjuntor_id: int, body: QuemConfirma | None = None):
+    """A pessoa reabre o disjuntor: a cadeia volta a ser despachada e as falhas de início contam do zero."""
+    rows = _fechar("id = %s", disjuntor_id, por=(body or QuemConfirma()).por)
     if not rows:
         raise HTTPException(404, "Não há disjuntor aberto com esse id.")
     return {"ok": True, **rows[0]}
 
 
 @router.get("/api/tasks/desconhecidos")
-def desconhecidos():
+def listar_desconhecidos():
+    """Os passos em estado desconhecido: sem sinal (ou com a parada pedida) e sem prova de que o agente parou."""
     return db.q("""SELECT t.id, t.job_id, t.key, t.status, t.worker, t.desconhecido_em, j.title FROM tasks t
                    JOIN jobs j ON j.id = t.job_id WHERE t.desconhecido_em IS NOT NULL ORDER BY t.id""")
 
 
 @router.post("/api/tasks/{task_id}/parou")
-def confirmar(task_id: int, body: Quem | None = None):
+def confirmar_parada(task_id: int, body: QuemConfirma | None = None):
     """A pessoa confirma que o agente do passo desconhecido parou (a máquina foi desligada, o contêiner foi removido)."""
     t = db.one("SELECT job_id, key, desconhecido_em FROM tasks WHERE id = %s", task_id)
     if t is None:
         raise HTTPException(404)
     if t["desconhecido_em"] is None:
         raise HTTPException(409, "O passo não está em estado desconhecido: o sinal dele prova que roda, ou ele já parou.")
-    out = provar("t.id = %s", task_id, prova=f"{(body or Quem()).por} confirmou que o agente parou")
+    out = provar("t.id = %s", task_id, prova=f"{(body or QuemConfirma()).por} confirmou que o agente parou")
     return {"ok": True, "voltou_para_a_fila": bool(out) and not out[0].get("failed")}

@@ -1,6 +1,6 @@
 openbackend 1 retry
 
-flow vvbuilder.retry "Retry" extends=vvbuilder order=126
+flow vvbuilder.retry "Retry" description="O Retomar do painel: é a pessoa, então também reabre o disjuntor da cadeia do job (parada.py)." extends=vvbuilder order=126
   node request "Request" type=request
     request method=POST url=/api/jobs/{job_id}/retry body={"mais_fixes":0}
       bodySchema: any json{"anyOf":[{"$ref":"schema:RetryInput"},{"type":"null"}],"title":"Body"}
@@ -8,4 +8,4 @@ flow vvbuilder.retry "Retry" extends=vvbuilder order=126
     schema: any
   example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
     schema: HTTPValidationError
-  source operation="POST /api/jobs/{job_id}/retry" hash=e1c6f837410a6416 operationId=retry
+  source operation="POST /api/jobs/{job_id}/retry" hash=f2cac88aa7a694a9 operationId=retry

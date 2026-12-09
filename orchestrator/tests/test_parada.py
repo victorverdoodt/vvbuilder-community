@@ -105,7 +105,7 @@ class NoBanco(unittest.TestCase):
                 r = api_worker.claim(api_worker.Claim(name="outra", requeue=False), None)
                 return r if isinstance(r, dict) else None
             self.assertIsNone(claim())  # a máquina do job sumiu, mas o agente dela pode estar vivo: nada do job anda
-            parada.confirmar(tid, parada.Quem(por="victor"))
+            parada.confirmar_parada(tid, parada.QuemConfirma(por="victor"))
             self.assertIsNotNone(claim())  # com a prova, outra máquina pega
 
     def test_maquina_viva_sem_o_passo_prova_e_devolve(self):
@@ -137,11 +137,11 @@ class NoBanco(unittest.TestCase):
         jid = self.job()
         tid = self.passo(jid, claimed="now() - interval '1 hour'")
         with self.assertRaises(HTTPException) as e:
-            parada.confirmar(tid, parada.Quem(por="victor"))
+            parada.confirmar_parada(tid, parada.QuemConfirma(por="victor"))
         self.assertEqual(e.exception.status_code, 409)
         self.db.q("UPDATE tasks SET desconhecido_em = now() WHERE id = %s", tid)
-        self.assertEqual([d["id"] for d in parada.desconhecidos()], [tid])
-        self.assertTrue(parada.confirmar(tid, parada.Quem(por="victor"))["voltou_para_a_fila"])
+        self.assertEqual([d["id"] for d in parada.listar_desconhecidos()], [tid])
+        self.assertTrue(parada.confirmar_parada(tid, parada.QuemConfirma(por="victor"))["voltou_para_a_fila"])
         self.assertEqual(self.task(tid)["status"], "queued")
         self.assertTrue(any("victor confirmou que o agente parou" in e for e in self.eventos(jid)))
 
@@ -237,18 +237,36 @@ class NoBanco(unittest.TestCase):
         for k in ("code", "code-c2", "code-c3"):
             self.falhar_rapido(jid, k)
         d = parada.aberto(jid)
-        self.assertEqual(parada.listar()[0]["id"], d["id"])
-        r = parada.reabrir_api(d["id"], parada.Quem(por="victor"))
+        self.assertEqual(parada.listar_disjuntores()[0]["id"], d["id"])
+        r = parada.reabrir_disjuntor(d["id"], parada.QuemConfirma(por="victor"))
         self.assertEqual(r["cadeia"], f"job-{jid}")
         with self.assertRaises(HTTPException):
-            parada.reabrir_api(d["id"])
+            parada.reabrir_disjuntor(d["id"])
         self.assertIsNone(parada.aberto(jid))
         self.falhar_rapido(jid, "code-c4")
         self.falhar_rapido(jid, "code-c5")
         self.assertIsNone(parada.aberto(jid))  # as falhas antes da reabertura não contam
         self.falhar_rapido(jid, "code-c6")
         self.assertIsNotNone(parada.aberto(jid))
-        self.assertEqual(len(parada.listar(todos=True)), 2)
+        self.assertEqual(len(parada.listar_disjuntores(todos=True)), 2)
+
+    def test_o_retomar_do_painel_reabre(self):
+        from unittest import mock
+
+        from app import api_jobs, conducao, metrics, projetos
+        self.db.script(metrics.SCHEMA)
+        jid = self.job("failed")
+        for k in ("code", "code-c2", "code-c3"):
+            self.falhar_rapido(jid, k)
+        self.assertIsNotNone(parada.aberto(jid))
+        with mock.patch.object(conducao, "start") as start, mock.patch.object(projetos, "adotar", return_value=None):
+            with self.assertRaises(HTTPException):
+                api_jobs.retomar_automatico(jid)
+            start.assert_not_called()
+            api_jobs.retry(jid)
+            start.assert_called_once()
+        self.assertIsNone(parada.aberto(jid))
+        self.assertEqual(parada.listar_disjuntores(todos=True)[0]["reaberto_por"], "o Retomar do job no painel")
 
     def test_claim_com_credencial_quebrada_conta(self):
         jid = self.job()
