@@ -1,6 +1,6 @@
 openbackend 1 aprovar_producao
 
-flow vvbuilder.aprovar_producao "Aprovar Producao" description="Aprovar ou recusar a produção de um deploy no Kubernetes que espera (awaiting_production)." extends=vvbuilder order=244
+flow vvbuilder.aprovar_producao "Aprovar Producao" description="Aprovar ou recusar a produção de um deploy por imagem (Kubernetes ou ECS) que espera (awaiting_production)." extends=vvbuilder order=244
   node request "Request" type=request
     request method=POST url=/api/jobs/{job_id}/producao body={"aprovar":true,"by":"painel","nota":""}
       bodySchema: Producao
@@ -8,7 +8,7 @@ flow vvbuilder.aprovar_producao "Aprovar Producao" description="Aprovar ou recus
     schema: any
   example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
     schema: HTTPValidationError
-  source operation="POST /api/jobs/{job_id}/producao" hash=61d086f15ad8716b operationId=aprovar_producao
+  source operation="POST /api/jobs/{job_id}/producao" hash=d8c3a2d6524d4bdd operationId=aprovar_producao
   scenario sem_deploy "Job que não é deploy no Kubernetes: 409"
     overrides
       pathParams job_id="999999"

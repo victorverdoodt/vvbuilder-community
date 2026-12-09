@@ -102,6 +102,7 @@ ENGENHARIA = {
     "agenda.py": "TICK_S",
     "deploy_actions.py": "TICK_S CABECAS_S PROCURA_MIN",
     "deploy_kubernetes.py": "TICK_S CABECAS_S ROLLOUT_MAX_MIN",
+    "aws_ecs.py": "TIMEOUT_S",
     "kubernetes.py": "TIMEOUT_S",
     "tique.py": "EXECUTORES RAPIDAS RAPIDA_S TRILHA_MAX ESPERA_EVENTO_S ESPERA_LIDER_S",
     "github.py": "TOKEN_FOLGA_S",

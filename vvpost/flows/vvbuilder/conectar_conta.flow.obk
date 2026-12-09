@@ -1,0 +1,16 @@
+openbackend 1 conectar_conta
+
+flow vvbuilder.conectar_conta "Conectar Conta" description="Cadastra (ou troca) uma conta AWS para o deploy no ECS: confere a chave com ListClusters e guarda a chave cifrada." extends=vvbuilder order=246
+  node request "Request" type=request
+    request method=POST url=/api/connections/aws
+      body access_key_id=AKIAEXEMPLOEXEMPLO1 client=string endpoint=https://exemplo.com name=acme region=sa-east-1 secret_access_key="{{VVBUILDER_SECRET_ACCESS_KEY}}" session_token="{{VVBUILDER_SESSION_TOKEN}}"
+      bodySchema: ContaInput
+  example ok-201 "201 Successful Response" status=201 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/connections/aws" hash=5b713ac2f810de63 operationId=conectar_conta
+  scenario ecs_fora_do_ar "ECS que não responde: 400 dizendo o endereço, nada gravado"
+    overrides
+      body access_key_id=AKIAEXEMPLOEXEMPLO1 endpoint=http://127.0.0.1:1 name=acme region=sa-east-1 secret_access_key=chave-de-teste-0000000
+    assert target=status operator=equals expected=400

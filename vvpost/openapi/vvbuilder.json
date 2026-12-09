@@ -1052,6 +1052,92 @@
         "title": "Completion",
         "type": "object"
       },
+      "ContaInput": {
+        "properties": {
+          "access_key_id": {
+            "examples": [
+              "AKIAEXEMPLOEXEMPLO1"
+            ],
+            "maxLength": 128,
+            "minLength": 16,
+            "pattern": "^[A-Z0-9]+$",
+            "title": "Access Key Id",
+            "type": "string"
+          },
+          "client": {
+            "anyOf": [
+              {
+                "maxLength": 41,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client"
+          },
+          "endpoint": {
+            "anyOf": [
+              {
+                "example": "https://exemplo.com",
+                "maxLength": 300,
+                "pattern": "^https?://\\S+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endpoint"
+          },
+          "name": {
+            "examples": [
+              "acme"
+            ],
+            "maxLength": 60,
+            "minLength": 2,
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "region": {
+            "examples": [
+              "sa-east-1"
+            ],
+            "maxLength": 30,
+            "minLength": 6,
+            "pattern": "^[a-z]{2}(-[a-z]+)+-\\d$",
+            "title": "Region",
+            "type": "string"
+          },
+          "secret_access_key": {
+            "maxLength": 200,
+            "minLength": 16,
+            "title": "Secret Access Key",
+            "type": "string"
+          },
+          "session_token": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Token"
+          }
+        },
+        "required": [
+          "name",
+          "region",
+          "access_key_id",
+          "secret_access_key"
+        ],
+        "title": "ContaInput",
+        "type": "object"
+      },
       "ConversaInput": {
         "properties": {
           "agente": {
@@ -5522,6 +5608,43 @@
           }
         },
         "summary": "List Connections"
+      }
+    },
+    "/api/connections/aws": {
+      "post": {
+        "description": "Cadastra (ou troca) uma conta AWS para o deploy no ECS: confere a chave com ListClusters e guarda a chave cifrada.",
+        "operationId": "conectar_conta",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContaInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Conectar Conta"
       }
     },
     "/api/connections/github": {
@@ -10127,7 +10250,7 @@
     },
     "/api/jobs/{job_id}/producao": {
       "post": {
-        "description": "Aprovar ou recusar a produção de um deploy no Kubernetes que espera (awaiting_production).",
+        "description": "Aprovar ou recusar a produção de um deploy por imagem (Kubernetes ou ECS) que espera (awaiting_production).",
         "operationId": "aprovar_producao",
         "parameters": [
           {

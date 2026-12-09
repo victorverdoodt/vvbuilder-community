@@ -22,10 +22,11 @@ def campos(spec: dict) -> dict:
                  "deploy_kubernetes": None}
     if spec["branch"]:
         out["default_branch"] = spec["branch"]
-    if "kubernetes" in (etapas.get("staging") or {}):
+    if "kubernetes" in (etapas.get("staging") or {}) or "aws_ecs" in (etapas.get("staging") or {}):
         st, pr = etapas["staging"], etapas["producao"]
-        alvo = lambda e: {"cluster": e["kubernetes"], "namespace": e["namespace"], "deployment": e["deployment"],  # noqa: E731
-                          **({"container": e["container"]} if e.get("container") else {})}
+        alvo = lambda e: ({"aws": e["aws_ecs"], "cluster": e["cluster"], "servico": e["servico"]} if "aws_ecs" in e  # noqa: E731
+                          else {"cluster": e["kubernetes"], "namespace": e["namespace"], "deployment": e["deployment"]}) \
+            | ({"container": e["container"]} if e.get("container") else {})
         out["deploy_kubernetes"] = {"branch": st.get("branch") or spec["branch"] or "", "imagem": st["imagem"],
                                     "staging": alvo(st), "producao": alvo(pr)}
     elif "github_actions" in (etapas.get("staging") or {}):
@@ -145,8 +146,9 @@ def de_banco(row: dict) -> tuple[dict, list[str]]:
     sig = None
     if row.get("deploy_kubernetes"):
         dk = row["deploy_kubernetes"]
-        de = lambda a: {"kubernetes": a["cluster"], "namespace": a["namespace"], "deployment": a["deployment"],  # noqa: E731
-                        **({"container": a["container"]} if a.get("container") else {})}
+        de = lambda a: ({"aws_ecs": a["aws"], "cluster": a["cluster"], "servico": a["servico"]} if a.get("aws")  # noqa: E731
+                        else {"kubernetes": a["cluster"], "namespace": a["namespace"], "deployment": a["deployment"]}) \
+            | ({"container": a["container"]} if a.get("container") else {})
         st = {**de(dk["staging"]), "imagem": dk["imagem"]}
         if dk.get("branch") and dk["branch"] != branch:
             st["branch"] = dk["branch"]
@@ -277,6 +279,20 @@ def explicar(spec: dict) -> dict:
         out.append({"etapa": "producao", "titulo": "Produção", "texto":
                     f"Aprovado, a mesma imagem testada sobe no Deployment {pr['deployment']} (namespace {pr['namespace']}, "
                     f"cluster {pr['kubernetes']}). Rollout que falha deixa as réplicas antigas no ar."})
+    elif tem_staging and "aws_ecs" in et["staging"]:
+        st, pr = et["staging"], et["producao"]
+        sb = st.get("branch") or branch
+        out.append({"etapa": "staging", "titulo": "Staging", "texto":
+                    f"O PR entra na {sb}. Commit novo na {sb} registra uma revisão da task definition do serviço {st['servico']} "
+                    f"(cluster {st['cluster']} do ECS, conta {st['aws_ecs']}) com {st['imagem']}, a que o CI do repositório "
+                    "publica para o commit, aponta o serviço para ela e o VVBuilder acompanha o rollout."})
+        out.append({"etapa": "aprovar", "titulo": "Aprovar", "texto":
+                    "Staging no ar, o pedido de produção espera no painel do VVBuilder (Aprovar ou Recusar). Um commit novo que "
+                    "chega ao staging substitui o pedido anterior."})
+        out.append({"etapa": "producao", "titulo": "Produção", "texto":
+                    f"Aprovado, a mesma imagem testada sobe no serviço {pr['servico']} (cluster {pr['cluster']} do ECS, conta "
+                    f"{pr['aws_ecs']}). Rollout que falha deixa as tarefas antigas no ar (com o circuit breaker do ECS, ele volta "
+                    "à revisão anterior)."})
     elif tem_staging and "github_actions" in et["staging"]:
         st = et["staging"]
         sb = st.get("branch") or branch
@@ -415,7 +431,8 @@ def para_yaml(doc: dict) -> str:
          "# Etapas: desenvolver, staging, promover, aprovar, producao, tag. Cliente sem VVCloud: só desenvolver (o VVBuilder",
          "# entrega o PR e o CI do cliente faz o deploy), staging: {github_actions: deploy.yml}, com a aprovação pelo",
          "# environment do GitHub, ou staging: {kubernetes: <cluster>, namespace, deployment, imagem} e producao:",
-         "# {kubernetes: <cluster>, namespace}, com a aprovação no painel. Sequências que existem:"]
+         "# {kubernetes: <cluster>, namespace}, ou staging: {aws_ecs: <conta>, cluster, servico, imagem} e producao:",
+         "# {aws_ecs: <conta>, cluster}, com a aprovação no painel. Sequências que existem:"]
     l += [f"#   {' → '.join(s)}: {d}" for s, d in esteira.SEQUENCIAS.items()]
     l += ["# Agente auto: o roteador escolhe a CLI e o modelo de cada passo pela complexidade (simples, media, complexa) e",
           "# sobe de nível quando a correção não sai (até maxima).", "versao: 1"]

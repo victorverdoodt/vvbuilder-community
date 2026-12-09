@@ -1,0 +1,8 @@
+openbackend 1 ContaInput
+
+schema required=["name","region","access_key_id","secret_access_key"] title=ContaInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"f10c76b811949193"}
+  properties client={"anyOf":[{"maxLength":41,"type":"string"},{"type":"null"}],"title":"Client"} endpoint={"anyOf":[{"examples":["https://exemplo.com"],"maxLength":300,"pattern":"^https?://\\S+$","type":"string"},{"type":"null"}],"title":"Endpoint"} secret_access_key={"maxLength":200,"minLength":16,"title":"Secret Access Key","type":"string"}
+    access_key_id examples=["AKIAEXEMPLOEXEMPLO1"] maxLength=128 minLength=16 pattern=^[A-Z0-9]+$ title="Access Key Id" type=string
+    name examples=["acme"] maxLength=60 minLength=2 pattern=^[a-z0-9][a-z0-9-]*$ title=Name type=string
+    region examples=["sa-east-1"] maxLength=30 minLength=6 pattern=^[a-z]{2}(-[a-z]+)+-\d$ title=Region type=string
+    session_token anyOf=[{"maxLength":4000,"type":"string"},{"type":"null"}] title="Session Token"

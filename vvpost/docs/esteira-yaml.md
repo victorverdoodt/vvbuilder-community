@@ -46,16 +46,16 @@ repositorios:
 | Etapa | O que faz |
 | --- | --- |
 | `desenvolver` | Ticket ou pedido no painel → plano, código, gates com auto-correção, score e revisão do código. `agente` (um nome de `agentes` ou a CLI), `revisor` (o Revisor: um nome de `agentes`, a CLI, `auto` ou `off`), `revisor_passadas` (`1`, `2` ou `auto`), `correcoes` (0 a 5), `revisao` (`humana`, ou `automatica` com `score_minimo`) e `sem_produto` (`pedir`, `prototipar` ou `parar`: o que a esteira faz com o item de projeto que precisa de um produto para gravar e o projeto não tem repositório, página nem protótipo; ver **Recursos da entrega** em [Projetos](projetos.md)); sem opções, valem as regras do painel |
-| `staging` | A imagem do PR sobe em staging no app do VVCloud (`vvcloud`, `servico` do template), ou o workflow do próprio repositório roda com `ambiente=staging` (`github_actions`), ou a imagem do commit sobe no Deployment do cluster do cliente (`kubernetes`; os dois abaixo) |
+| `staging` | A imagem do PR sobe em staging no app do VVCloud (`vvcloud`, `servico` do template), ou o workflow do próprio repositório roda com `ambiente=staging` (`github_actions`), ou a imagem do commit sobe no Deployment do cluster do cliente (`kubernetes`) ou no serviço do Amazon ECS dele (`aws_ecs`; os três abaixo) |
 | `promover` | A branch de trabalho vai para a de produção por PR juntado; conflito vira o job "Juntar main na develop" |
-| `aprovar` | Pedido de produção no painel do VVCloud (serviço: a imagem; app de celular: a versão, com notas e changelog), ou os revisores obrigatórios do environment do GitHub (`github_actions`), ou o painel do VVBuilder (`kubernetes`) |
-| `producao` | Serviço: a imagem aprovada sobe em produção (no Kubernetes, `{kubernetes: <cluster>, namespace}` diz onde) |
+| `aprovar` | Pedido de produção no painel do VVCloud (serviço: a imagem; app de celular: a versão, com notas e changelog), ou os revisores obrigatórios do environment do GitHub (`github_actions`), ou o painel do VVBuilder (`kubernetes` e `aws_ecs`) |
+| `producao` | Serviço: a imagem aprovada sobe em produção (no Kubernetes, `{kubernetes: <cluster>, namespace}` diz onde; no ECS, `{aws_ecs: <conta>, cluster}`) |
 | `tag` | App de celular: a versão nativa e a tag `vX.Y.Z-teste`, que dispara o workflow de release do repositório |
 
 Só existem as sequências que o código sabe rodar (só o PR; serviço com ou sem deploy por branch; app de celular com
 ou sem promoção e com ou sem aprovação); outra sequência é recusada com a lista das que valem. Cliente sem VVCloud fica
-com `desenvolver` só (o VVBuilder entrega o PR e o CI dele faz o deploy), com o deploy pelo GitHub Actions dele ou com o
-Kubernetes dele.
+com `desenvolver` só (o VVBuilder entrega o PR e o CI dele faz o deploy), com o deploy pelo GitHub Actions dele, com o
+Kubernetes dele ou com o ECS da conta AWS dele.
 
 ### Deploy pelo GitHub Actions do repositório
 
@@ -134,6 +134,37 @@ Kubernetes tenta de novo sozinho; o prazo é o `progressDeadlineSeconds` do Depl
 job fica em **aguardando produção** e o painel aprova ou recusa (`POST /api/jobs/<id>/producao` com `aprovar`); um commit
 novo que chega ao staging cancela o pedido anterior. Rollout que falha vira **deploy falhou** com as réplicas antigas
 no ar, e o Retomar aplica a mesma imagem de novo. A primeira ponta vista da branch só marca o ponto de partida.
+
+### Deploy no Amazon ECS do cliente
+
+Cliente na AWS sem Kubernetes: o mesmo fluxo, num serviço do ECS (Fargate ou EC2). Cada commit registra uma revisão nova
+da task definition do serviço com a imagem do commit (o resto da task definition fica igual) e aponta o serviço para
+ela; o ECS faz o rollout e o VVBuilder o acompanha pelo deployment `PRIMARY`:
+
+```yaml
+    etapas:
+      - desenvolver
+      - staging: {aws_ecs: acme, cluster: acme-hml, servico: api, imagem: "123456789012.dkr.ecr.sa-east-1.amazonaws.com/api:{sha}"}
+      - aprovar                                     # no painel do VVBuilder
+      - producao: {aws_ecs: acme, cluster: acme-prod}   # servico e container: os do staging, se não mudarem
+```
+
+`acme` é a conta cadastrada no VVBuilder (`POST /api/connections/aws` com `name`, `region`, `access_key_id`,
+`secret_access_key`, `session_token` para credencial temporária e o `client`): o VVBuilder confere com `ListClusters` e
+guarda a chave cifrada. Staging e produção podem estar em contas diferentes. A chave (de preferência de um usuário IAM só
+para isso) precisa de:
+
+```json
+{"Version": "2012-10-17", "Statement": [
+  {"Effect": "Allow", "Action": ["ecs:DescribeServices", "ecs:UpdateService"],
+   "Resource": "arn:aws:ecs:sa-east-1:123456789012:service/acme-*/api"},
+  {"Effect": "Allow", "Action": ["ecs:DescribeTaskDefinition", "ecs:RegisterTaskDefinition", "ecs:ListClusters"], "Resource": "*"},
+  {"Effect": "Allow", "Action": "iam:PassRole", "Resource": ["arn:aws:iam::123456789012:role/api-task", "arn:aws:iam::123456789012:role/api-exec"]}]}
+```
+
+Com o circuit breaker do ECS ligado no serviço (`deploymentCircuitBreaker` com `rollback`), o rollout que não fica de pé
+volta sozinho à revisão anterior e o job vira **deploy falhou** dizendo isso; sem ele, o prazo é de 30 minutos. A
+assinatura das chamadas é a SigV4, feita pelo próprio VVBuilder (sem SDK da AWS).
 
 ### Os sinais do VVCloud
 
