@@ -59,7 +59,7 @@ ETAPAS = ("desenvolver", "staging", "promover", "aprovar", "producao", "tag")
 SEQUENCIAS = {
     ("desenvolver",): "só o PR",
     ("desenvolver", "staging", "aprovar", "producao"): "serviço no VVCloud, produção pelo PR do job",
-    ("desenvolver", "staging", "promover", "aprovar", "producao"): "serviço no VVCloud com deploy por branch",
+    ("desenvolver", "staging", "promover", "aprovar", "producao"): "serviço com deploy por branch (VVCloud ou GitHub Actions)",
     ("desenvolver", "tag"): "app de celular, tag direto na branch de trabalho",
     ("desenvolver", "aprovar", "tag"): "app de celular com aprovação, sem promoção",
     ("desenvolver", "promover", "tag"): "app de celular, tag direto",

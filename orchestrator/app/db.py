@@ -131,6 +131,8 @@ ALTER TABLE repos ADD COLUMN IF NOT EXISTS deploy_mirrors jsonb;
 -- repositório; quem age é a extensão de entrega (extensoes.implantacao).
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS deploy_branches jsonb;
 ALTER TABLE repos ADD COLUMN IF NOT EXISTS mobile_release jsonb;
+-- Deploy pelo GitHub Actions do próprio repositório ({workflow, staging, production, environment}, deploy_actions.py).
+ALTER TABLE repos ADD COLUMN IF NOT EXISTS deploy_actions jsonb;
 -- Clientes do VVBuilder do operador: cada um com o próprio VVCloud (endereço, login do agente no realm do cliente,
 -- robô do registro, chave da documentação) e o segredo do webhook (clients.py). config guarda o que não é segredo;
 -- secret, cifrado com VVBUILDER_SECRET_KEY, o resto. Repositório e job sem cliente usam a configuração única do .env.

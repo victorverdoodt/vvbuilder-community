@@ -99,6 +99,7 @@ ENGENHARIA = {
     "recuperacao_worker.py": "SUMIU_H",
     "parada.py": "INICIO_S FALHAS_DISJUNTOR",
     "agenda.py": "TICK_S",
+    "deploy_actions.py": "TICK_S CABECAS_S PROCURA_MIN",
     "tique.py": "EXECUTORES RAPIDAS RAPIDA_S TRILHA_MAX ESPERA_EVENTO_S ESPERA_LIDER_S",
     "github.py": "TOKEN_FOLGA_S",
     "grafo_despacho.py": "ROTEADOR_TENTATIVAS COTA_ESPERA_S COTA_ESPERA_MAX_S",

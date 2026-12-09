@@ -126,9 +126,12 @@ def validar_repo(r, i: int, agentes: dict | None = None) -> dict:
     for nome, valor in etapas:
         if nome == "desenvolver":
             out["etapas"].append(("desenvolver", esteira._desenvolver(valor, f"{onde}.desenvolver", agentes or {})))
+        elif nome == "staging" and isinstance(valor, dict) and "github_actions" in valor:
+            out["etapas"].append(("staging", _staging_actions(valor, f"{onde}.staging", seq)))
         elif nome == "staging":
             if not isinstance(valor, dict):
-                raise esteira.Invalido(f"{onde}.staging: {{vvcloud: <app>, servico: <serviço do template>}}.")
+                raise esteira.Invalido(f"{onde}.staging: {{vvcloud: <app>, servico: <serviço do template>}} ou "
+                                       "{github_actions: <workflow do repositório>}.")
             esteira._so(valor, f"{onde}.staging", ("vvcloud", "servico", "branch", "espelhos"))
             staging_app = esteira._texto(valor.get("vvcloud"), f"{onde}.staging.vvcloud (app do VVCloud)", esteira.NAME)
             st = {"vvcloud": staging_app, "servico": esteira._texto(valor.get("servico", "api"), f"{onde}.staging.servico", esteira.NAME)}
@@ -142,6 +145,8 @@ def validar_repo(r, i: int, agentes: dict | None = None) -> dict:
                 esteira._so(valor, f"{onde}.promover", ("para",))
                 valor = valor.get("para")
             out["etapas"].append(("promover", esteira._texto(valor, f"{onde}.promover (a branch de produção, ex.: main)", esteira.BRANCH)))
+        elif nome == "aprovar" and "github_actions" in (dict(out["etapas"]).get("staging") or {}):
+            out["etapas"].append(("aprovar", _aprovar_actions(valor, f"{onde}.aprovar")))
         elif nome == "aprovar":
             app = None
             if isinstance(valor, dict):
@@ -226,6 +231,36 @@ def validar_repo(r, i: int, agentes: dict | None = None) -> dict:
     if out["sinais"] and out["sinais"]["defeito"] == "desenvolver" and out["gatilho"]["issues"] is False:
         raise esteira.Invalido(f"{onde}.sinais.defeito: desenvolver precisa do gatilho de issues.")
     return out
+
+
+def _staging_actions(valor: dict, onde: str, seq: tuple) -> dict:
+    """Staging pelo GitHub Actions (cliente sem VVCloud, deploy_actions.py): o commit na branch de staging dispara o
+    workflow do próprio repositório com ambiente=staging; de pé, a branch é promovida e o commit na de produção dispara o
+    mesmo workflow com ambiente=production, que espera a aprovação do environment do GitHub."""
+    esteira._so(valor, onde, ("github_actions", "branch"))
+    wf = valor["github_actions"]
+    if not isinstance(wf, str) or not re.match(r"^[\w.-]{1,100}\.ya?ml$", wf):
+        raise esteira.Invalido(f"{onde}.github_actions: o nome do arquivo do workflow em .github/workflows (ex.: deploy.yml).")
+    if "promover" not in seq:
+        raise esteira.Invalido(f"{onde}.github_actions: o deploy pelo GitHub Actions é por branch; use com a etapa promover "
+                               "(desenvolver → staging → promover → aprovar → producao).")
+    st: dict = {"github_actions": wf}
+    if valor.get("branch") is not None:
+        st["branch"] = esteira._texto(valor["branch"], f"{onde}.branch", esteira.BRANCH)
+    return st
+
+
+def _aprovar_actions(valor, onde: str) -> dict:
+    """A aprovação da produção pelo environment do GitHub: o job do workflow com ambiente=production declara o
+    environment, e os revisores obrigatórios dele aprovam no GitHub. O nome aqui é o que o VVBuilder mostra (padrão:
+    production)."""
+    if valor in (None, "github_actions"):
+        return {"github_actions": "production"}
+    if isinstance(valor, dict):
+        esteira._so(valor, onde, ("github_actions",))
+        return {"github_actions": esteira._texto(valor.get("github_actions"), f"{onde}.github_actions (o environment do GitHub)",
+                                                 esteira.BRANCH)}
+    raise esteira.Invalido(f"{onde}: \"github_actions\" ou {{github_actions: <environment do GitHub>}}.")
 
 
 def _espelhos(lista, onde: str, st: dict) -> list[dict]:

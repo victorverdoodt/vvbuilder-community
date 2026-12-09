@@ -50,7 +50,8 @@ WEBHOOKS = os.environ.get("VVBUILDER_GITHUB_WEBHOOKS", "auto").strip().lower()
 EVENTS = ["issues", "push", "issue_comment", "pull_request_review", "pull_request_review_comment"]
 HOOK_URL = f"{PUBLIC_URL}/api/hooks/github"
 
-PERMISSIONS = {"contents": "write", "pull_requests": "write", "issues": "write", "metadata": "read"}
+# actions: disparar o workflow do repositório no deploy pelo GitHub Actions (deploy_actions.py).
+PERMISSIONS = {"contents": "write", "pull_requests": "write", "issues": "write", "actions": "write", "metadata": "read"}
 
 _key = os.environ.get("VVBUILDER_SECRET_KEY", "")
 _fernet = Fernet(base64.urlsafe_b64encode(hashlib.sha256(_key.encode()).digest())) if _key else None
