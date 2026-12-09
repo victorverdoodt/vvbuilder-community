@@ -43,7 +43,11 @@ SUPERFICIES = """- "mecanismos": {nome: true|false}, o que o agente recebe. ferr
 - "plano": "sempre" (o Planner roda antes do Coder) ou "nunca" (direto ao Coder).
 - "max_fixes": inteiro de 0 a 5, quantas rodadas de correção depois de os gates falharem.
 - "roteador": {nivel: ["cli:modelo", ...]}, a ordem dos candidatos de um nível do agente auto (simples, media,
-  complexa, maxima); o primeiro pronto é o escolhido. Só vale quando o agente do ciclo é o auto."""
+  complexa, maxima); o primeiro pronto é o escolhido. Só vale quando o agente do ciclo é o auto.
+- "regras": [{"nome": "...", "quando": {"etapa": [...], "nivel": [...], "rodada": N}, "usar": ["cli:modelo", ...],
+  "como": "ordem|folga|peso|rodizio|barato"}], regras do roteador que entram antes das de hoje (com o mesmo nome, trocam a
+  de hoje). Servem para mudar um passo só (o Fixer da rodada 2, o Planner das complexas) sem mexer no nível inteiro.
+  Toda regra tem nome. Só vale quando o agente do ciclo é o auto."""
 
 
 class ProporInput(BaseModel):
@@ -88,7 +92,7 @@ def texto_historico(ciclos: list[dict]) -> str:
 def texto_sugestoes(sugestoes: list[dict]) -> str:
     if not sugestoes:
         return "(o regulador contínuo não diverge da ordem de hoje)"
-    return "\n".join(f"- roteador {json.dumps(x['delta'], ensure_ascii=False)}: {x['efeito']}" for x in sugestoes)
+    return "\n".join(f"- {x.get('superficie', 'roteador')} {json.dumps(x['delta'], ensure_ascii=False)}: {x['efeito']}" for x in sugestoes)
 
 
 def montar_prompt(grupos: list[dict], config: dict, ciclos: list[dict], k: int, dias: int, sugestoes: list[dict] | None = None) -> str:

@@ -2726,7 +2726,7 @@
           },
           "superficie": {
             "example": "mecanismos",
-            "pattern": "^(mecanismos|plano|max_fixes|roteador)$",
+            "pattern": "^(mecanismos|plano|max_fixes|roteador|regras)$",
             "title": "Superficie",
             "type": "string"
           }

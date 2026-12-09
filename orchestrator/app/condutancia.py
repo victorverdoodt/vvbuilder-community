@@ -6,7 +6,8 @@ sempre vai para o caminho fraco. Em engenharia, um bandit (Thompson Sampling com
 
     braço       um candidato "cli:modelo" de um nível
     contexto    o passo e o nível: code/simples, plan/media, fix/complexa, critique/media, critique/revisor (os
-                candidatos próprios do Revisor). O Coder responde pelo job
+                candidatos próprios do Revisor); o passo que uma regra com nome escolheu (regras.py) fica no contexto
+                da regra, fix/regra:<nome>, com os candidatos do "usar" dela. O Coder responde pelo job
                 inteiro; o Planner e o Revisor também levam o resultado do job (um sinal fraco, mas é o que se tem); a
                 correção (fix-N) leva só se o job foi entregue, sem descontar as correções
     origem      roteado (job "auto": a rota gravada em result.rotas, peso 1), fixo (job com a CLI escolhida à mão: o
@@ -83,6 +84,29 @@ def _passo(key: str) -> tuple[str, int]:
     return base, int(n) if n.isdigit() else 0
 
 
+def nivel_da_rota(rota: dict) -> str | None:
+    """O nível gravado na rota; a escolhida por uma regra com nome vira "regra:<nome>"."""
+    if rota.get("nivel") == "regra" and rota.get("regra"):
+        return f"regra:{rota['regra']}"
+    return rota.get("nivel")
+
+
+def sem_peso(alvo: str) -> str:
+    """"codex:gpt-5 3" (com o peso do como: peso) → "codex:gpt-5"."""
+    return alvo.strip().split()[0] if alvo.strip() else alvo
+
+
+def regras_medidas(lista: list[dict]) -> dict[str, list[str]]:
+    """As regras com nome cujo "usar" é só cli:modelo (sem grupo nem dificuldade): nome → candidatos. São as que a
+    condutância sabe reordenar."""
+    out = {}
+    for r in lista or []:
+        usar = [sem_peso(u) for u in r.get("usar") or [] if isinstance(u, str)]
+        if r.get("nome") and not r.get("_etapa") and usar and all(roteador.CANDIDATO.match(u) for u in usar):
+            out[r["nome"]] = usar
+    return out
+
+
 def _producao(dias: int) -> list[dict]:
     rows = db.q("""
         SELECT j.id, j.status, j.retries, j.agent, j.title, j.issue, j.ticket, j.result->>'plan' AS plano,
@@ -113,7 +137,7 @@ def _producao(dias: int) -> list[dict]:
             ultimo[k] = run  # a última execução da chave (a retomada repete a chave)
         if r.get("agent") == roteador.AUTO:
             origem, w = "roteado", 1.0
-            passos = {k: (rota.get("agent"), rota.get("model"), rota.get("nivel")) for k, rota in (r.get("rotas") or {}).items()
+            passos = {k: (rota.get("agent"), rota.get("model"), nivel_da_rota(rota)) for k, rota in (r.get("rotas") or {}).items()
                       if isinstance(rota, dict)}
         else:
             origem, w = "fixo", PESO_FIXO
@@ -229,7 +253,7 @@ def ajustar_niveis(obs: list[dict], niveis: dict[str, list[str]]) -> tuple[list[
 
 
 def condutancia(obs: list[dict], niveis: dict[str, list[str]], agora: float | None = None,
-                sem: set[str] | frozenset = frozenset()) -> list[dict]:
+                sem: set[str] | frozenset = frozenset(), regras_: list[dict] | None = None) -> list[dict]:
     """Por contexto <passo>/<nível> com candidatos, a conta de cada braço. Pura: sem banco. O code aparece em todo
     nível com candidatos; plan, fix e critique só no nível em que há observação daquele passo."""
     agora = time.time() if agora is None else agora
@@ -247,6 +271,10 @@ def condutancia(obs: list[dict], niveis: dict[str, list[str]], agora: float | No
         # Os candidatos próprios do Revisor (roteador.REVISOR_PADRAO, a chave "revisor"): a rota grava o nível "revisor".
         if passo == "critique" and niveis.get("revisor"):
             out.append(_contexto(passo, "revisor", list(niveis["revisor"]), do_passo, agora, sem))
+        # As regras com nome que escolheram este passo: o contexto é a regra, com os candidatos do "usar" dela.
+        for nome, candidatos in regras_medidas(regras_ or []).items():
+            if any(o["nivel"] == f"regra:{nome}" for o in do_passo):
+                out.append({**_contexto(passo, f"regra:{nome}", candidatos, do_passo, agora, sem), "regra": nome})
     return out
 
 
@@ -263,4 +291,4 @@ def api_condutancia(repo: str | None = None, dias: int = JANELA_DIAS) -> dict[st
                            "prior_primeiro": PRIOR_PRIMEIRO, "prior_outros": PRIOR_OUTROS,
                            "peso_fixo": PESO_FIXO},
             "realocadas": sum(1 for o in ajustadas if o.get("nivel_roteador")), "fora_dos_candidatos": fora,
-            "sem_cota": sorted(sem := roteador.sem_cota()), "contextos": condutancia(obs, niveis, sem=sem)}
+            "sem_cota": sorted(sem := roteador.sem_cota()), "contextos": condutancia(obs, niveis, sem=sem, regras_=cfg.get("regras"))}
