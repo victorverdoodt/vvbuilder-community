@@ -68,7 +68,7 @@ def criar(body: ProjetoInput) -> dict:
         mudancas = esteira_nova.normalizar(body.esteira_nova or [])
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
-    agent = (body.agent or "").strip() or esteira.regras(body.repo)["default_agent"]
+    agent = (body.agent or "").strip() or esteira.agente_padrao(body.repo)
     p = db.one("""INSERT INTO projetos (repo, objetivo, agent, model, teto_usd, max_itens, revisor_passadas, paralelo, modelo_visao,
                   visao_max, cache_gates, note, aprovacao_automatica, juntar_com_gates, adiantar_conflitos, trem, trem_lote,
                   trem_espera_s, esteira_nova)

@@ -119,6 +119,28 @@ def regras(repo: str | None) -> dict:
     return s
 
 
+# A ordem em que o padrão de fábrica ("simulado") dá lugar a uma CLI de verdade pronta num worker online.
+PREFERIDAS = ("claude-code", "codex", "acp-copilot", "gemini", "opencode")
+
+
+def agente_padrao(repo: str | None, s: dict | None = None) -> str:
+    """O agente de um trabalho novo sem agente escolhido: o default_agent das regras. O "simulado" que só vem do padrão de
+    fábrica (ninguém gravou default_agent no painel nem na esteira do repositório) dá lugar à primeira CLI pronta nos
+    workers online: na instalação local com o login da CLI, "Agente padrão" rodava o simulado com o Claude Code pronto."""
+    s = s if s is not None else regras(repo)
+    agente = s["default_agent"]
+    if agente != "simulado" or db.one("SELECT 1 FROM settings WHERE key = 'default_agent'"):
+        return agente
+    if repo:
+        row = db.one("SELECT esteira FROM repos WHERE name = %s", repo)
+        if "default_agent" in ((((row or {}).get("esteira") or {}).get("regras")) or {}):
+            return agente
+    workers = db.q("SELECT info FROM workers WHERE now() - last_seen < interval '30 seconds'")
+    prontas = {c.get("id") for w in workers for c in ((w.get("info") or {}).get("capabilities") or [])
+               if c.get("installed") and c.get("configured")}
+    return next((a for a in PREFERIDAS if a in prontas), agente)
+
+
 def perfil(repo: str | None, papel: str) -> dict | None:
     """O agente declarado na esteira para o papel (desenvolver ou analisar): {nome, cli, modelo, persona}."""
     row = db.one("SELECT esteira FROM repos WHERE name = %s", repo) if repo else None

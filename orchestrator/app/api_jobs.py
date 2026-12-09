@@ -72,7 +72,7 @@ def create_job(body: JobInput):
     if db.one("SELECT 1 FROM repos WHERE name = %s", body.repo) is None:
         raise HTTPException(400, f"Repositório {body.repo} não está cadastrado.")
     s = esteira.regras(body.repo)
-    agent = body.agent or s["default_agent"]
+    agent = body.agent or esteira.agente_padrao(body.repo, s)
     max_fixes = s["max_fixes"] if body.max_fixes is None else body.max_fixes
     approval = s["require_approval"] if body.require_approval is None else body.require_approval
     job = db.one("INSERT INTO jobs (title, issue, repo, agent, max_fixes, require_approval, ticket) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",

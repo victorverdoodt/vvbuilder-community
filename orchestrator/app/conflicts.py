@@ -34,7 +34,8 @@ def open_job(repo: dict, staging: str, production: str, pr: int, from_job: int |
                    repo["id"])
     if open_:
         return open_["id"]
-    s = esteira.regras((db.one("SELECT name FROM repos WHERE id = %s", repo["id"]) or {}).get("name"))
+    nome = (db.one("SELECT name FROM repos WHERE id = %s", repo["id"]) or {}).get("name")
+    s = esteira.regras(nome)
     title = f"Juntar {production} na {staging} (conflito na promoção, PR #{pr})"
     issue = (f"O PR #{pr} de promoção ({staging} → {production}) de {repo['full_name']} tem conflito: a {production} tem commits que a "
              f"{staging} não tem.\n\nA pasta do job já começa com `git merge --no-commit origin/{production}` em andamento. Resolva cada "
@@ -43,7 +44,7 @@ def open_job(repo: dict, staging: str, production: str, pr: int, from_job: int |
              "a entrega faz o commit de merge. O contrato no VVPost (pasta vvpost/) precisa continuar válido e em dia com o código.")
     job = db.one("""INSERT INTO jobs (title, issue, repo, agent, max_fixes, require_approval, ticket)
                     SELECT %s, %s, name, %s, %s, %s, %s FROM repos WHERE id = %s RETURNING id""",
-                 title[:200], issue, s["default_agent"], int(s["max_fixes"]), bool(s["require_approval"]),
+                 title[:200], issue, esteira.agente_padrao(nome, s), int(s["max_fixes"]), bool(s["require_approval"]),
                  db.j({"kind": "merge_conflict", "merge_from": production, "external_id": f"PR #{pr}", "promotion_pr": pr, "from_job": from_job}),
                  repo["id"])
     assert job is not None
