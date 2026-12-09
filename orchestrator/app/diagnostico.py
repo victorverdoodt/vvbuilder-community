@@ -59,16 +59,22 @@ def _na_fila(job: dict, t: dict) -> list[dict]:
         if any(w["disco_pouco"] for w in vivos):
             motivos.append(_m("disco", "sem folga de disco em " + ", ".join(f"{w['nome']} ({w['livre_gb']} GB livres)" for w in vivos if w["disco_pouco"])))
         return motivos
-    from .api_worker import PRIORITY  # a mesma ordem do claim
-    frente = db.one(f"""SELECT count(*) AS n FROM tasks t WHERE t.status = 'queued' AND t.id <> %s
-                        AND ({PRIORITY}, t.id) < (SELECT {PRIORITY.replace('t.step', 's.step')}, s.id FROM tasks s WHERE s.id = %s)""",
-                    t["id"], t["id"])["n"]
+    frente = na_frente(t["id"])
     rodando = db.one("SELECT count(*) AS n FROM tasks WHERE status = 'running'")["n"]
     if job.get("worker") and job["worker"] in {w["nome"] for w in aptos}:
         motivos.append(_m("maquina", f"o job fica na máquina {job['worker']} (o checkout dele está lá)", worker=job["worker"]))
     motivos.append(_m("fila", f"{t['key']} espera vaga há {int(t['espera_s'] or 0)} s: {frente} passo(s) na frente, {rodando} rodando",
                       passo=t["key"], na_frente=frente, espera_s=int(t["espera_s"] or 0)))
     return motivos
+
+
+def na_frente(task_id: int) -> int:
+    """Quantos passos na fila saem antes deste, na mesma ordem do claim (api_worker.ORDEM, com a fila justa)."""
+    from .api_worker import ORDEM
+    r = db.one(f"""SELECT pos FROM (SELECT t.id, row_number() OVER (ORDER BY {ORDEM}) - 1 AS pos
+                                    FROM tasks t JOIN jobs j ON j.id = t.job_id WHERE t.status = 'queued') f WHERE f.id = %s""",
+               task_id)
+    return int(r["pos"]) if r else 0
 
 
 def tempos(job_id: int) -> list[dict]:

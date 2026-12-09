@@ -73,6 +73,20 @@ que o agente fez, com o merge em andamento, ou o commit entregue). O worker anti
 (`lost`) e para; o resultado dele é recusado (409). Rodar o comando de novo sem código atualiza a imagem e
 mantém o pareamento. A máquina só faz chamadas de saída e não abre porta.
 
+### A ordem da fila
+
+Quando uma máquina pede trabalho (`POST /api/worker/claim`), o passo que sai é escolhido nesta ordem
+(`api_worker.ORDEM`):
+
+1. Deploy, release e tag do app passam na frente de tudo.
+2. **Fila justa entre clientes:** a vaga vai ao cliente com menos passos rodando. Um cliente com a fila cheia não segura
+   os outros: o passo de um cliente que não tem nada rodando sai antes do quinto passo de quem já tem quatro.
+3. A prioridade do passo (documentação e conversa, análise, Revisor, correção, o resto) e a chegada.
+
+Sem clientes cadastrados (uma instalação só), todos empatam no passo 2 e a ordem é só a do passo e da chegada. A fila
+do painel (`GET /api/queue`) e o "por que não começou" do diagnóstico (quantos passos na frente) usam a mesma ordem. A
+camada global da esteira que se ajusta (`fila_sombra.py`) segue em sombra ao lado dela.
+
 ### Recuperação só com prova
 
 Três regras (`orchestrator/app/parada.py`, vindas do Orca):
