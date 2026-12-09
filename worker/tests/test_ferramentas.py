@@ -101,8 +101,12 @@ class FerramentasDoSpec(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             os.makedirs(os.path.join(d, "vvpost"))
             mcp = os.path.join(d, "mcp.js")
+            # Como o build do VVPost: a opção no mcp.js e a lista das ferramentas num chunk ao lado.
             with open(mcp, "w") as f:
-                f.write("  --tools <lista>  ...  'backend_contract' 'vvpost_cli' 'save_docs_project' 'create_project'")
+                f.write("  --tools <lista>  ...  import('./chunks/server-x.js')")
+            os.makedirs(os.path.join(d, "chunks"))
+            with open(os.path.join(d, "chunks", "server-x.js"), "w") as f:
+                f.write("['backend_contract', 'x'], ['vvpost_cli', 'y'], [\"save_docs_project\", 'z'], ['create_project', 'w']")
             task = {"step": "code", "job": {"id": 1, "repo": "r"}}
             with mock.patch.object(steps, "project_of", return_value={"key": "p"}), mock.patch.object(steps, "tenant", return_value=None), \
                     mock.patch.object(steps, "MCP", mcp), mock.patch.dict(steps._mcp_tools, clear=True):

@@ -15,6 +15,7 @@ todos.
 from __future__ import annotations
 
 import base64
+import glob
 import os
 import re
 import shutil
@@ -98,7 +99,7 @@ def mcp_server(task: dict, repo: str, log: Log) -> dict | None:
         return None
     args = [MCP, "--workspace", ws, "--repo", repo, "--allow-env", project.get("environment", "vvbuilder")]
     # Só as ferramentas do VVPost que o papel do passo usa (ferramentas.py), quando o mcp.js conhece o --tools.
-    if mecanismos.ligado(task, "ferramentas") and mcp_has_tools() and (perfil := ferramentas.mcp_tools(task.get("step"), mcp_conhece)):
+    if mecanismos.ligado(task, "ferramentas") and mcp_has_tools() and (perfil := ferramentas.mcp_tools(task.get("step"), mcp_tem_ferramenta)):
         args += ["--tools", perfil]
     # O tools/list curto e o describe_tool (vvpost-community #147), quando o mcp.js conhece a flag.
     if mecanismos.ligado(task, "mcp_enxuto") and mcp_conhece("--enxuto "):
@@ -172,6 +173,26 @@ def mcp_conhece(texto: str) -> bool:
         except OSError:
             _mcp_tools[(MCP, texto)] = False
     return _mcp_tools[(MCP, texto)]
+
+
+def mcp_tem_ferramenta(nome: str) -> bool:
+    """O servidor desta imagem tem a ferramenta? O build do VVPost divide o código em chunks/ ao lado do mcp.js, e a
+    lista das ferramentas fica num deles, não no mcp.js: procurar só nele deixava de fora backend_contract, vvpost_cli,
+    save_docs_project e create_project, que o servidor tinha (teste do projeto do zero na v0.17.1, 09/12)."""
+    chave = (MCP, f"ferramenta:{nome}")
+    if chave not in _mcp_tools:
+        arquivos = [MCP, *sorted(glob.glob(os.path.join(os.path.dirname(MCP), "chunks", "*.js")))]
+        achou = False
+        for arquivo in arquivos:
+            try:
+                with open(arquivo, encoding="utf-8", errors="ignore") as f:
+                    if f"'{nome}'" in (texto := f.read()) or f'"{nome}"' in texto:
+                        achou = True
+                        break
+            except OSError:
+                continue
+        _mcp_tools[chave] = achou
+    return _mcp_tools[chave]
 
 
 def mcp_has_tools() -> bool:
