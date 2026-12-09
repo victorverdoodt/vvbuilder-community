@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 
-from . import budget, cotas, db, limites, esteira, esteira_nova, estimadores, graph, mecanismos, memory, notas_gerente, registro, replicas, roteador, teto_turnos, trem
+from . import budget, cotas, db, limites, parada, esteira, esteira_nova, estimadores, graph, mecanismos, memory, notas_gerente, registro, replicas, roteador, teto_turnos, trem
 
 
 MEMORY_STEPS = ("plan", "code", "fix", "critique")
@@ -405,6 +405,8 @@ def _dispatch(job: dict, key: str, step: str, extra: dict | None, timeout_s: int
                                      "merge_from": ticket.get("merge_from") if ticket.get("kind") == "merge_conflict" else (resolver or {}).get("merge_from"),
                                      # Continuação (conversa.py): a pasta parte da branch do job anterior e a entrega volta para ela.
                                      "continue_from": (ticket.get("continuacao") or {}).get("branch") or (resolver or {}).get("branch")}, **(extra or {})}
+    # A cadeia com o disjuntor aberto (três falhas de início, parada.py) não despacha nada até uma pessoa reabrir.
+    parada.exigir_fechado(job["id"], key)
     db.q("INSERT INTO tasks (job_id, key, step, payload) VALUES (%s, %s, %s, %s) ON CONFLICT (job_id, key) DO NOTHING",
          job["id"], key, step, db.j(payload))
     if not db.job_rodando(job["id"], current_step=key):
@@ -456,4 +458,11 @@ def _dispatch(job: dict, key: str, step: str, extra: dict | None, timeout_s: int
             if task and task["status"] == "cancelled":
                 raise graph.Cancelled(key)
             changed.wait(5)
+    # O tempo esgotado não prova que o agente parou (parada.py): o passo que ainda roda é cancelado (o worker para pelo
+    # ping), e a parada fica desconhecida até o worker ou uma prova confirmar; o Retomar espera essa confirmação.
+    pedida = db.q("UPDATE tasks SET status = 'cancelled', finished_at = now(), error = %s WHERE job_id = %s AND key = %s "
+                  "AND status = 'running' RETURNING worker", f"tempo esgotado ({timeout_s} s): parada pedida ao worker", job["id"], key)
+    if pedida:
+        db.event(job["id"], "error", f"{key}: tempo esgotado; a parada foi pedida a {pedida[0]['worker'] or 'o worker'} e fica "
+                 "desconhecida até ele confirmar", key)
     raise graph.StepFailed(f"{key}: sem resposta do worker em {timeout_s} s")

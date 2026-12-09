@@ -1,0 +1,15 @@
+openbackend 1 reabrir_disjuntor
+
+flow vvbuilder.reabrir_disjuntor "Reabrir Disjuntor" description="A pessoa reabre o disjuntor: a cadeia volta a ser despachada e as falhas de início contam do zero." extends=vvbuilder order=231
+  node request "Request" type=request
+    request method=POST url=/api/disjuntores/{disjuntor_id}/reabrir body={"por":"painel"}
+      bodySchema: any json{"anyOf":[{"$ref":"schema:QuemConfirma"},{"type":"null"}],"title":"Body"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/disjuntores/{disjuntor_id}/reabrir" hash=cdd07ac418ae65bd operationId=reabrir_disjuntor
+  scenario sem_disjuntor "Sem disjuntor aberto com esse id: 404"
+    overrides
+      pathParams disjuntor_id="999999"
+    assert target=status operator=equals expected=404

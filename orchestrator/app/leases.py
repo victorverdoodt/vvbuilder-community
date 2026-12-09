@@ -1,9 +1,11 @@
 """Lease dos passos e retomada em outra máquina.
 
 O worker que roda um passo dá sinal a cada poucos segundos (o ping do log, POST /tasks/<id>/events). Passo sem sinal
-há mais de LEASE_S (padrão 90 s) volta para a fila: o worker morreu, perdeu a rede ou a máquina sumiu. Depois
-de MAX_ATTEMPTS (padrão 3) tentativas o passo falha, para um passo que derruba o worker não rodar para
-sempre. O worker antigo, se voltar, fica sabendo pelo ping ("lost") e o resultado dele é recusado.
+há mais de LEASE_S (padrão 90 s) fica em estado desconhecido (parada.py): o silêncio não prova que o agente parou (o
+worker pode só ter perdido a rede), então o passo não volta para a fila sem prova. Com a prova (o worker reiniciou, a
+máquina viva diz que não o roda, uma pessoa confirma), ele volta; depois de MAX_ATTEMPTS (padrão 3) tentativas o passo
+falha, para um passo que derruba o worker não rodar para sempre. O sinal que volta tira o passo do desconhecido, e ele
+continua. O worker cujo passo foi dado por parado fica sabendo pelo ping ("lost") e o resultado dele é recusado.
 
 O job fica na máquina que o pegou (jobs.worker), porque o checkout está no disco dela. Se essa máquina some (sem
 heartbeat há mais de um lease), outra pode pegar o próximo passo: ela refaz a pasta a partir do checkpoint que o worker
@@ -17,7 +19,7 @@ import os
 import threading
 import time
 
-from . import db, replicas
+from . import db, parada, replicas
 
 LEASE_S = 90
 MAX_ATTEMPTS = 3
@@ -53,7 +55,7 @@ ALTER TABLE job_checkpoints ADD COLUMN IF NOT EXISTS forcar boolean NOT NULL DEF
 UPDATE jobs j SET worker = t.worker
   FROM (SELECT DISTINCT ON (job_id) job_id, worker FROM tasks WHERE worker IS NOT NULL ORDER BY job_id, id DESC) t
  WHERE j.id = t.job_id AND j.worker IS NULL;
-"""
+""" + parada.SCHEMA
 
 
 def init() -> None:
@@ -67,26 +69,21 @@ def alive_sql(column: str) -> str:
 
 
 def heartbeat(task_id: int, worker: str | None) -> dict | None:
-    """O ping do passo: renova o lease se o passo ainda é desse worker. Devolve status e dono atual."""
-    return db.one("""UPDATE tasks SET heartbeat_at = CASE WHEN status = 'running' AND (%s::text IS NULL OR worker = %s) THEN now() ELSE heartbeat_at END
-                     WHERE id = %s RETURNING job_id, key, status, worker""", worker, worker, task_id)
+    """O ping do passo: renova o lease se o passo ainda é desse worker. Devolve status e dono atual. O ping do dono tira o
+    passo do estado desconhecido (parada.py): ele seguia rodando."""
+    t = db.one("""UPDATE tasks t SET heartbeat_at = CASE WHEN t.status = 'running' AND (%s::text IS NULL OR t.worker = %s) THEN now() ELSE t.heartbeat_at END,
+                                   desconhecido_em = CASE WHEN t.status = 'running' AND (%s::text IS NULL OR t.worker = %s) THEN NULL ELSE t.desconhecido_em END
+                  FROM (SELECT desconhecido_em AS antes FROM tasks WHERE id = %s FOR UPDATE) a
+                  WHERE t.id = %s RETURNING t.job_id, t.key, t.status, t.worker, a.antes IS NOT NULL AND t.desconhecido_em IS NULL AS voltou""",
+               worker, worker, worker, worker, task_id, task_id)
+    if t and t.pop("voltou"):
+        parada.sinal_voltou(t)
+    return t
 
 
 def expire() -> list[dict]:
-    """Passos sem sinal há mais de um lease: voltam para a fila (ou falham depois do limite de tentativas)."""
-    out = []
-    stale = f"status = 'running' AND COALESCE(heartbeat_at, claimed_at) < now() - make_interval(secs => {LEASE_S})"
-    for t in db.q(f"""UPDATE tasks SET status = 'failed', finished_at = now(),
-                        error = 'o worker parou de responder ' || (attempts + 1) || ' vezes neste passo (' || COALESCE(worker, '?') || ')'
-                      WHERE {stale} AND attempts + 1 >= %s RETURNING id, job_id, key, worker, attempts""", MAX_ATTEMPTS):
-        db.event(t["job_id"], "error", f"{t['key']}: {t['worker']} parou de responder; {t['attempts'] + 1} tentativas, o passo falhou", t["key"])
-        out.append({**t, "failed": True})
-    for t in db.q(f"""UPDATE tasks SET status = 'queued', claimed_at = NULL, heartbeat_at = NULL, attempts = attempts + 1
-                      WHERE {stale} RETURNING id, job_id, key, worker, attempts"""):
-        db.event(t["job_id"], "info", f"{t['key']}: {t['worker']} parou de responder há mais de {LEASE_S} s; o passo volta para a fila "
-                                      f"(tentativa {t['attempts'] + 1} de {MAX_ATTEMPTS})", t["key"])
-        out.append(t)
-    return out
+    """Passos sem sinal há mais de um lease: ficam em estado desconhecido, sem voltar para a fila (parada.py)."""
+    return parada.marcar_desconhecidos(LEASE_S)
 
 
 def em_carencia(lider_desde: float | None, agora: float) -> bool:
@@ -109,8 +106,8 @@ def reaper() -> None:
             continue
         try:
             for t in expire():
-                db.log("orchestrator", f"job #{t['job_id']}: passo {t['key']} sem sinal de {t['worker']}" + (" falhou" if t.get("failed") else " voltou para a fila"),
-                       "warn")
+                db.log("orchestrator", f"job #{t['job_id']}: passo {t['key']} sem sinal de {t['worker']}: estado desconhecido, sem "
+                       "voltar para a fila até haver prova de que parou", "warn")
         except Exception as e:
             db.log("orchestrator", f"lease: {e}", "error")
         time.sleep(15)

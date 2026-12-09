@@ -1,0 +1,15 @@
+openbackend 1 confirmar_parada
+
+flow vvbuilder.confirmar_parada "Confirmar Parada" description="A pessoa confirma que o agente do passo desconhecido parou (a máquina foi desligada, o contêiner foi removido)." extends=vvbuilder order=233
+  node request "Request" type=request
+    request method=POST url=/api/tasks/{task_id}/parou body={"por":"painel"}
+      bodySchema: any json{"anyOf":[{"$ref":"schema:QuemConfirma"},{"type":"null"}],"title":"Body"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/tasks/{task_id}/parou" hash=59604cbf0e801a5e operationId=confirmar_parada
+  scenario passo_inexistente "Passo que não existe: 404"
+    overrides
+      pathParams task_id="999999"
+    assert target=status operator=equals expected=404

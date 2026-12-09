@@ -65,17 +65,41 @@ o robô de leitura em `VVBUILDER_REGISTRY_USER`/`VVBUILDER_REGISTRY_PASSWORD`.
 
 Cada job fica na máquina que pegou o primeiro passo (o checkout e o diff estão no disco dela) enquanto ela der sinal,
 e repositórios de exemplo só rodam em quem os tem. O ping do log de cada passo é o **lease** dele
-(`orchestrator/app/leases.py`): passo sem sinal há mais de `leases.LEASE_S` (padrão 90 s) volta para a fila, e
-depois de `leases.MAX_ATTEMPTS` (padrão 3) tentativas falha. Se a máquina do job sumiu, outra pega o passo e
-refaz a pasta do **checkpoint** que o worker grava depois do código, de cada correção e da entrega (a base e o patch do
+(`orchestrator/app/leases.py`). O passo sem sinal há mais de `leases.LEASE_S` (padrão 90 s) não volta para a fila
+sozinho: o silêncio não prova que o agente parou, e ele fica em **estado desconhecido** (veja abaixo) até haver prova.
+Com a prova ele volta para a fila, e depois de `leases.MAX_ATTEMPTS` (padrão 3) tentativas falha. Se a máquina do job
+sumiu e o passo foi provado parado, outra pega o passo e refaz a pasta do **checkpoint** que o worker grava depois do código, de cada correção e da entrega (a base e o patch do
 que o agente fez, com o merge em andamento, ou o commit entregue). O worker antigo, se voltar, é avisado no ping
 (`lost`) e para; o resultado dele é recusado (409). Rodar o comando de novo sem código atualiza a imagem e
 mantém o pareamento. A máquina só faz chamadas de saída e não abre porta.
 
+### Recuperação só com prova
+
+Três regras (`orchestrator/app/parada.py`, vindas do Orca):
+
+- **Silêncio ou tempo esgotado não provam que o agente parou.** O passo sem sinal fica em estado desconhecido
+  (`tasks.desconhecido_em`) e continua ocupando o lugar: nenhum outro passo do job é pego por uma máquina, e o Retomar
+  recusa (409) enquanto ele estiver lá. O tempo limite do grafo cancela o passo, e a parada só conta quando o worker
+  confirma.
+- **Parada sem confirmação vira desconhecido.** Todo cancelamento de um passo que rodava marca a parada como pedida.
+  O passo sai do desconhecido só com prova: o ping do mesmo worker volta (o passo continua), o worker reinicia (o boot
+  limpa os sandboxes e devolve os passos dele), o heartbeat da máquina viva lista os passos que ela roda e este não
+  está, o worker termina o passo cancelado, ou uma pessoa confirma em `POST /api/tasks/{id}/parou`.
+  `GET /api/tasks/desconhecidos` lista os que esperam.
+- **Três falhas de início na mesma cadeia abrem um disjuntor que só a pessoa reabre.** Falha de início é a tentativa
+  que acaba antes de `parada.INICIO_S` (300 s) depois do claim, por morte provada do worker ou erro de
+  infraestrutura (o worker marca `infraestrutura:`), ou a credencial do repositório que falha no claim. A cota do
+  provedor e o erro do código do job não contam. A cadeia é o item do projeto (de job em job) ou o job; o passo ignora
+  os sufixos de repetição (`-c2`, `-t1`). Aberto, nada da cadeia é despachado, o item do projeto para e o job parado
+  escala para o dono. Reabrem: o Retomar do job no painel, o Retomar do projeto ou
+  `POST /api/disjuntores/{id}/reabrir`; o Retomar automático do job parado não reabre. `GET /api/disjuntores` lista os
+  abertos.
+
 ### Vigia local do worker
 
-O orquestrador não alcança a máquina do worker. Quando um job para sem worker no ar, ele devolve os passos presos para
-a fila e, se o worker não voltar em `alerta_worker_espera_min`, pede o reinício. Quem reinicia é o vigia local,
+O orquestrador não alcança a máquina do worker. Quando um job para sem worker no ar, ou com um passo em estado
+desconhecido, e o worker não volta em `alerta_worker_espera_min`, ele pede o reinício (que é a prova de parada dos
+passos daquele worker). Quem reinicia é o vigia local,
 `scripts/vigia-worker.sh`, que roda na máquina do worker: a cada minuto ele lê o pedido e faz `docker restart` do mesmo
 contêiner, uma vez por pedido, e avisa o orquestrador. Ele não atualiza a imagem, não apaga imagem nem volume e não
 mexe no Docker Desktop nem no WSL. O worker com drenagem fixa (parado de propósito) não ganha pedido. Depois de

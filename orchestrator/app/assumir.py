@@ -32,7 +32,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
-from . import db, leases
+from . import db, leases, parada
 
 router = APIRouter()
 
@@ -165,6 +165,8 @@ def assumir_job(job_id: int, request: Request, body: Pessoa | None = None):
     ja = (job["result"] or {}).get("assumido")
     if ja and ja.get("por") != por:
         raise HTTPException(409, f"O job já está com {ja.get('por')} no terminal desde {ja.get('desde')}.")
+    # Um agente do job talvez ainda vivo (passo em estado desconhecido, parada.py) mexeria no mesmo trabalho.
+    parada.exigir_parados(job_id)
     cp = _checkpoint(job_id)
     if not ja:
         marca = {"por": por, "desde": datetime.now().astimezone().isoformat(timespec="seconds"), "versao": _versao(cp)}
@@ -204,6 +206,7 @@ def devolver_job(job_id: int, body: Devolucao):
     job = db.one("SELECT status FROM jobs WHERE id = %s", job_id)
     if job["status"] not in PODE:
         raise HTTPException(409, f"O job mudou para {job['status']} enquanto estava no terminal; a devolução não vale mais.")
+    parada.exigir_parados(job_id)  # antes de gravar: a volta nos gates recusaria depois
     cp = _checkpoint(job_id)
     if body.versao != _versao(cp) or body.base != cp["base"]:
         raise HTTPException(409, "O checkpoint do job mudou depois que você assumiu: a devolução sobrescreveria esse trabalho. "

@@ -10,6 +10,8 @@ mesmo escalonador do tique.py), de TICK_S em TICK_S, e olha todos os jobs, de pr
     nota        o job aguarda a nota do gerente (jobs.result.esperar_nota, espera_nota.py)
     revisao     o job está no painel de aprovação (awaiting_approval) com bloqueante do Revisor ou da auditoria da prova
     cota        o passo espera a cota do provedor voltar (jobs.result.esperando_cota, grafo_despacho.esperar_cota)
+    desconhecido  um passo do job está em estado desconhecido (parada.py): sem sinal do worker e sem prova de que o agente
+                parou; vem antes dos outros tipos
     sem_evento  o job está rodando sem evento novo (job_events) há mais de alerta_sem_evento_min minutos (regra do painel;
                 padrão SEM_EVENTO_MIN, 30; 0 desliga só esta checagem)
 
@@ -32,10 +34,15 @@ Cada tentativa vira um evento do job. São no máximo alerta_tentativas_max por 
 os episódios), com alerta_espaco_min minutos entre elas (padrão 10), e a ação que deu erro não se repete. As tentativas
 nunca mudam teste, gate, critério nem teto, não juntam PR, não aprovam e não mexem em produção, deploy nem worker.
 
-Sem worker no ar, antes de qualquer ação vem a escada da recuperação (recuperacao_worker.py): esperar o sinal
-(alerta_worker_espera_min), devolver para a fila os passos presos no worker sem sinal, tirar a drenagem que um script
-automático deixou e pedir ao vigia local da máquina o reinício do contêiner com a mesma imagem (até
-alerta_worker_reinicios_max vezes). Os degraus da escada não contam no limite das tentativas.
+Sem worker no ar, ou com um passo do job em estado desconhecido, antes de qualquer ação vem a escada da recuperação
+(recuperacao_worker.py): esperar o sinal (alerta_worker_espera_min), tirar a drenagem que um script automático deixou e
+pedir ao vigia local da máquina o reinício do contêiner com a mesma imagem (até alerta_worker_reinicios_max vezes). Os
+degraus da escada não contam no limite das tentativas. A escada não devolve passo para a fila: o silêncio não prova que
+o agente parou (parada.py). O reinício pedido é a prova (o boot do worker devolve os passos dele); sem ele, o dono é
+chamado para ligar a máquina ou confirmar a parada.
+
+O job cujo disjuntor abriu (três falhas de início na mesma cadeia, parada.py) escala na hora, sem tentativa: o Retomar
+automático não o reabre, só a pessoa.
 
 A cota do provedor que acabou é do dono (recarregar o saldo, colar outra chave ou trocar o modelo): escala na hora, sem
 tentativa, e fecha quando o passo volta a rodar. A condução do job que está viva (jobs.driver com sinal) não é
@@ -68,7 +75,7 @@ from typing import Callable
 
 from fastapi import APIRouter
 
-from . import db
+from . import db, parada
 
 router = APIRouter()
 
@@ -103,11 +110,11 @@ JANELA_FALHA_H = 24  # a falha mais velha que isto não abre episódio (o histó
 PREFIXO = "Job parado: "  # os eventos deste módulo; o "sem evento novo" não os conta
 ROTULOS = {"falhou": "a falha", "teto": "o teto de gasto", "nota": "a espera da nota do gerente",
            "revisao": "o painel de aprovação com bloqueante", "cota": "a espera da cota do provedor",
-           "sem_evento": "o tempo sem evento novo"}
+           "sem_evento": "o tempo sem evento novo", "desconhecido": "o estado desconhecido de um passo"}
 NOMES_ACOES = {"retomar": "o Retomar do job (do último checkpoint)", "gates_de_novo": "os gates de novo sobre a principal",
                "nota_automatica": "a nota da esteira", "pedir_mudanca": "pedir mudança com os bloqueantes",
                "conduzir": "a condução do job de novo",
-               "devolver_fila": "devolver para a fila os passos presos no worker sem sinal",
+               "devolver_fila": "devolver para a fila os passos presos no worker sem sinal (até 12/2026)",
                "liberar_drenagem": "tirar a drenagem automática que ficou para trás",
                "pedir_reinicio": "pedir o reinício do contêiner do worker ao vigia local (a mesma imagem)"}
 RECUPERACAO = ("devolver_fila", "liberar_drenagem", "pedir_reinicio")
@@ -149,6 +156,10 @@ def situacao(job: dict, agora: float, sem_evento_min: float | None = None) -> tu
     nome = f"Job #{job['id']} ({str(job.get('title') or '')[:80]})"
     st, passo = job["status"], job.get("current_step")
     em = f" em {passo}" if passo else ""
+    d = job.get("desconhecido")
+    if isinstance(d, dict) and st != "cancelled":
+        return "desconhecido", (f"{nome}: o passo {d.get('key')} está em estado desconhecido em {d.get('worker') or '?'} "
+                                "(sem sinal e sem prova de que o agente parou).")
     if st in FALHAS:
         return "falhou", f"{nome} parou: terminou em {st}{em}."
     if st == "budget_exceeded":
@@ -181,6 +192,18 @@ def plano(job: dict, tipo: str, ctx: dict) -> tuple[str, str]:
                            "o passo roda sozinho quando a cota voltar")
     if tipo == "teto":
         return "escalar", "subir o teto (do job, do projeto ou do mês do cliente) e retomar: o gasto é decisão do dono"
+    if job.get("disjuntor") and tipo in ("falhou", "sem_evento", "desconhecido"):
+        dj = job["disjuntor"]
+        return "escalar", (f"o disjuntor da cadeia {dj.get('cadeia')} abriu ({dj.get('falhas')} falhas de início em {dj.get('key')}): "
+                           "olhar a máquina e o erro, e reabrir pelo Retomar do job no painel ou do projeto (o automático não reabre)")
+    if tipo == "desconhecido":
+        d = job.get("desconhecido") or {}
+        r = recuperar(ctx)
+        if r[0] != "escalar":
+            return r
+        return "escalar", (f"o passo {d.get('key')} ficou sem sinal em {d.get('worker') or '?'} e não há prova de que o agente "
+                           "parou: ligar a máquina ou o vigia local (o passo volta sozinho com o sinal ou o reinício) ou, se ela "
+                           f"parou mesmo, confirmar a parada (POST /api/tasks/{d.get('id')}/parou)")
     if tipo == "falhou":
         if st == "release_failed":
             return "escalar", "o deploy ou a produção falhou: refazer pelo Retomar ou pelo VVCloud é do dono"
@@ -221,13 +244,11 @@ def plano(job: dict, tipo: str, ctx: dict) -> tuple[str, str]:
 
 def recuperar(ctx: dict) -> tuple[str, str]:
     """A escada da recuperação do worker (recuperacao_worker.py), um degrau por volta. `ctx`: agora, desde_s (o começo
-    do episódio), recuperacao (os degraus já feitos neste episódio), presos, drenados_auto, mortos, espera_s, espaco_s e
+    do episódio), recuperacao (os degraus já feitos neste episódio), drenados_auto, mortos, espera_s, espaco_s e
     reinicios_max. Nunca reinicia a máquina, o Docker ou o WSL, nem troca a imagem."""
     feitas = ctx.get("recuperacao") or []
     if ctx["agora"] - ctx.get("desde_s", ctx["agora"]) < ctx.get("espera_s", 0):
         return "esperar", "esperando o sinal do worker voltar"
-    if ctx.get("presos") and not any(t["acao"] == "devolver_fila" for t in feitas):
-        return "acao", "devolver_fila"
     if ctx.get("drenados_auto") and not any(t["acao"] == "liberar_drenagem" for t in feitas):
         return "acao", "liberar_drenagem"
     pedidos = [t for t in feitas if t["acao"] == "pedir_reinicio"]
@@ -244,7 +265,7 @@ def recuperar(ctx: dict) -> tuple[str, str]:
 
 def _retomar(job: dict) -> None:
     from . import api_jobs
-    api_jobs.retry(job["id"])  # sem mais_fixes: o max_fixes do job não muda
+    api_jobs.retomar_automatico(job["id"])  # sem mais_fixes e sem reabrir o disjuntor: o max_fixes do job não muda
 
 
 def _gates_de_novo(job: dict) -> None:
@@ -297,13 +318,18 @@ def _jobs() -> list[dict]:
                                                         ORDER BY e.id DESC LIMIT 1), j.updated_at))::float AS ultimo_s,
                            (SELECT t.status FROM tasks t WHERE t.job_id = j.id AND t.status IN ('queued', 'running')
                              ORDER BY t.status = 'running' DESC LIMIT 1) AS passo,
+                           (SELECT jsonb_build_object('id', t.id, 'key', t.key, 'worker', t.worker) FROM tasks t
+                             WHERE t.job_id = j.id AND t.desconhecido_em IS NOT NULL ORDER BY t.id LIMIT 1) AS desconhecido,
+                           (SELECT jsonb_build_object('id', d.id, 'cadeia', d.cadeia, 'key', d.key, 'falhas', d.falhas) FROM disjuntores d
+                             WHERE d.reaberto_em IS NULL AND d.cadeia = {parada.sql_cadeia('j')}) AS disjuntor,
                            j.updated_at < (SELECT em FROM alertas_job_inicio) AS de_antes
                     FROM jobs j
                     -- O job com uma pessoa no terminal (assumir.py) não é parado: o que valer é o que ela devolver.
                     WHERE NOT (j.result ? 'assumido') AND ((j.status = ANY(%s) AND j.updated_at > now() - make_interval(hours => %s))
                        OR j.status IN ('budget_exceeded', 'awaiting_approval', 'running')
                        OR (j.status IN ('paused', 'queued') AND j.result ? 'esperar_nota')
-                       OR j.id IN (SELECT job_id FROM alertas_job WHERE voltou_em IS NULL))
+                       OR j.id IN (SELECT job_id FROM alertas_job WHERE voltou_em IS NULL)
+                       OR (j.status <> 'cancelled' AND j.id IN (SELECT job_id FROM tasks WHERE desconhecido_em IS NOT NULL)))
                     ORDER BY j.id""", PREFIXO + "%", list(FALHAS), JANELA_FALHA_H)
 
 
@@ -364,7 +390,7 @@ def _tentar(ep: dict, job: dict, tipo: str, texto: str, ctx: dict, lim: dict) ->
     no_job = [t for t in todas if t["acao"] not in RECUPERACAO]  # o espaço é das ações no job
     tentadas = [t for t in no_job if t.get("conta", True)]  # o limite: o "já está rodando" não conta
     ctx = {**ctx, "ultima_s": max((float(t.get("em") or 0) for t in no_job), default=0.0), "espaco_s": lim["espaco_min"] * 60}
-    if not ctx.get("worker_no_ar"):
+    if not ctx.get("worker_no_ar") or tipo == "desconhecido":
         from . import recuperacao_worker as rw
         # Os degraus valem para o job nas últimas JANELA_RECUPERACAO_H: o passo devolvido à fila gera um evento, o
         # episódio fecha como se o job andasse, e o próximo episódio continua a escada de onde ela estava.
@@ -372,7 +398,7 @@ def _tentar(ep: dict, job: dict, tipo: str, texto: str, ctx: dict, lim: dict) ->
         janela = ctx["agora"] - JANELA_RECUPERACAO_H * 3600
         ctx.update(desde_s=e["desde_s"],
                    recuperacao=[t for t in todas if t["acao"] in RECUPERACAO and float(t.get("em") or 0) > janela],
-                   presos=rw.presos(), drenados_auto=bool(rw.drenados_auto()), mortos=bool(rw.mortos()),
+                   drenados_auto=bool(rw.drenados_auto()), mortos=bool(rw.mortos()),
                    espera_s=lim["worker_espera_min"] * 60, reinicios_max=lim["reinicios_max"])
     tipo_plano, valor = plano(job, tipo, ctx)
     if tipo_plano == "esperar":

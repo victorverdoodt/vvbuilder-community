@@ -1,0 +1,7 @@
+openbackend 1 listar_desconhecidos
+
+flow vvbuilder.listar_desconhecidos "Listar Desconhecidos" description="Os passos em estado desconhecido: sem sinal (ou com a parada pedida) e sem prova de que o agente parou." extends=vvbuilder order=232
+  node request "Request" type=request request={"method":"GET","url":"/api/tasks/desconhecidos"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/tasks/desconhecidos" hash=3d3ecc87472e97f4 operationId=listar_desconhecidos

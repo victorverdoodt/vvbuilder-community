@@ -113,7 +113,7 @@ class Plano(unittest.TestCase):
 
     def test_retomar_e_gates_sem_correcao_a_mais(self):
         from app import api_jobs
-        with mock.patch.object(api_jobs, "retry") as retry, mock.patch.object(api_jobs, "retomar_nos_gates") as gates:
+        with mock.patch.object(api_jobs, "retomar_automatico") as retry, mock.patch.object(api_jobs, "retomar_nos_gates") as gates:
             alerta_parado._retomar({"id": 7})
             alerta_parado._gates_de_novo({"id": 7})
         retry.assert_called_once_with(7)
@@ -298,20 +298,26 @@ class NoBanco(unittest.TestCase):
         self.assertEqual(self.recuperacao(jid), [])
         self.assertEqual(self.mandados(), [])
 
-    def test_devolve_os_passos_presos_e_resolve_quando_o_worker_volta(self):
+    def test_passo_sem_sinal_nao_volta_para_a_fila_e_o_reinicio_e_a_prova(self):
+        """Regra 1 do item 4 (Orca): o silêncio não prova que o agente parou. A escada não devolve o passo; o reinício
+        pedido ao vigia local é a prova (o boot do worker devolve os passos dele), e o episódio fecha sem chamar o dono."""
+        from app import api_worker, leases
         self.worker_caiu()
         jid = self.novo("running")
-        self.db.q("UPDATE job_events SET at = now() - interval '45 minutes' WHERE job_id = %s", jid)
-        self.db.q("INSERT INTO tasks (job_id, key, step, payload, status, worker, claimed_at) "
-                  "VALUES (%s, 'fix-1', 'fix', '{}', 'running', 'pc', now() - interval '30 minutes')", jid)
-        self.volta()
+        tid = self.db.one("INSERT INTO tasks (job_id, key, step, payload, status, worker, claimed_at, heartbeat_at) "
+                          "VALUES (%s, 'fix-1', 'fix', '{}', 'running', 'pc', now() - interval '30 minutes', "
+                          "now() - interval '20 minutes') RETURNING id", jid)["id"]
+        self.assertEqual([t["id"] for t in leases.expire()], [tid])
+        self.assertEqual(self.db.one("SELECT status FROM tasks WHERE id = %s", tid)["status"], "running")  # sem prova, fica
+        self.assertEqual(self.volta(), [(jid, "desconhecido")])
         self.volta(6)
-        self.assertEqual(self.recuperacao(jid), ["devolver_fila"])
-        self.assertEqual(self.db.one("SELECT status FROM tasks WHERE job_id = %s", jid)["status"], "queued")
-        self.assertTrue(any("devolver para a fila" in e for e in self.eventos(jid)))
+        self.assertEqual(self.recuperacao(jid), ["pedir_reinicio"])
+        self.assertEqual(self.db.one("SELECT status FROM tasks WHERE id = %s", tid)["status"], "running")
+        api_worker.requeue_worker("pc")  # o vigia reiniciou o contêiner: o boot do worker é a prova
         self.worker_voltou()
-        self.evento_em(jid, 7)  # o worker pegou o passo de novo
-        self.assertEqual(self.volta(7), [(jid, "voltou:sem_evento")])
+        t = self.db.one("SELECT status, desconhecido_em, attempts FROM tasks WHERE id = %s", tid)
+        self.assertEqual((t["status"], t["desconhecido_em"], t["attempts"]), ("queued", None, 1))
+        self.assertEqual(self.volta(7), [(jid, "voltou:desconhecido")])
         self.assertEqual(self.episodio(jid)["estado"], "resolvido")
         self.assertEqual(self.mandados(), [])
 
@@ -364,17 +370,45 @@ class NoBanco(unittest.TestCase):
         self.db.q("UPDATE job_events SET at = now() - interval '45 minutes' WHERE job_id = %s", jid)
         self.db.q("INSERT INTO tasks (job_id, key, step, payload, status, worker, claimed_at) "
                   "VALUES (%s, 'fix-1', 'fix', '{}', 'running', 'pc', now() - interval '30 minutes')", jid)
-        # O passo devolvido à fila gera um evento: o primeiro episódio fecha calado, e o próximo (sem evento de novo)
-        # continua a escada de onde ela estava, sem devolver de novo.
         for m in (0, 6, 7, 40, 45, 51, 56, 62, 80):
             self.volta(m)
-        self.assertEqual(self.recuperacao(jid), ["devolver_fila", "pedir_reinicio", "pedir_reinicio"])
+        self.assertEqual(self.recuperacao(jid), ["pedir_reinicio", "pedir_reinicio"])
         self.assertEqual(self.rw.consultar("pc")["pedido"], 2)
         self.assertEqual(self.episodio(jid)["estado"], "escalado")
         self.assertEqual(len(self.mandados()), 1)
         self.assertIn("worker offline", self.mandados()[0])
         self.assertIn("pedir o reinício do contêiner", self.mandados()[0])
-        self.assertIn("devolver para a fila", self.mandados()[0])
+        self.assertEqual(self.db.one("SELECT status FROM tasks WHERE job_id = %s", jid)["status"], "running")  # nunca devolvido
+
+    def test_desconhecido_sem_reinicio_pede_a_confirmacao_ao_dono(self):
+        self.worker_caiu()
+        jid = self.novo("running")
+        tid = self.db.one("INSERT INTO tasks (job_id, key, step, payload, status, worker, claimed_at, desconhecido_em) "
+                          "VALUES (%s, 'fix-1', 'fix', '{}', 'running', 'pc', now() - interval '30 minutes', now()) RETURNING id",
+                          jid)["id"]
+        for m in (0, 6, 17, 28, 40):
+            self.volta(m)
+        self.assertEqual(self.recuperacao(jid), ["pedir_reinicio", "pedir_reinicio"])
+        self.assertEqual(self.episodio(jid)["estado"], "escalado")
+        self.assertEqual(len(self.mandados()), 1)
+        self.assertIn("não há prova de que o agente parou", self.mandados()[0])
+        self.assertIn(f"POST /api/tasks/{tid}/parou", self.mandados()[0])
+        from app import parada
+        self.assertTrue(parada.confirmar_parada(tid, parada.QuemConfirma(por="victor"))["voltou_para_a_fila"])
+        self.evento_em(jid, 41)
+        self.assertEqual(self.volta(41), [(jid, "voltou:desconhecido")])
+        self.assertIn("voltou a andar", self.mandados()[1])
+
+    def test_disjuntor_aberto_escala_sem_retomar(self):
+        from app import parada
+        jid = self.novo("failed")
+        parada.abrir(jid, f"job-{jid}", "code", 3, "infraestrutura: erro no código do worker")
+        self.volta()
+        self.volta(6)
+        self.acoes["retomar"].assert_not_called()
+        self.assertEqual(self.episodio(jid)["estado"], "escalado")
+        self.assertIn("disjuntor da cadeia", self.mandados()[0])
+        self.assertIn("o automático não reabre", self.mandados()[0])
 
     def test_worker_com_drenagem_fixa_nao_ganha_pedido(self):
         self.worker_caiu()

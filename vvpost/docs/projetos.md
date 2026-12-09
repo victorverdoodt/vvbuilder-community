@@ -300,11 +300,14 @@ parada (padrão 2), com `alerta_espaco_min` minutos entre elas (padrão 10); cad
 erro não se repete. As tentativas nunca mudam teste, gate, critério nem teto, não juntam PR, não aprovam e não mexem em
 produção, deploy nem worker.
 
-Sem worker no ar, vem primeiro a escada da recuperação (`recuperacao_worker.py`): esperar o sinal voltar
-(`alerta_worker_espera_min`, padrão 5), devolver para a fila os passos presos no worker sem sinal (para ele ou para
-outra máquina que a regra `workers` da esteira deixe pegar), tirar a drenagem que um script automático deixou para trás
+Sem worker no ar, ou com um passo do job em estado desconhecido (sem sinal e sem prova de que o agente parou, ver
+[Operação](operacao.md#recuperação-só-com-prova)), vem primeiro a escada da recuperação (`recuperacao_worker.py`):
+esperar o sinal voltar (`alerta_worker_espera_min`, padrão 5), tirar a drenagem que um script automático deixou para trás
 (a de uma pessoa e a fixa ficam) e pedir ao vigia local da máquina o reinício do contêiner com a mesma imagem
-(`alerta_worker_reinicios_max` vezes, padrão 2; ver [Operação](operacao.md#vigia-local-do-worker)).
+(`alerta_worker_reinicios_max` vezes, padrão 2; ver [Operação](operacao.md#vigia-local-do-worker)). A escada não
+devolve passo para a fila: o reinício é a prova, e sem ele o dono é chamado para ligar a máquina ou confirmar a parada
+(`POST /api/tasks/{id}/parou`). O job cujo disjuntor abriu (três falhas de início na mesma cadeia) escala na hora, sem
+tentativa automática.
 
 O dono só é chamado, pelo webhook de `VVBUILDER_AVISOS_URL` (e nos avisos do projeto, com o vigia ligado), quando as
 tentativas acabaram e o job segue parado, quando a saída é dele (subir o teto, a cota do provedor que acabou, o deploy

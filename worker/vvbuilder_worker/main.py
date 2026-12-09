@@ -155,6 +155,9 @@ def heartbeat_loop(state: dict) -> None:
             state["limites"] = limites.para_heartbeat()  # a janela e o reset de cada plano (limites.py)
             state["sandboxes"] = sandbox.de_pe()
             state["pastas"] = disco.pastas()
+            with _uso_lock:
+                # Os passos que esta máquina roda: o orquestrador prova por eles que o passo sem sinal que falta aqui parou.
+                state["passos"] = sorted(_jobs_rodando)
             res = api("POST", "/heartbeat", state) or {}
             if tirados := sandbox.encerrar(res.get("encerrados") or []):
                 service_log(f"{NAME}: sandbox dos jobs terminados removido ({', '.join(f'#{j}' for j in tirados)})")

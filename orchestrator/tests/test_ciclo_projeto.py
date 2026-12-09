@@ -81,14 +81,21 @@ class CicloDoProjeto(unittest.TestCase):
         self.m.ate(lambda: self.m.item(pid, "1")["status"] == "feito", msg="o item entrar")
         self.assertEqual(sum(1 for _, k in self.m.passos if k == "code"), 1)
 
-    def test_passo_sem_sinal_volta_para_a_fila_e_roda_de_novo(self):
+    def test_passo_sem_sinal_espera_a_prova_e_roda_de_novo(self):
+        from app import parada
         solta = threading.Event()
         self.m.roteiro.append(passo("code", vezes=1, resultado=lambda: solta.wait(30) and None))
         pid = self.m.projeto([{"id": "1"}])
         self.m.ate(lambda: db.one("SELECT 1 FROM tasks WHERE step = 'code' AND status = 'running'"), msg="o Coder começar")
-        # O worker some: o sinal fica velho e o líder devolve o passo à fila (o resultado tardio do primeiro é recusado).
+        # O worker some: o sinal fica velho, mas o silêncio não prova que o agente parou (parada.py): o passo fica
+        # desconhecido e não volta para a fila. A máquina que volta dizendo que não roda o passo é a prova.
         db.q(f"UPDATE tasks SET heartbeat_at = now() - interval '{leases.LEASE_S + 5} seconds', worker = 'sumiu' WHERE step = 'code'")
         self.assertEqual([t["key"] for t in leases.expire()], ["code"])
+        time.sleep(0.5)
+        self.assertEqual(db.one("SELECT status FROM tasks WHERE step = 'code'")["status"], "running")
+        self.assertEqual(sum(1 for _, k in self.m.passos if k == "code"), 1)
+        self.assertEqual(parada.da_maquina("sumiu", None), [])  # worker antigo, sem a lista: nada se prova
+        self.assertEqual([t["key"] for t in parada.da_maquina("sumiu", [])], ["code"])
         self.m.ate(lambda: self.m.item(pid, "1")["status"] == "feito", msg="o item entrar")
         solta.set()
         self.assertEqual(sum(1 for _, k in self.m.passos if k == "code"), 2)
