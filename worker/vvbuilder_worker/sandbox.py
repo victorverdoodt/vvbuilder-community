@@ -302,6 +302,8 @@ def _env_args(job_id: int, repo: str | None = None, cad: str | None = None) -> l
         # O MCP visao só lê PNG desta pasta (visao_mcp.py).
         "VVBUILDER_VISAO_RAIZ": jd,
         **gateway.sandbox_env(job_id, base),
+        # As contas a mais das CLIs (login_cli.py), montadas em /vvbuilder-contas/<id>: só os ids e as CLIs.
+        **login_cli.sandbox_env(),
     }
     if os.environ.get("TENANT_ENABLED", "true").lower() == "true":
         if ponte.ligada():

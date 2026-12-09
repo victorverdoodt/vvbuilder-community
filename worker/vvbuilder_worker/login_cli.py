@@ -11,7 +11,14 @@ pegue, guarde ou repasse o token da sessão (termos do Claude Code, do Gemini CL
 - vale só no worker da própria máquina da pessoa (é a assinatura dela), nunca num worker que atende outras pessoas;
 - a assinatura pessoal tem limite de uso: no máximo PARALELO passos desse agente ao mesmo tempo (vaga()).
 
-As duas variáveis são da máquina, como WORKER_LANES: WORKER_LOGIN_CLI e WORKER_LOGIN_HOME.
+As variáveis são da máquina, como WORKER_LANES: WORKER_LOGIN_CLI, WORKER_LOGIN_HOME e WORKER_LOGIN_CONTAS.
+
+Várias contas da mesma CLI (plano de contas, cotas e regras, fase 3; como as instâncias do T3Code): WORKER_LOGIN_CONTAS
+lista as contas além da padrão, "id=cli:pasta" separadas por vírgula ("claude-trabalho=claude-code:.vvbuilder/contas/
+claude-trabalho"; a pasta é relativa ao WORKER_LOGIN_HOME, ou absoluta). A pasta é a de configuração da CLI naquela conta:
+a pessoa entra uma vez com a variável apontando para ela (CLAUDE_CONFIG_DIR=<pasta> claude, e /login; CODEX_HOME=<pasta>
+codex login). Cada pasta vai montada no sandbox em /vvbuilder-contas/<id>, e o passo cuja rota escolheu a conta
+(task["job"]["conta"]) roda a CLI com a variável apontando para ela. Valem as CLIs de VARIAVEL_DA_CONTA.
 
 WORKER_LOGIN_CLI diz quais agentes usam o login ("claude-code,codex,acp-copilot"). OpenCode com o Claude não entra:
 a Anthropic proíbe a assinatura em ferramenta de terceiros (o roteador do orquestrador também recusa).
@@ -20,7 +27,9 @@ a Anthropic proíbe a assinatura em ferramenta de terceiros (o roteador do orque
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import os
+import re
 import threading
 from dataclasses import dataclass
 from typing import Iterator
@@ -60,6 +69,14 @@ LOGINS: dict[str, Login] = {
                       (), "opencode auth login, e escolha GitHub Copilot"),
 }
 
+# A variável que aponta a CLI para a pasta de configuração de uma conta (as CLIs que deixam escolher).
+VARIAVEL_DA_CONTA = {"claude-code": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME"}
+# Onde a pasta de cada conta fica no sandbox.
+CONTAS_NO_SANDBOX = "/vvbuilder-contas"
+ID_CONTA = re.compile(r"^[a-z][a-z0-9._-]{0,39}$")
+# A conta do passo que roda nesta thread (task["job"]["conta"]; definir_conta), None é a padrão.
+_conta: contextvars.ContextVar[str | None] = contextvars.ContextVar("conta", default=None)
+
 # Passos ao mesmo tempo de um agente no login (a assinatura pessoal tem limite de uso; o 3º esperava a cota voltar).
 PARALELO = 2
 _vagas: dict[str, threading.BoundedSemaphore] = {}
@@ -85,11 +102,66 @@ def pasta_no_host(agent_id: str) -> str:
     return f"{home()}/{LOGINS[agent_id].pasta}"
 
 
+def contas() -> dict[str, tuple[str, str]]:
+    """As contas além da padrão (WORKER_LOGIN_CONTAS): id -> (cli, pasta no host). Entrada ruim fica de fora."""
+    out: dict[str, tuple[str, str]] = {}
+    for item in os.environ.get("WORKER_LOGIN_CONTAS", "").split(","):
+        cid, _, resto = item.strip().partition("=")
+        cli, _, pasta = resto.partition(":")
+        # C:/Users/... no Windows: o primeiro ":" depois do id é o da CLI, o resto é a pasta
+        cid, cli, pasta = cid.strip(), cli.strip(), pasta.strip()
+        if not ID_CONTA.match(cid) or cli not in VARIAVEL_DA_CONTA or not pasta or cid in out:
+            continue
+        absoluta = pasta.startswith("/") or re.match(r"^[A-Za-z]:[/\\]", pasta)
+        out[cid] = (cli, pasta.rstrip("/\\") if absoluta else f"{home()}/{pasta.strip('/')}")
+    return out
+
+
+def no_passo() -> dict[str, tuple[str, str]]:
+    """As contas que o passo pode usar, com a pasta como a CLI a vê: dentro do sandbox, /vvbuilder-contas/<id> (a lista
+    chega em WORKER_LOGIN_CONTAS_SANDBOX, "id=cli"); fora, a pasta do host."""
+    if os.environ.get("VVBUILDER_INSIDE_SANDBOX") != "1":
+        return contas()
+    out: dict[str, tuple[str, str]] = {}
+    for item in os.environ.get("WORKER_LOGIN_CONTAS_SANDBOX", "").split(","):
+        cid, _, cli = item.strip().partition("=")
+        if ID_CONTA.match(cid) and cli in VARIAVEL_DA_CONTA:
+            out[cid] = (cli, f"{CONTAS_NO_SANDBOX}/{cid}")
+    return out
+
+
+def sandbox_env() -> dict[str, str]:
+    """O que o contêiner do job recebe para achar as contas montadas (sandbox._env_args)."""
+    lista = ",".join(f"{cid}={cli}" for cid, (cli, _) in contas().items())
+    return {"WORKER_LOGIN_CONTAS_SANDBOX": lista} if lista else {}
+
+
+def contas_de(agent_id: str) -> list[str]:
+    return [cid for cid, (cli, _) in contas().items() if cli == agent_id]
+
+
+def conta_da_tarefa(task: dict) -> str | None:
+    """A conta do passo: a do revisor na revisão (task["reviewer"]["conta"]), senão a do job (task["job"]["conta"])."""
+    if not isinstance(task, dict):
+        return None
+    if task.get("step") == "critique" and isinstance(task.get("reviewer"), dict):
+        return task["reviewer"].get("conta")
+    return (task.get("job") or {}).get("conta")
+
+
+def definir_conta(conta: str | None) -> None:
+    """A conta do passo desta thread: a que o roteador escolheu (task["job"]["conta"]), se ela existe nesta máquina."""
+    _conta.set(conta if conta in no_passo() else None)
+
+
 def montagens(home_do_sandbox: str) -> list[str]:
-    """As pastas de login no HOME do sandbox, para leitura e escrita (a CLI renova o token ali)."""
+    """As pastas de login no HOME do sandbox, para leitura e escrita (a CLI renova o token ali), e a de cada conta a
+    mais em /vvbuilder-contas/<id>."""
     out: list[str] = []
     for a in ligados():
         out += ["--mount", f"type=bind,src={pasta_no_host(a)},dst={home_do_sandbox}/{LOGINS[a].pasta}"]
+    for cid, (_, pasta) in contas().items():
+        out += ["--mount", f"type=bind,src={pasta},dst={CONTAS_NO_SANDBOX}/{cid}"]
     return out
 
 
@@ -117,30 +189,37 @@ def hosts() -> list[str]:
 
 
 def env(agent_id: str) -> dict[str, str | None]:
-    """O que muda no ambiente da CLI no modo login: None tira a variável (util.run)."""
-    if not ligado(agent_id):
-        return {}
-    return {n: None for n in LOGINS[agent_id].tira}
+    """O que muda no ambiente da CLI no modo login: None tira a variável (util.run). Com a conta do passo, a variável da
+    CLI aponta para a pasta dela (no sandbox, /vvbuilder-contas/<id>; sem sandbox, a pasta do host)."""
+    out: dict[str, str | None] = {n: None for n in LOGINS[agent_id].tira} if ligado(agent_id) else {}
+    cid = _conta.get()
+    if cid and (c := no_passo().get(cid)) and c[0] == agent_id:
+        out[VARIAVEL_DA_CONTA[agent_id]] = c[1]
+    return out
 
 
 def capacidade(agent_id: str) -> dict:
-    """O que o painel mostra do login: o comando para entrar e, quando há, o aviso de risco."""
+    """O que o painel mostra do login: o comando para entrar e, quando há, o aviso de risco; e as contas a mais desta CLI
+    nesta máquina (WORKER_LOGIN_CONTAS), para o roteador mandar cli:modelo@conta."""
+    extra = {"contas": c} if (c := contas_de(agent_id)) else {}
     if not ligado(agent_id):
-        return {}
+        return extra
     lg = LOGINS[agent_id]
     existe = os.path.isdir(pasta_no_host(agent_id))
-    return {"login_cli": True, "plano_pessoal": True, "entrar": lg.entrar, **({"risco": lg.risco} if lg.risco else {}),
+    return {**extra, "login_cli": True, "plano_pessoal": True, "entrar": lg.entrar, **({"risco": lg.risco} if lg.risco else {}),
             # A pasta pode não ser visível de dentro do contêiner do worker (ela é do host): aí o worker confia na montagem.
             **({"pasta": False} if os.path.isabs(home()) and os.path.isdir(home()) and not existe else {})}
 
 
 @contextlib.contextmanager
-def vaga(agent_id: str) -> Iterator[None]:
-    """Segura o passo enquanto já há PARALELO passos desse agente rodando (o limite do plano pessoal)."""
+def vaga(agent_id: str, conta: str | None = None) -> Iterator[None]:
+    """Segura o passo enquanto já há PARALELO passos desse agente rodando na mesma conta (o limite do plano pessoal é de
+    cada conta)."""
     if not ligado(agent_id):
         yield
         return
+    chave = f"{agent_id}@{conta}" if conta and conta in contas() else agent_id
     with _vagas_lock:
-        sem = _vagas.setdefault(agent_id, threading.BoundedSemaphore(PARALELO))
+        sem = _vagas.setdefault(chave, threading.BoundedSemaphore(PARALELO))
     with sem:
         yield

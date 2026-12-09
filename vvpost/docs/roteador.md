@@ -115,7 +115,15 @@ workers e as cotas de agora, sem gravar nada.
 uma por CLI com login e uma por chave presente nos workers (o id é o provedor da cota: `claude-code`, `codex`,
 `deepseek`, `opencode-go`...), com as cadastradas por cima pelo id (`PUT /api/contas` com `contas`: `id`, `tipo`
 `login`/`chave`/`gratis`, `cli`, `provedor`, `chave` com o nome da variável e nunca o valor, `paralelo`, `etiquetas`).
-Por enquanto cada CLI tem uma conta; várias contas da mesma CLI no worker vêm depois.
+**Várias contas da mesma CLI.** O worker declara as pastas de login a mais em `WORKER_LOGIN_CONTAS`
+(`trabalho=claude-code:.vvbuilder/contas/trabalho,codex-2=codex:/srv/codex-2`, a pasta relativa ao `WORKER_LOGIN_HOME`
+ou absoluta; faça o login da CLI uma vez com `CLAUDE_CONFIG_DIR` ou `CODEX_HOME` apontando para ela). Cada uma vira a
+conta `claude-code@trabalho` na lista e no heartbeat do worker. Na regra (ou no nível), o candidato pede a conta no fim:
+`claude-code:claude-opus-5-5@trabalho`. Ele só vale no worker que tem a pasta; o passo roda a CLI com a pasta dela montada
+em `/vvbuilder-contas/<id>` no sandbox, com vagas próprias (o `paralelo` do login é por conta), e a cota recusada dessa
+conta não tira a conta padrão nem as outras. O rodízio entre assinaturas do mesmo fornecedor é livre (`como: rodizio`
+com as contas no `usar`). Na revisão, a conta é a do revisor. Chave por conta (a mesma variável com valores diferentes)
+fica para o cofre.
 
 As cotas da pessoa limitam o quanto a esteira usa de cada conta, além do limite do próprio provedor:
 

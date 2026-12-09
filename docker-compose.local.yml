@@ -144,6 +144,8 @@ services:
       # O login das CLIs sem chave (login_cli.py), da máquina: ex. WORKER_LOGIN_CLI=claude-code,codex e WORKER_LOGIN_HOME=C:/Users/voce
       WORKER_LOGIN_CLI: ${WORKER_LOGIN_CLI:-}
       WORKER_LOGIN_HOME: ${WORKER_LOGIN_HOME:-}
+      # Contas a mais da mesma CLI (cli:modelo@conta nas regras): id=cli:pasta, a pasta relativa ao WORKER_LOGIN_HOME
+      WORKER_LOGIN_CONTAS: ${WORKER_LOGIN_CONTAS:-}
       VVBUILDER_DISCO_FOLGA_GB: ${VVBUILDER_DISCO_FOLGA_GB:-}
       VVBUILDER_AJUSTE: ${VVBUILDER_AJUSTE:-}
       VVBUILDER_BUILD_CACHE_GB: ${VVBUILDER_BUILD_CACHE_GB:-}

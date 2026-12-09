@@ -129,7 +129,7 @@ def validar(cfg) -> dict:
             if not isinstance(lista, list) or not lista or len(lista) > 6:
                 raise ValueError(f"roteador.niveis.{k}: de 1 a 6 candidatos \"cli:modelo\".")
             for c in lista:
-                if not isinstance(c, str) or not CANDIDATO.match(c.strip()):
+                if not isinstance(c, str) or not valido(c.strip()):
                     raise ValueError(f"roteador.niveis.{k}: {c!r} não é \"cli:modelo\" (cli: {', '.join(CLIS)}).")
             out["niveis"][k] = [c.strip() for c in lista]
     if "revisor" in cfg:
@@ -137,7 +137,7 @@ def validar(cfg) -> dict:
         if not isinstance(lista, list) or len(lista) > 6:
             raise ValueError("roteador.revisor: até 6 candidatos \"cli:modelo\" ([] vai direto ao nível médio).")
         for c in lista:
-            if not isinstance(c, str) or not CANDIDATO.match(c.strip()):
+            if not isinstance(c, str) or not valido(c.strip()):
                 raise ValueError(f"roteador.revisor: {c!r} não é \"cli:modelo\" (cli: {', '.join(CLIS)}).")
         out["revisor"] = [c.strip() for c in lista]
     if "etapas" in cfg:
@@ -166,7 +166,7 @@ def _validar_etapas(et) -> dict:
         if not isinstance(lista, list) or len(lista) > 6:
             raise ValueError(f"roteador.etapas.{k}.candidatos: até 6 \"cli:modelo\".")
         for c in lista:
-            if not isinstance(c, str) or not CANDIDATO.match(c.strip()):
+            if not isinstance(c, str) or not valido(c.strip()):
                 raise ValueError(f"roteador.etapas.{k}: {c!r} não é \"cli:modelo\" (cli: {', '.join(CLIS)}).")
         if modo != "dificuldade" and not lista:
             raise ValueError(f"roteador.etapas.{k}: o modo {modo} precisa de candidatos.")
@@ -245,8 +245,28 @@ def config(repo: str | None, job_id: int | None = None) -> dict:
             "regras": [*lista_regras, *regras.do_antigo(etapas)]}
 
 
+# A conta no fim do candidato (cli:modelo@conta ou cli@conta): a conta a mais da CLI num worker (login_cli.py do worker,
+# WORKER_LOGIN_CONTAS). Sem ela, a conta padrão da CLI.
+CONTA = re.compile(r"^(.+?)@([a-z][a-z0-9._-]{0,39})$")
+
+
+def separar(texto: str) -> tuple[str, str | None]:
+    """("cli:modelo", conta) de "cli:modelo@conta"; sem conta, (texto, None)."""
+    m = CONTA.match(texto.strip())
+    return (m.group(1), m.group(2)) if m and CANDIDATO.match(m.group(1)) else (texto.strip(), None)
+
+
+def valido(texto: str) -> bool:
+    return bool(CANDIDATO.match(separar(texto)[0]))
+
+
+def conta_de(texto: str) -> str | None:
+    return separar(texto)[1]
+
+
 def candidato(texto: str) -> tuple[str, str | None]:
-    m = CANDIDATO.match(texto.strip())
+    """(cli, modelo), sem a conta (conta_de)."""
+    m = CANDIDATO.match(separar(texto)[0])
     if not m:
         raise ValueError(texto)
     return m.group(1), m.group(2) or None
@@ -303,9 +323,12 @@ def prontos(job_id: int | None) -> dict[str, dict]:
     return out
 
 
-def _pronto(cli: str, model: str | None, caps: dict[str, dict]) -> bool:
+def _pronto(cli: str, model: str | None, caps: dict[str, dict], conta_: str | None = None) -> bool:
     cap = caps.get(cli)
     if cap is None:
+        return False
+    # A conta a mais (cli:modelo@conta) só está pronta num worker que tem a pasta dela.
+    if conta_ and conta_ not in (cap.get("contas") or []):
         return False
     # Claude pelo OpenCode só com a chave da API: a Anthropic proíbe a assinatura (o login) em ferramenta de terceiros.
     if cli == "opencode" and model and model.split("/", 1)[0] == "anthropic" and "keys" in cap and "ANTHROPIC_API_KEY" not in cap["keys"]:
@@ -320,7 +343,10 @@ def _pronto(cli: str, model: str | None, caps: dict[str, dict]) -> bool:
 
 
 def conta(cli: str, model: str | None) -> str:
-    """De quem é a cota: a chave da CLI, ou, no OpenCode, a do provedor do modelo (deepseek/..., anthropic/...)."""
+    """De quem é a cota: a chave da CLI, ou, no OpenCode, a do provedor do modelo (deepseek/..., anthropic/...); com a
+    conta a mais no modelo ("modelo@conta", como nos recusados), a conta."""
+    if model and (m := CONTA.match(model)):
+        return "@" + m.group(2)
     if cli == "opencode" and model and "/" in model:
         return f"opencode:{model.split('/', 1)[0]}"
     return cli
@@ -378,7 +404,9 @@ def escolher(job: dict, nivel: str, motivo: str, evitar: set | None = None, outr
     caps = prontos(job.get("id")) if caps is None else caps
     recusados = recusados or set()
     contas = {conta(r[0], r[1]) for r in recusados if len(r) == 2}
-    evitar = {*(evitar or set()), *((r[0], r[1]) for r in recusados)}
+    # O recusado com conta ("modelo@conta") tira só aquela conta; o sem conta, o candidato padrão.
+    exatos = {(r[0], r[1]) for r in recusados}
+    evitar = set(evitar or set())
     teto = cfg["teto"]
     nivel = _norm(nivel)
     if NIVEIS.index(nivel) > NIVEIS.index(teto):
@@ -428,8 +456,8 @@ def escolher(job: dict, nivel: str, motivo: str, evitar: set | None = None, outr
     lista_cotas = contas_mod.lista_de_cotas()
     bateu: dict[str, tuple[str, str] | None] = {}
 
-    def cota_da_pessoa(cli: str, model: str | None) -> tuple[str, str] | None:
-        cid = contas_mod.id_de(cli, model)
+    def cota_da_pessoa(cli: str, model: str | None, conta_: str | None = None) -> tuple[str, str] | None:
+        cid = conta_ or contas_mod.id_de(cli, model)
         if cid not in bateu:
             bateu[cid] = contas_mod.estado(cid, lista_cotas, leituras) if lista_cotas else None
         return bateu[cid]
@@ -440,13 +468,16 @@ def escolher(job: dict, nivel: str, motivo: str, evitar: set | None = None, outr
             for n, lista in listas:
                 for texto in lista:
                     cli, model = candidato(texto)
-                    pessoa = cota_da_pessoa(cli, model) if lista_cotas else None
-                    if (cli, model) in evitar or conta(cli, model) in contas or (nunca and regras.proibido(cli, model, nunca)) \
+                    conta_ = conta_de(texto)
+                    exato = (cli, f"{model or ''}@{conta_}" if conta_ else model)
+                    pessoa = cota_da_pessoa(cli, model, conta_) if lista_cotas else None
+                    # A conta a mais não herda a cota esgotada nem o limite da conta padrão (são de outra assinatura).
+                    if (cli, model) in evitar or exato in exatos or conta(*exato) in contas or (nunca and regras.proibido_texto(texto, nunca)) \
                             or (pessoa and (pessoa[0] == "parar" or pula_sem_cota)) \
-                            or (prefere_outra and ((outra_cli and cli == outra_cli) or (evitar_conta and conta(cli, model) == evitar_conta))) \
-                            or (pula_sem_cota and (esgotado(cli, model, sem) or (esgotado(cli, model, set(), perto)
-                                                                                and _outro_no_nivel(lista, texto, sem, perto, evitar, caps)))) \
-                            or not _pronto(cli, model, caps):
+                            or (prefere_outra and ((outra_cli and cli == outra_cli) or (evitar_conta and conta(*exato) == evitar_conta))) \
+                            or (pula_sem_cota and not conta_ and (esgotado(cli, model, sem) or (esgotado(cli, model, set(), perto)
+                                                                                and _outro_no_nivel(lista, texto, sem, perto, evitar | exatos, caps)))) \
+                            or not _pronto(cli, model, caps, conta_):
                         continue
                     if n == "regra":
                         m = f"regra {regra.get('nome') or 'sem nome'}" + (f", {regra['como']}" if regra.get("como") else "")
@@ -468,15 +499,16 @@ def escolher(job: dict, nivel: str, motivo: str, evitar: set | None = None, outr
                     pulados = {cotas.provedor(*c) for c in antes if esgotado(*c, sem)}
                     if pulados:
                         m += "; cota esgotada em " + ", ".join(sorted(pulados))
-                    if lista_cotas and (batidas := sorted({b[1] for c in antes if (b := cota_da_pessoa(*c))})):
+                    if lista_cotas and (batidas := sorted({b[1] for t in lista[:lista.index(texto)]
+                                                           if (b := cota_da_pessoa(*candidato(t), conta_de(t)))})):
                         m += "; " + "; ".join(batidas)
                     if limite := sorted({perto[g] for c in antes if (g := limites.portao(cotas.provedor(*c))) in perto
                                          and cotas.provedor(*c) not in sem}):
                         m += "; limite do plano: " + "; ".join(limite)
-                    return {"agent": cli, "model": model, "nivel": n, "motivo": m,
+                    return {"agent": cli, "model": model, "nivel": n, "motivo": m, **({"conta": conta_} if conta_ else {}),
                             **({"modo": modo, "etapa": etapa} if modo != "dificuldade" and tem_lista else {}),
                             **({"regra": regra.get("nome") or "sem nome"} if regra is not None and modo == "dificuldade" else {})}
-    tentados = ", ".join(f"{c}:{m}" if m else c for c, m in evitar)
+    tentados = ", ".join(f"{c}:{m}" if m else c for c, m in evitar | exatos)
     raise SemCandidato(f"nenhuma CLI do roteador está pronta para o nível {nivel}"
                        + (f" (já falharam: {tentados})" if tentados else "") + "; confira as chaves em Agentes e regras")
 
@@ -488,7 +520,7 @@ def registrar(job_id: int, key: str, rota: dict) -> None:
     rota = {**rota, "em": time.time()}
     db.q("""UPDATE jobs SET result = jsonb_set(coalesce(result, '{}'), '{rotas}', coalesce(result->'rotas', '{}') || %s),
             updated_at = now() WHERE id = %s""", db.j({key: rota}), job_id)
-    quem = rota["agent"] + (f" com {rota['model']}" if rota.get("model") else "")
+    quem = rota["agent"] + (f" com {rota['model']}" if rota.get("model") else "") + (f" na conta {rota['conta']}" if rota.get("conta") else "")
     como = rota["motivo"] if rota.get("nivel") in ("etapa", "regra") else f"nível {rota['nivel']}: {rota['motivo']}"
     db.event(job_id, "info", f"{key}: o roteador escolheu {quem} ({como})", key)
 
@@ -503,7 +535,8 @@ def ultima(job_id: int, passos: tuple[str, ...] = ("code", "fix")) -> dict | Non
 def recusar(job_id: int, rota: dict, erro: str | None = None) -> tuple:
     """O provedor recusou o candidato: ele fica de fora dos próximos passos do mesmo job. Cota ou chave tiram a conta
     inteira; o modelo que não existe (erro com "recusou o modelo") tira só ele. Devolve a entrada de recusados."""
-    r = (rota["agent"], rota.get("model"), *(("modelo",) if recusa_do_modelo(erro) else ()))
+    modelo = f"{rota.get('model') or ''}@{rota['conta']}" if rota.get("conta") else rota.get("model")
+    r = (rota["agent"], modelo, *(("modelo",) if recusa_do_modelo(erro) else ()))
     db.q("""UPDATE jobs SET result = jsonb_set(coalesce(result, '{}'), '{recusados}', coalesce(result->'recusados', '[]') || %s),
             updated_at = now() WHERE id = %s""", db.j([list(r)]), job_id)
     return r

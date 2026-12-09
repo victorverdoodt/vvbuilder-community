@@ -17,7 +17,8 @@ Cota é o quanto a esteira pode usar de uma conta numa janela, além do limite d
 de agent_runs (o que as CLIs informam e a tabela de preços) na janela, dos passos da conta. O roteador consulta
 estado() a cada escolha.
 
-Fase 3 (depois do cofre): a conta escolhida vai ao worker (pasta de login e chave por conta), e uma CLI pode ter várias.
+Várias contas da mesma CLI: o worker declara as pastas de login a mais (WORKER_LOGIN_CONTAS, login_cli.py do worker)
+e elas aparecem aqui como "<cli>@<id>"; a regra pede "cli:modelo@id" e o passo vai ao worker que tem a pasta.
 """
 
 from __future__ import annotations
@@ -115,9 +116,9 @@ def validar_cotas(lista) -> list[dict]:
 
 # ------------------------------------------------------------------ as contas
 
-def id_de(cli: str, model: str | None) -> str:
-    """A conta de um candidato "cli:modelo" enquanto a CLI tem uma conta só: o provedor da cota."""
-    return cotas.provedor(cli, model)
+def id_de(cli: str, model: str | None, conta: str | None = None) -> str:
+    """A conta de um candidato: a do "@conta" no fim, ou a padrão, que é o provedor da cota."""
+    return conta or cotas.provedor(cli, model)
 
 
 def geradas(workers: list[dict] | None = None) -> list[dict]:
@@ -131,6 +132,10 @@ def geradas(workers: list[dict] | None = None) -> list[dict]:
         for cap in (w.get("info") or {}).get("capabilities", []):
             if not (cap.get("installed") and cap.get("configured")) or cap.get("id") == "simulado":
                 continue
+            # As contas a mais da CLI nesta máquina (WORKER_LOGIN_CONTAS do worker): cli:modelo@<id> nas regras.
+            for cid in cap.get("contas") or []:
+                c = out.setdefault(cid, {"id": cid, "tipo": "login", "cli": cap["id"], "maquinas": []})
+                c["maquinas"] = sorted({*c["maquinas"], w["name"]})
             if cap.get("login"):
                 c = out.setdefault(cap["id"], {"id": cap["id"], "tipo": "login", "cli": cap["id"], "maquinas": []})
                 c["maquinas"] = sorted({*c["maquinas"], w["name"]})

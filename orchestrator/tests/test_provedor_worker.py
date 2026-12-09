@@ -22,7 +22,7 @@ def cap(keys=(), models=None, login=False):
 
 class SemBanco(unittest.TestCase):
     def test_parametros(self):
-        self.assertEqual(provedor_worker.sql_pode("t").count("%s"), 1)
+        self.assertEqual(provedor_worker.sql_pode("t").count("%s"), 2)  # o provedor e a conta
         self.assertEqual(provedor_worker.sql_solta("t", "j").count("%s"), 0)
 
 
@@ -100,6 +100,18 @@ class ComBanco(unittest.TestCase):
         db.q("UPDATE workers SET last_seen = now() - interval '1 day' WHERE name = 'vm'")
         self.passo(NV)
         self.assertIsNotNone(self.claim("pc"))  # falha com a mensagem do provedor, que é o sinal certo
+
+
+    def test_conta_do_passo_vai_so_para_quem_tem_a_pasta_dela(self):
+        # O PC tem a conta claude-trabalho do Claude Code; a VM só a padrão.
+        db.q("""UPDATE workers SET info = jsonb_set(info, '{capabilities}', info->'capabilities' || %s) WHERE name = 'pc'""",
+             db.j([{"id": "claude-code", "installed": True, "configured": True, "login": True, "contas": ["claude-trabalho"]}]))
+        j = db.one("INSERT INTO jobs (title, issue, repo, agent) VALUES ('t', 'i', 'dono/bench', 'claude-code') RETURNING id")
+        payload = {"step": "code", "job": {"id": j["id"], "repo": "dono/bench", "agent": "claude-code", "model": "claude-opus-5-5",
+                                           "conta": "claude-trabalho"}}
+        db.q("INSERT INTO tasks (job_id, key, step, payload) VALUES (%s, 'code', 'code', %s)", j["id"], db.j(payload))
+        self.assertIsNone(self.claim("vm"))
+        self.assertIsNotNone(self.claim("pc"))
 
 
 if __name__ == "__main__":
