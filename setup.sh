@@ -1,7 +1,6 @@
 #!/bin/sh
 # Prepara o .env na primeira vez: copia o .env.example e gera as senhas e segredos que estiverem vazios.
 # Rodar de novo só preenche o que faltar (não troca o que já existe). Depois: docker compose up -d --build
-# (com o kit de PS1, VVBUILDER_KIT_PS1=1 no .env: scripts/kit-ps1.sh antes do build).
 # Modo local (--local): só o VVBuilder e o vvpost-community, sem o tenant; gera só o que o docker-compose.local.yml usa.
 # Depois: docker compose -f docker-compose.local.yml up -d (baixa as imagens do ghcr.io; --build monta do código)
 set -eu
@@ -37,11 +36,6 @@ done
 # O grupo do socket do Docker: o worker cria os sandboxes dos agentes e faz o build do release por ele.
 if [ -S /var/run/docker.sock ] && ! grep -q "^DOCKER_GID=" .env; then
   echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock 2>/dev/null || stat -f %g /var/run/docker.sock)" >> .env
-fi
-# O kit de PS1 é opcional (VVBUILDER_KIT_PS1): a máquina que já o tinha construído antes da opção continua com ele.
-if [ -f .cache/kit-ps1/.versao ] && ! grep -q "^VVBUILDER_KIT_PS1=" .env; then
-  echo "VVBUILDER_KIT_PS1=1" >> .env
-  echo "mantido: VVBUILDER_KIT_PS1=1 (o kit de PS1 já está em .cache/kit-ps1)"
 fi
 chmod 600 .env
 if [ -n "$local_mode" ]; then

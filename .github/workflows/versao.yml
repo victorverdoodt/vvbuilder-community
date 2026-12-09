@@ -118,12 +118,9 @@ jobs:
           build-args: |
             ENTERPRISE=nao
             ENTERPRISE_MODULE=
-            KIT_PS1=nao
-            KIT_VIDEO=nao
           build-contexts: |
             vvpost=./.vvpost-community
-            vvpost-enterprise=./worker/ps1
-            ps1=./worker/ps1
+            vvpost-enterprise=./worker/vvbuilder_worker
           tags: ghcr.io/${{ github.repository_owner }}/vvbuilder-worker:${{ env.TAG }}-${{ matrix.arch }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           cache-from: type=gha,scope=worker-${{ matrix.arch }}
