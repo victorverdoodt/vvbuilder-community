@@ -19,6 +19,9 @@ def main() -> int:
     # A primeira linha é o passo; com o agente em outro contêiner, as seguintes são a saída da CLI (agente_remoto.py).
     data = json.loads(sys.stdin.readline())
     nonce, task = data["nonce"], data["task"]
+    # A conta que o roteador escolheu para o passo (login_cli.py): a CLI roda com a pasta dela.
+    from . import login_cli
+    login_cli.definir_conta(login_cli.conta_da_tarefa(task))
 
     def emit(_type: str, **fields) -> None:
         line = json.dumps({"n": nonce, "t": _type, **fields}, ensure_ascii=False)

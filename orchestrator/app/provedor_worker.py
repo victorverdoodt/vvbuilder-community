@@ -57,13 +57,35 @@ def _relevante(task: str) -> tuple[str, str, str]:
     return f"COALESCE({_agente(task)} = 'opencode' AND {chave} IS NOT NULL, false)", modelo, chave
 
 
+# A conta que o roteador escolheu (cli:modelo@conta, plano de contas e cotas, fase 3): só o worker que tem a pasta de
+# login dela (a capability da CLI lista "contas") roda o passo, pelas mesmas regras do provedor do OpenCode.
+def _conta(task: str) -> str:
+    return (f"(CASE WHEN {task}.step = 'critique' THEN {task}.payload->'reviewer'->>'conta'"
+            f" ELSE {task}.payload->'job'->>'conta' END)")
+
+
+def _tem_conta(worker: str, agente: str, conta: str) -> str:
+    return (f"EXISTS (SELECT 1 FROM workers wc, jsonb_array_elements(COALESCE(wc.info->'capabilities', '[]'::jsonb)) cc"
+            f" WHERE wc.name = {worker} AND cc->>'id' = {agente} AND COALESCE(cc->'contas', '[]'::jsonb) ? {conta})")
+
+
+def _alguem_tem_conta(agente: str, conta: str) -> str:
+    return f"EXISTS (SELECT 1 FROM workers wa WHERE {leases.alive_sql('wa.name')} AND {_tem_conta('wa.name', agente, conta)})"
+
+
 def sql_pode(task: str, worker_param: str = "%s") -> str:
-    """Condição do claim: este worker serve o modelo do passo, ou o passo não depende de provedor, ou ninguém vivo serve."""
+    """Condição do claim: este worker serve o modelo do passo, ou o passo não depende de provedor, ou ninguém vivo serve;
+    e o mesmo para a conta do passo, quando a rota escolheu uma."""
     rel, modelo, chave = _relevante(task)
-    return f"(NOT {rel} OR {_serve(worker_param, modelo, chave)} OR NOT {_alguem_serve(modelo, chave)})"
+    conta, agente = _conta(task), _agente(task)
+    return (f"((NOT {rel} OR {_serve(worker_param, modelo, chave)} OR NOT {_alguem_serve(modelo, chave)})"
+            f" AND ({conta} IS NULL OR {_tem_conta(worker_param, agente, conta)} OR NOT {_alguem_tem_conta(agente, conta)}))")
 
 
 def sql_solta(task: str, job: str) -> str:
-    """Condição de afinidade: a máquina do job não serve o modelo do passo e outra viva serve (o passo muda de máquina)."""
+    """Condição de afinidade: a máquina do job não serve o modelo (ou a conta) do passo e outra viva serve (o passo muda
+    de máquina)."""
     rel, modelo, chave = _relevante(task)
-    return f"({rel} AND NOT {_serve(job + '.worker', modelo, chave)} AND {_alguem_serve(modelo, chave)})"
+    conta, agente = _conta(task), _agente(task)
+    return (f"(({rel} AND NOT {_serve(job + '.worker', modelo, chave)} AND {_alguem_serve(modelo, chave)})"
+            f" OR ({conta} IS NOT NULL AND NOT {_tem_conta(job + '.worker', agente, conta)} AND {_alguem_tem_conta(agente, conta)}))")

@@ -77,7 +77,7 @@ def validar_grupos(grupos) -> dict[str, list[str]]:
             raise ValueError(f"roteador.grupos: nome {nome!r} inválido (minúsculas, números, - e _).")
         itens = _lista(lista, f"roteador.grupos.{nome}")
         for c in itens:
-            if not roteador.CANDIDATO.match(c):
+            if not roteador.valido(c):
                 raise ValueError(f"roteador.grupos.{nome}: {c!r} não é \"cli:modelo\".")
         out[str(nome)] = itens
     return out
@@ -131,7 +131,7 @@ def validar(regras, grupos: dict | None = None) -> list[dict]:
                     if alvo[6:] not in grupos:
                         raise ValueError(f"{onde}.usar: o grupo {alvo[6:]!r} não existe em roteador.grupos.")
                     continue
-                if not m or not roteador.CANDIDATO.match(alvo):
+                if not m or not roteador.valido(alvo):
                     raise ValueError(f"{onde}.usar: {a!r} não é \"cli:modelo\" (com peso opcional), \"grupo:<nome>\" ou \"dificuldade\".")
             n["usar"] = usar
         como = r.get("como") or "ordem"
@@ -241,6 +241,13 @@ def resolver(regras: list[dict], ctx: dict) -> tuple[dict | None, list[str], lis
 def proibido(cli: str, model: str | None, nunca: list[str]) -> bool:
     texto = f"{cli}:{model or ''}"
     return any(fnmatch.fnmatchcase(texto, p) for p in nunca)
+
+
+def proibido_texto(texto: str, nunca: list[str]) -> bool:
+    """O candidato com a conta ("cli:modelo@conta"): o padrão casa com ou sem a conta ("*@pessoal" tira a conta)."""
+    from . import roteador
+    cli, model = roteador.candidato(texto)
+    return proibido(cli, model, nunca) or any(fnmatch.fnmatchcase(texto, p) for p in nunca)
 
 
 # ------------------------------------------------------------------ ordenar

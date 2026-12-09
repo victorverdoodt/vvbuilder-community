@@ -240,7 +240,10 @@ def execute(task: dict) -> None:
         avisos: list[str] = anexos_do_canal(task, log, antes=True)
         inner: dict = {}
         # O agente no login da própria CLI (login_cli.py) é a assinatura pessoal: poucos passos dele ao mesmo tempo.
-        vaga = login_cli.vaga(task["job"]["agent"]) if step in preparo.PASSOS_AGENTE else contextlib.nullcontext()
+        # A conta que o roteador escolheu (cli:modelo@conta): a pasta de login dela e as vagas dela.
+        login_cli.definir_conta(conta_passo := login_cli.conta_da_tarefa(task))
+        vaga = login_cli.vaga((task.get("reviewer") or {}).get("agent") or task["job"]["agent"] if step == "critique"
+                             else task["job"]["agent"], conta_passo) if step in preparo.PASSOS_AGENTE else contextlib.nullcontext()
         if sandbox.isolated(step):
             inner = steps.prepare_for_sandbox(task)
             # O índice do código do commit do job (codigo.py), numa thread: o passo não espera por ele.

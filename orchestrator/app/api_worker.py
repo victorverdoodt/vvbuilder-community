@@ -223,7 +223,8 @@ def claim(body: Claim, who: str | None = Depends(worker_auth)):
                          AND {recursos.sql_worker_do_repo('r')}
                        ORDER BY {ORDEM} FOR UPDATE OF t SKIP LOCKED LIMIT 1)
            RETURNING id, job_id, key, step, payload""", body.name, body.steps, body.steps, body.name, body.name, body.name, body.name, body.name, body.name, body.name, body.name, body.name,
-        *([body.name] if recursos.LEVES_PREFEREM else []), body.name, body.name)
+        *([body.name] if recursos.LEVES_PREFEREM else []), body.name, body.name,
+        body.name)  # o último: a conta do passo em provedor_worker.sql_pode (o worker que tem a pasta de login dela)
     if task is None:
         return Response(status_code=204)
     db.event(task["job_id"], "step", f"{task['key']}: pego por {body.name}", task["key"])

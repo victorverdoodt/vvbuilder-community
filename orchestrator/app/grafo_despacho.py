@@ -189,7 +189,7 @@ def extra_do_passo(job: dict, ticket: dict, key: str, step: str, extra: dict, ro
         if step == "fix" and forte:
             model = {"model": forte}
     if rota:
-        model = {"agent": rota["agent"], "model": rota.get("model")}
+        model = {"agent": rota["agent"], "model": rota.get("model"), **({"conta": rota["conta"]} if rota.get("conta") else {})}
     # Passo de agente: o teto de gasto e o botão de parar decidem se ele sai para a fila (budget.py). Passo que já está
     # na fila ou terminou (o job retomado refaz o nó) não passa de novo pelo teto.
     # A chave de cada mecanismo (mecanismos.py): as regras e, no benchmark, os da rodada.

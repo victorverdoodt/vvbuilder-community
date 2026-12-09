@@ -46,7 +46,7 @@ def auditoria(state: graph.State) -> graph.State:
                           perguntas=perguntas(item, grafo_criterio.para_auditoria(job["id"])
                                               if esteira_nova.ligada(ticket, "criterio_no_plano") else ""))
     try:
-        r = graph.dispatch(job, key, "critique", {"reviewer": {k: who[k] for k in ("agent", "model") if who.get(k)},
+        r = graph.dispatch(job, key, "critique", {"reviewer": {k: who[k] for k in ("agent", "model", "conta") if who.get(k)},
                                                  "diff_max": graph.CRITIQUE_DIFF_MAX, "passadas": 1, "criterio": item["criterio"],
                                                  **({"escopo": item["escopo"]} if item.get("escopo") else {}), "prompt": prompt})
     except graph.StepFailed as e:
