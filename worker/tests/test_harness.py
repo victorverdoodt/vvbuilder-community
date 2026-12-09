@@ -148,7 +148,9 @@ class GatesNoPrompt(unittest.TestCase):
         json.dump({"scripts": {"test": "node --test"}}, open(os.path.join(self.repo, "package.json"), "w"))
         out = steps.with_gates("- Gates:\n  {{gates}}\n  Rode antes.", self.task, self.repo)
         self.assertNotIn("{{gates}}", out)
-        self.assertIn(f"\n  - Contrato: `node {steps.CLI} validate --workspace vvpost --lint`", out)
+        self.assertIn("\n  - Contrato: `vvpost validate --workspace vvpost --lint`", out)
+        self.assertIn('vvpost_cli { args: ["validate", "--lint"] }', out)
+        self.assertIn("execute_flow { flowId, startApi: true }", out)
         self.assertIn("\n  - Testes do projeto: `npm test --silent`", out)
         self.assertIn("saúde em `/health`", out)
         self.assertNotIn("API_TOKEN", out)
@@ -163,6 +165,8 @@ class GatesNoPrompt(unittest.TestCase):
         self.assertIn("- Testes do projeto: `ACME_TEST_DB={{postgres.npgsql}} dotnet test`", out)
         self.assertIn("saúde em `/saude`", out)
         self.assertIn("postgres", out.splitlines()[-1])
+        # A aplicação do vvbuilder.json não é o npm start do startApi: o gate roda os cenários contra ela.
+        self.assertNotIn("startApi", out)
 
     def test_prompt_sem_marcador_fica_igual(self):
         self.assertEqual(steps.with_gates("faça", self.task, self.repo), "faça")

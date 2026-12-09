@@ -39,6 +39,13 @@ _local = threading.local()
 # O perfil do --tools do MCP do VVPost (vvpost-community, docs/mcp.md).
 MCP_PERFIL = {"leitura": "leitura", "escrita": "contrato", "diff": "leitura"}
 
+# O que o papel carrega além do perfil. O perfil contrato não tem o contrato em lote, o CLI nem o documento do projeto, e
+# o passo spec e o Coder precisam deles: o contêiner do agente não tem o `vvpost` do terminal (só o MCP o alcança, pelo
+# vvpost_cli), o projeto em JSON só passa para .obk pelo backend_contract, e o vvpost.docs.json só sai do
+# save_docs_project (teste do projeto do zero, 09/12: o spec não conseguiu nenhum dos três). Só entram os nomes que o
+# mcp.js da imagem conhece: um nome desconhecido no --tools derruba o MCP.
+MCP_EXTRAS = {"escrita": ("backend_contract", "vvpost_cli", "save_docs_project", "create_project")}
+
 # OpenCode (config "tools"): as que saem. webfetch não funciona no sandbox; o papel de leitura não edita.
 OPENCODE_FORA = {
     "leitura": ("webfetch", "edit", "write", "patch", "todowrite", "todoread"),
@@ -80,3 +87,11 @@ def opencode_tools(step: str | None) -> dict[str, bool]:
 def mcp_perfil(step: str | None) -> str | None:
     p = papel(step)
     return MCP_PERFIL[p] if p else None
+
+
+def mcp_tools(step: str | None, conhece) -> str | None:
+    """O valor do --tools do MCP do VVPost: o perfil do papel e as ferramentas a mais dele que o mcp.js conhece."""
+    p = papel(step)
+    if p is None:
+        return None
+    return ",".join([MCP_PERFIL[p], *(n for n in MCP_EXTRAS.get(p, ()) if conhece(n))])

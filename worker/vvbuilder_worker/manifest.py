@@ -284,7 +284,10 @@ def load(repo: str) -> Manifest:
 def describe(repo: str, workspace: str, cli: str) -> str:
     """Os gates como o agente roda: os mesmos comandos do step_gates, para o Coder e o Fixer conferirem antes de terminar.
     As variáveis ({{port}}, {{postgres.*}}, {{secret.*}}) ficam como estão: quem as preenche é o gate."""
-    lines = [f"- Contrato: `node {cli} validate --workspace {workspace} --lint`"]
+    # O contêiner do agente não tem o `vvpost` do terminal: ele chega ao CLI pelo MCP (vvpost_cli), que roda o mesmo
+    # comando do gate (teste do projeto do zero, 09/12: o Coder procurava o CLI e não achava).
+    lines = [f"- Contrato: `vvpost validate --workspace {workspace} --lint` (`node {cli}` no gate). No seu contêiner não há o "
+             "`vvpost` do terminal: rode pelo MCP vvpost, `vvpost_cli { args: [\"validate\", \"--lint\"] }`"]
     try:
         spec = load(repo)
     except ManifestError as e:
@@ -304,6 +307,12 @@ def describe(repo: str, workspace: str, cli: str) -> str:
         lines.append("- Testes do projeto: o repositório não declara (sem gate de testes)")
     if spec.app:
         lines.append(f"- Cenários do contrato no VVPost contra a aplicação no ar ({shown(spec.app)}, saúde em `{spec.health}`)")
+        if spec.source != FILE:
+            # O MCP fica noutro contêiner: a API que o agente sobe no dele não é o localhost do MCP. O startApi sobe o
+            # npm start ao lado do MCP, com o segredo do ambiente do job (steps.segredos_do_job).
+            lines.append("  Rode os cenários antes de terminar pelo MCP, com a API do repositório no ar ao lado dele: "
+                         "`execute_dry_run { connectorId, startApi: true }` e `execute_flow { flowId, startApi: true }` (o "
+                         "ambiente do job é o padrão e os segredos dele já estão lá; nunca escreva o valor)")
     else:
         lines.append(f"- Sem aplicação no {FILE} (sem app): cenários em flows/ do workspace reprovam o gate, porque não há contra o "
                      "que rodar; o repositório que sobe algo declara app")
