@@ -85,9 +85,9 @@ class SoDeepSeek(unittest.TestCase):
         self.assertTrue(c.startswith(mcps.ATALHOS["oraculo"]) and "\n\nC\n\n" in c)
         self.assertEqual(mcps.com_notas("P", None, {"rea": {}}, {"rea": {"command": "r"}}), ("P", None))
 
-    def test_nota_fala_do_kit_de_ps1_so_quando_a_imagem_o_tem(self):
-        self.assertIn("dumpsxiso", mcps._nota_rea(True))
-        self.assertNotIn("dumpsxiso", mcps._nota_rea(False))
+    def test_nota_do_rea_ganha_o_texto_que_um_kit_poe_para_ele(self):
+        self.assertTrue(mcps._nota_rea("Para ROM de PS1, dumpsxiso.").endswith("Para ROM de PS1, dumpsxiso."))
+        self.assertNotIn("dumpsxiso", mcps._nota_rea(""))
         self.assertIn("MCP rea", mcps.notas({"rea"}, REA))
         self.assertEqual(mcps.notas({"meu"}, {"meu": {"command": "m"}}), "")
 

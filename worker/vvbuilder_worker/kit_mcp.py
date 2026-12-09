@@ -1,7 +1,7 @@
 """O MCP kit (stdio): o ferramental de shell do problema, que não fica no contêiner do agente (vvpost/docs/decisoes/
 0001-onde-roda-cada-mcp.md).
 
-Roda no sandbox do job (o contêiner de ferramentas), que tem o kit de PS1 e o kit de vídeo da imagem do worker e as mesmas pastas do
+Roda no sandbox do job (o contêiner de ferramentas), que tem os kits da imagem do worker (kits.py) e as mesmas pastas do
 agente (o job, a entrada só leitura, o caderno). O agente pede executar(ferramenta, argumentos) e recebe o código de
 saída e o fim da saída; a ferramenta roda na pasta do job, e o que ela grava ali o agente vê. Só as ferramentas de KIT,
 sem shell: nada de pipe, redirecionamento nem comando composto (o agente monta isso com os arquivos da pasta).
@@ -15,26 +15,10 @@ import shutil
 import subprocess
 import sys
 
-KIT = {
-    "dumpsxiso": "extrai a imagem de disco do PS1 (BIN/CUE, com setores XA): dumpsxiso -x <pasta> -s <layout.xml> <.cue>",
-    "mkpsxiso": "remonta a imagem de disco a partir do layout XML do dumpsxiso",
-    "bchunk": "BIN/CUE para ISO",
-    "7z": "lê e extrai ISO e arquivos compactados",
-    "xorriso": "lê e monta ISO 9660",
-    "mips-linux-gnu-objdump": "desmonta MIPS R3000 cru: -b binary -m mips:3000 -EL -D <arquivo>",
-    "spimdisasm": "desmontagem por símbolo",
-    "splat": "divide o binário (projetos de decomp)",
-    "m2c": "MIPS para C",
-    "analyzeHeadless": "Ghidra headless (prefira o MCP oraculo quando ele está ligado)",
-    "pcsx-redux": "o emulador sem tela: -no-ui -bios <BIOS> -iso <.cue> -run -exec \"dofile('script.lua')\"",
-    "ps1-gravar": "grava o jogo, PNGs ou duas telas lado a lado em MP4, WebM ou GIF (evidencias/midia/)",
-    "ffmpeg": "converte e corta vídeo e imagem",
-    "ffprobe": "mede vídeo e áudio (duração, fps, faixas); o MCP midia resume isso",
-    "tesseract": "lê o texto de um PNG: tesseract quadro.png - -l por+eng --psm 11",
-    "vv-transcrever": "transcreve a fala de um vídeo ou áudio (faster-whisper, offline): vv-transcrever --idioma pt arquivo",
-    "vv-falar": "narração offline (Piper): vv-falar --texto roteiro.txt --saida fala.wav; prefira falar do MCP midia",
-    "remotion": "renderiza um projeto Remotion: remotion render src/index.ts <composicao> saida.mp4 --browser-executable /opt/pw-browsers/...",
-}
+from vvbuilder_worker import kits
+
+# As ferramentas vêm dos manifestos dos kits da imagem (kits.py); a imagem do community não traz kit, e a lista fica vazia.
+KIT = kits.ferramentas()
 PRAZO_MAX_S = 840  # abaixo do timeout_s do catálogo (900)
 LINHAS = 200
 CARACTERES = 20000

@@ -30,34 +30,13 @@ import os
 import re
 import shutil
 
-# O kit de PS1 é opcional na imagem do worker (KIT_PS1 no worker/Dockerfile): sem ele, a nota do REA não fala
-# de ferramentas que a máquina não tem.
-KIT_PS1 = os.path.exists("/opt/pcsx-redux/bin/pcsx-redux")
+from . import kits
 
 
-def _nota_rea(kit_ps1: bool) -> str:
-    """A nota do MCP rea; com o kit de PS1 na imagem, o que o agente não descobre sozinho (o kit fica fora do MCP, no shell)."""
+def _nota_rea(extra: str) -> str:
+    """A nota do MCP rea, com o que os kits da imagem põem para ele (kits.py; o de PS1 fala das ferramentas dele)."""
     nota = "MCP rea (Reverse Engineer Anything): análise de binários, aplicações e firmware."
-    if not kit_ps1:
-        return nota
-    return (nota + " Para ROM de PlayStation 1, "
-            "há também, pelo shell ou, quando ele não as tem, pelo MCP kit: dumpsxiso/mkpsxiso (extrai e remonta BIN/CUE com setores XA), bchunk, 7z e "
-            "xorriso (ISO 9660), mips-linux-gnu-objdump (-b binary -m mips:3000 -EL), spimdisasm, splat e m2c "
-            "(desmontagem, divisão do binário e MIPS para C) e o Ghidra headless (analyzeHeadless, com o carregador "
-            "de PS-X EXE e BIOS do ghidra_psx_ldr). Para rodar o jogo, o emulador PCSX-Redux sem tela: pcsx-redux -no-ui -bios "
-            "<BIOS da entrada> -iso <.cue da entrada> -run -exec \"dofile('script.lua')\", e no Lua PCSX.getMemPtr() "
-            "(RAM), PCSX.GPU.takeScreenShot() (frame), PCSX.Events.createEventListener('GPU::Vsync', f) e PCSX.quit(). "
-            "Ele roda sem limitador de quadros (milhares de quadros em segundos; o jogo vê o mesmo tempo emulado): conte "
-            "o tempo do jogo em Vsync, nunca em segundos do relógio. Para não refazer o boot a cada tentativa, grave um "
-            "save state na cena que importa (Support.File.open('/caderno/states/cena.sstate', 'TRUNCATE'):writeMoveSlice("
-            "PCSX.createSaveState())) e volte a ele com PCSX.loadSaveState(Support.File.open('/caderno/states/cena.sstate')). "
-            "Use o caderno do item que o prompt indica (passa para a próxima tentativa); sem caderno, /tmp, que some no "
-            "fim do passo. O save state tem a RAM do jogo, então fica fora do repositório, como a ROM. "
-            "O REA lê o Ghidra pelo GHIDRA_INSTALL_DIR. Para a evidência em vídeo: ps1-gravar jogo --bios <BIOS> --iso <.cue> "
-            "--frames 300 --cada 2 [--pular N] [--lua navegar.lua] --saida evidencias/midia/cena.mp4 (ou .gif, .webm), "
-            "ps1-gravar pngs <pasta> --saida evidencias/midia/x.gif, e ps1-gravar lado-a-lado a.mp4 b.mp4 --saida "
-            "evidencias/midia/multiplayer.mp4 para as duas instâncias numa tela só. O que fica em evidencias/midia/ vai "
-            "para o painel, nunca para o repositório.")
+    return f"{nota} {extra}" if extra else nota
 
 
 # Os modelos que podem usar um MCP externo quando a entrada não diz.
@@ -73,7 +52,7 @@ CATALOGO: dict[str, dict] = {
         "env": {"REA_MCP_INPUT_SCHEMA_PROFILE": "compact", "REA_MCP_OUTPUT_SCHEMA_PROFILE": "off"},
         "lugar": "ferramentas",
         "modelos": MODELOS_PADRAO,
-        "nota": _nota_rea(KIT_PS1),
+        "nota": _nota_rea(kits.nota("rea")),
     },
     "visao": {
         "command": "python3",
@@ -184,7 +163,7 @@ CATALOGO["kit"] = {
     "padrao": False,
     "todos": True,
     "timeout_s": 900,
-    "nota": ("MCP kit (ligado neste passo): ferramentas de binário, imagem de disco, desmontagem, emulação e vídeo que não "
+    "nota": ("MCP kit (ligado neste passo): as ferramentas dos kits desta máquina que não "
              "estão no seu shell (ferramentas() lista as desta máquina). Rode cada uma com executar(ferramenta, argumentos), "
              "na pasta do job, e leia o que ela gravar ali. Sem shell no meio: para um script, grave o arquivo antes e "
              "passe o caminho."),

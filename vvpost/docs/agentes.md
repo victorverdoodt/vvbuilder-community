@@ -119,20 +119,25 @@ CLIs recebem do mesmo jeito: `--mcp-config` no Claude Code, `mcp_servers.<nome>`
 `mcp` no OpenCode. O Revisor não recebe nenhum.
 
 O primeiro é o [REA](https://github.com/morluto/rea) (Reverse Engineer Anything, `rea mcp`): análise de binários,
-aplicações, bundles de JavaScript e firmware, com esquemas compactos para o catálogo pesar menos em cada turno. A imagem
-do worker traz junto um kit para ROM de PlayStation 1, que o agente usa pelo shell e o REA usa pelo Ghidra:
+aplicações, bundles de JavaScript e firmware, com esquemas compactos para o catálogo pesar menos em cada turno. O
+sandbox não tem internet: tudo vem instalado na imagem.
 
-| Ferramenta | Para quê |
-| --- | --- |
-| Ghidra 12.1.4 headless (`analyzeHeadless`) + [ghidra_psx_ldr](https://github.com/lab313ru/ghidra_psx_ldr) | Carrega PS-X EXE e BIOS, com as assinaturas do PsyQ; o REA o acha pelo `GHIDRA_INSTALL_DIR` (JDK 21 em `JAVA_HOME`) |
-| `dumpsxiso` / `mkpsxiso` ([mkpsxiso](https://github.com/Lameguy64/mkpsxiso)) | Extrai a imagem de disco (BIN/CUE com setores XA e CDDA) e a remonta igual |
-| `bchunk`, `7z`, `xorriso` | BIN/CUE para ISO e leitura de ISO 9660 |
-| `mips-linux-gnu-objdump` | Desmonta MIPS R3000 cru: `-b binary -m mips:3000 -EL` |
-| `spimdisasm`, `splat`, `m2c` | Desmontagem por símbolo, divisão do executável em segmentos e MIPS para C, como nos projetos de decomp |
-| `pcsx-redux` (PCSX-Redux, GPL-2.0) | O emulador sem tela (`-no-ui`), com a BIOS e o `.cue` da entrada; pelo Lua, lê e escreve a RAM (`PCSX.getMemPtr()`), captura o frame (`PCSX.GPU.takeScreenShot()`) e roda algo a cada quadro (evento `GPU::Vsync`). Compila na imagem de build do projeto e vem com as bibliotecas e o glibc dele em `/opt/pcsx-redux`; no ARM, o wrapper liga o interpretador (o dynarec dá SIGILL no Neoverse-N1). Roda sem limitador de quadros (`PCSX.settings.spu.Speed = 0`, num `-exec` antes dos do agente): o boot de milhares de quadros leva segundos, e o jogo vê o mesmo tempo emulado. `VVBUILDER_PCSX_VELOCIDADE=1` volta ao tempo real |
+#### Kits
 
-No modo de investigação, o prompt ganha um parágrafo com essa lista (uma vez por sessão). O sandbox não tem internet:
-tudo vem instalado na imagem.
+O ferramental de uma operação específica (emulador, desmontador, render de vídeo) não vem na imagem do community: entra
+por **kits**, que funcionam como os plugins do VVPost. Um kit é uma pasta com um `Dockerfile` que parte da imagem do
+worker e acrescenta as camadas dele, e um manifesto que a imagem com o kit guarda em `/opt/vvbuilder-kits/<id>/kit.json`:
+
+```json
+{"id": "ps1", "nome": "Kit de PS1", "versao": "1.0.0", "descricao": "ROM de PlayStation 1",
+ "ferramentas": {"pcsx-redux": "o emulador sem tela: -no-ui -bios <BIOS> -iso <.cue> -run"},
+ "notas": {"rea": "Para ROM de PS1, há também pelo shell ou pelo MCP kit: ..."}}
+```
+
+O worker lê os manifestos (`worker/vvbuilder_worker/kits.py`): as `ferramentas` que estão no PATH entram no MCP `kit`
+(`executar(ferramenta, argumentos)` na pasta do job, sem shell), e o texto de `notas` entra na nota do MCP com aquele
+nome. Manifesto quebrado, com `id` diferente da pasta ou ferramenta com nome fora da regra fica de fora. Sem kit, o MCP
+`kit` não é oferecido.
 
 `VVBUILDER_MCPS` no `.env` escolhe os servidores do modo: `rea` (o padrão), vazio para nenhum, ou um JSON com
 servidores próprios, `{"meu": {"command": "meu-mcp", "args": ["--stdio"], "env": {...}}}`, que precisam estar na
@@ -159,14 +164,8 @@ pelo `record-info`). O sandbox só grava `.mp3` dentro da pasta do job. Teto de 
 `audio_max` do projeto; o uso vira a execução `audio` do passo (caracteres e faixas, sem tokens) e entra no custo do job e
 do projeto. Liga pelo mecanismo `audio` (receita, projeto ou rodada) ou quando o gerente registra o recurso `voz` no
 projeto. **Mídia** (`midia`, desligado por padrão) é o irmão sem rede: medir, recortar, ler a tela e transcrever o que o
-agente gravou, com o ffmpeg, o tesseract, o faster-whisper e o Piper da camada `kit-video` da imagem do worker
-(`worker/Dockerfile`, com o Remotion para renderizar vídeo a partir de React; `vv-transcrever` e `vv-falar` no PATH). A
-camada é opcional: entra só com `KIT_VIDEO=sim` no build (`VVBUILDER_KIT_VIDEO=1` no `.env`), e a imagem publicada sai
-sem ela. As fontes
-do kit (Inter, Noto, DejaVu) ficam em `VV_FONTES` (`/opt/video/fontes`), fora do fontconfig do sistema: o `remotion` as
-vê sozinho, e quem desenhar texto por fora (o `drawtext` do ffmpeg, o Pillow) usa `fontfile` dessa pasta ou
-`FONTCONFIG_FILE=/opt/video/fontes.conf`. No sistema elas mudavam o `sans` padrão e o hash de toda evidência com texto
-desenhado sem fonte explícita (DW3, 08/11). Os dois
+agente gravou, com o ffmpeg, o tesseract, o faster-whisper e o Piper de um kit de vídeo (ver **Kits**): sem ele, cada
+ferramenta do MCP diz o que falta. Os dois
 estão na tabela de [mecanismos](memoria-e-mecanismos.md).
 
 ### Entrada do usuário e repositório vazio

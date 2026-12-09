@@ -124,6 +124,8 @@ for n in range(1, int(frames) + 1):
 
 
 @unittest.skipUnless(shutil.which("ffmpeg"), "sem ffmpeg")
+# O ps1-gravar é do kit de PS1, que fica fora do community: o teste só roda onde o kit está.
+@unittest.skipUnless(os.path.exists(GRAVAR), "sem o kit de PS1 (worker/ps1)")
 class Gravar(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()

@@ -28,7 +28,7 @@ GitHub simulado, sem pasta daqui montada e a porta só em `127.0.0.1`), e o work
 ### Pelo terminal
 
 O `up -d` baixa a `latest` (`ghcr.io/victorverdoodt/vvbuilder-orchestrator` e `vvbuilder-worker`); para fixar uma
-versão, `VVBUILDER_VERSAO=v0.3.0` no `.env`. Para montar do código desta pasta (mudança local ou o kit de PS1), use
+versão, `VVBUILDER_VERSAO=v0.3.0` no `.env`. Para montar do código desta pasta (mudança local), use
 `up -d --build` com o [vvpost-community](https://github.com/victorverdoodt/vvpost-community) como pasta irmã (ou em
 `VVPOST_CORE_DIR` no `.env`): o worker leva o CLI do VVPost.
 
@@ -45,8 +45,7 @@ O painel abre em http://localhost:8090 (`VVBUILDER_PORT` no `.env` para outra po
 | MCP do VVPost para os agentes | entra no tenant: política do agente e trilha de cada chamada | modo restrito, sem tenant |
 | Auditoria central | trilha encadeada por hash no Control Plane | não há; o painel guarda os passos e os logs |
 | Sandbox dos agentes | um contêiner por job, sem chaves e sem internet, saída pelo portão do worker | o mesmo |
-| Kit de PS1 | opcional (`VVBUILDER_KIT_PS1=1`) | o mesmo |
-| Kit de vídeo | opcional (`VVBUILDER_KIT_VIDEO=1`) | o mesmo; a imagem publicada no ghcr.io sai sem nenhum kit |
+| Kits (PS1, vídeo) | não vêm na imagem | o mesmo |
 
 O worker do modo local é construído com `ENTERPRISE=nao` (o estágio do módulo Enterprise fica vazio e o
 `VVPOST_ENTERPRISE_MODULE` vai vazio) e roda com `TENANT_ENABLED=false`. O sandbox liga a rede de cada job ao próprio

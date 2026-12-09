@@ -121,6 +121,8 @@ class TetoDaVisao(unittest.TestCase):
             visao.relatar(9101, lambda r: None)
 
 
+# O pcsx-redux é do kit de PS1, que fica fora do community: o teste só roda onde o kit está.
+@unittest.skipUnless(os.path.exists(os.path.join(PS1, "pcsx-redux")), "sem o kit de PS1 (worker/ps1)")
 class EmuladorSemLimitador(unittest.TestCase):
     def _rodar(self, env=None):
         d = tempfile.mkdtemp()
