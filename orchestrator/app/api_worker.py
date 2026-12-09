@@ -7,7 +7,7 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
-from . import agent_keys, ambiente, benchmark, clients, cotas, db, limites, drenagem, fatos, fila_sombra, github, leases, extensoes, notas_gerente, observability, projetos, provedor_worker, recursos, rodadas, roteador
+from . import agent_keys, ambiente, parada, benchmark, clients, cotas, db, limites, drenagem, fatos, fila_sombra, github, leases, extensoes, notas_gerente, observability, projetos, provedor_worker, recursos, rodadas, roteador
 
 
 router = APIRouter()
@@ -45,6 +45,9 @@ class Heartbeat(BaseModel):
     # Os jobs com pasta no disco da máquina: os terminados há mais de RETENCAO_DIAS voltam em "limpar_pastas" e o
     # worker apaga a pasta, guardando a mídia da evidência (worker/vvbuilder_worker/disco.py).
     pastas: list[int] = []
+    # Os passos que a máquina roda agora (ids): o passo em estado desconhecido dela que não está aqui parou (parada.py).
+    # None no worker antigo, que não manda a lista: aí a falta não prova nada.
+    passos: list[int] | None = None
 
 
 @router.post("/api/worker/heartbeat")
@@ -54,6 +57,7 @@ def heartbeat(body: Heartbeat, who: str | None = Depends(worker_auth)):
          body.name, db.j(body.model_dump()))
     limites.gravar(body.name, body.limites)  # antes das cotas: a cota registrada já leva a hora em que volta
     cotas.dos_testes(body.chaves)
+    parada.da_maquina(body.name, body.passos)
     for name in body.repos:
         # Os repositórios de exemplo do worker entram como locais (sem GitHub).
         db.q("INSERT INTO repos (name, kind) VALUES (%s, 'local') ON CONFLICT (name) DO NOTHING", name)
@@ -165,10 +169,9 @@ def modelo_atual(task: dict) -> None:
 
 
 def requeue_worker(name: str) -> None:
-    """O que ainda consta como rodando no worker morreu junto com o processo (reinício, atualização): volta para a fila, na mesma máquina."""
-    for t in db.q("""UPDATE tasks SET status = 'queued', claimed_at = NULL, heartbeat_at = NULL, attempts = attempts + 1
-                     WHERE worker = %s AND status = 'running' RETURNING job_id, key""", name):
-        db.event(t["job_id"], "info", f"{t['key']}: {name} reiniciou no meio do passo; o passo volta para a fila", t["key"])
+    """O que ainda consta como rodando no worker morreu junto com o processo (reinício, atualização: o boot limpa os
+    sandboxes de antes): é a prova de parada (parada.py), e o passo volta para a fila, na mesma máquina."""
+    parada.provar("t.worker = %s", name, prova=f"{name} reiniciou no meio do passo")
 
 
 @router.post("/api/worker/boot")
@@ -200,6 +203,7 @@ def claim(body: Claim, who: str | None = Depends(worker_auth)):
                               OR {recursos.sql_migra('j')}
                               OR {recursos.sql_volta_arquitetura('j')} OR {ambiente.sql_foge('j')} OR {provedor_worker.sql_solta('t', 'j')})
                          AND {ambiente.sql_evita('j')}
+                         AND NOT EXISTS (SELECT 1 FROM tasks td WHERE td.job_id = t.job_id AND td.desconhecido_em IS NOT NULL)
                          AND (r.kind IS DISTINCT FROM 'local' OR EXISTS (SELECT 1 FROM workers w WHERE w.name = %s AND w.info->'repos' ? r.name))
                          AND {recursos.sql_comporta('j', step='t.step')}
                          AND {recursos.sql_arquitetura('j')}
@@ -237,6 +241,7 @@ def claim(body: Claim, who: str | None = Depends(worker_auth)):
             client = extra(client, task["payload"])
     except Exception as e:
         db.q("UPDATE tasks SET status = 'failed', error = %s, finished_at = now() WHERE id = %s", f"credencial do repositório: {e}", task["id"])
+        parada.falha_de_inicio(task["job_id"], task["key"], body.name, f"credencial do repositório no claim: {e}")
         return Response(status_code=204)
     if repo["kind"] == "bench" and (caso := benchmark.caso_of_repo(repo["name"])):
         # Repositório do benchmark: o worker cria o repositório local do caso na primeira vez. A correção pronta só vai
@@ -365,8 +370,9 @@ def task_agent_run(task_id: int, body: dict):
 
 @router.post("/api/worker/tasks/{task_id}/complete", dependencies=[Depends(worker_auth)])
 def task_complete(task_id: int, body: Completion):
+    row = db.one("SELECT status, worker, extract(epoch FROM now() - claimed_at)::float AS durou_s, job_id, key FROM tasks WHERE id = %s",
+                 task_id)
     if body.worker is not None:
-        row = db.one("SELECT status, worker FROM tasks WHERE id = %s", task_id)
         if row is None:
             raise HTTPException(404)
         if row["status"] != "cancelled" and (row["status"] != "running" or row["worker"] != body.worker):
@@ -374,6 +380,12 @@ def task_complete(task_id: int, body: Completion):
     db.q("UPDATE tasks SET status = %s, result = %s, error = %s, finished_at = now() WHERE id = %s AND status <> 'cancelled'"
          " AND (%s::text IS NULL OR worker = %s)",
          "done" if body.ok else "failed", db.j(body.result or {}), body.error, task_id, body.worker, body.worker)
+    if row is not None:
+        parada.concluido(task_id, body.worker, row["status"])
+        if (not body.ok and row["status"] == "running" and (body.error or "").startswith(parada.INFRA)
+                and row["durou_s"] is not None and row["durou_s"] < parada.INICIO_S):
+            parada.falha_de_inicio(row["job_id"], row["key"], body.worker or row["worker"],
+                                   f"{body.error[:200]} ({row['durou_s']:.0f} s depois de pegar o passo)")
     return {"ok": True}
 
 

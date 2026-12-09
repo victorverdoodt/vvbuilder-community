@@ -1,8 +1,7 @@
 """A recuperação do worker que sumiu, antes de chamar o dono (alerta_parado.py). Victor, 28/11: "Não podemos tentar uma
 recuperação do worker antes de me acionar".
 
-O orquestrador (na VM) não alcança a máquina do worker (o PC): ele só devolve os passos presos para a fila e pede o
-reinício, e quem reinicia é o vigia local da máquina (scripts/vigia-worker.sh), que consulta o pedido e faz
+O orquestrador (na VM) não alcança a máquina do worker (o PC): ele só pede o reinício, e quem reinicia é o vigia local da máquina (scripts/vigia-worker.sh), que consulta o pedido e faz
 `docker restart` do mesmo contêiner, com a mesma imagem. Nada aqui atualiza imagem, apaga imagem ou volume, nem mexe no
 Docker, no WSL ou na máquina: o reinício do contêiner é o mesmo que a política --restart unless-stopped faria se o
 processo tivesse caído.
@@ -10,14 +9,15 @@ processo tivesse caído.
 A escada, por episódio de job parado sem worker no ar (alerta_parado.plano):
 
     1. esperar o sinal voltar por alerta_worker_espera_min minutos (padrão 5): uma rede que piscou volta sozinha;
-    2. devolver_fila: os passos que constam rodando num worker sem sinal voltam para a fila (api_worker.requeue_worker,
-       o mesmo do boot do worker), para a própria máquina quando voltar ou para outra que a regra "workers" da esteira do
-       repositório deixe pegar (o claim é o de sempre: nada passa por cima da regra);
-    3. liberar_drenagem: a drenagem deixada por um script automático (AUTOMATICOS, como o atualizar.sh cujo DELETE não
+    2. liberar_drenagem: a drenagem deixada por um script automático (AUTOMATICOS, como o atualizar.sh cujo DELETE não
        chegou) sai; a de uma pessoa (painel ou outro autor) e a fixa ficam;
-    4. pedir_reinicio: o pedido de reinício dos workers que sumiram há menos de um dia, no máximo
+    3. pedir_reinicio: o pedido de reinício dos workers que sumiram há menos de um dia, no máximo
        alerta_worker_reinicios_max vezes (padrão 2), com alerta_espaco_min minutos entre um e outro;
-    5. se nenhum worker voltou, o dono é chamado, com o que foi tentado.
+    4. se nenhum worker voltou, o dono é chamado, com o que foi tentado.
+
+Até 12/2026 havia um degrau devolver_fila, que punha na fila os passos do worker sem sinal. Saiu (parada.py): o silêncio
+não prova que o agente parou, e o passo fica em estado desconhecido até a prova. O reinício pedido aqui é uma prova: o
+boot do worker devolve os passos dele (api_worker.requeue_worker).
 
     GET  /api/worker/recuperacao?name=<nome>      o que o vigia local lê: o sinal, se há pedido de reinício e o número
     POST /api/worker/recuperacao/feito            o vigia local conta que reiniciou ({"name", "pedido", "por"})
@@ -82,24 +82,6 @@ def drenados_auto() -> list[str]:
                                          WHERE w.last_seen > now() - make_interval(secs => {_lease()})
                                            AND NOT d.fixa AND d.autor = ANY(%s) AND {drenagem.sql_drenando('w.name')}""",
                                      list(AUTOMATICOS))]
-
-
-def presos() -> bool:
-    return bool(db.one(f"""SELECT EXISTS (SELECT 1 FROM tasks t JOIN workers w ON w.name = t.worker WHERE t.status = 'running'
-                                          AND w.last_seen <= now() - make_interval(secs => {_lease()})) AS x""")["x"])
-
-
-def devolver_fila() -> list[str]:
-    """Os passos que constam rodando nos workers sem sinal voltam para a fila (o requeue do boot do worker)."""
-    from . import api_worker
-    nomes = [r["name"] for r in db.q(f"""SELECT DISTINCT w.name FROM tasks t JOIN workers w ON w.name = t.worker
-                                          WHERE t.status = 'running' AND w.last_seen <= now() - make_interval(secs => {_lease()})""")]
-    for n in nomes:
-        api_worker.requeue_worker(n)
-        db.log("workers", f"{n} sem sinal: os passos que rodavam nele voltaram para a fila (job parado)", "warn")
-    if not nomes:
-        raise RuntimeError("nenhum passo preso num worker sem sinal")
-    return nomes
 
 
 def liberar_drenagem() -> list[str]:

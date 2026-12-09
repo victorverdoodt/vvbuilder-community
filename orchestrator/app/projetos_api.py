@@ -8,7 +8,7 @@ import time
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import db, esteira_nova, faltantes, projetos, recursos
+from . import db, esteira_nova, faltantes, parada, projetos, recursos
 
 
 # ------------------------------------------------------------------ API
@@ -193,6 +193,7 @@ def adotar(job_id: int) -> str | None:
 
 def refazer_job(job_id: int) -> None:
     """O job que falhou no worker com o código aprovado (falha_infra) volta do último checkpoint, como o Retomar do job."""
+    parada.exigir_parados(job_id)
     db.q("DELETE FROM tasks WHERE job_id = %s AND status IN ('failed', 'cancelled')", job_id)
     db.q("UPDATE jobs SET result = result - 'falha_infra', status = 'running', updated_at = now() WHERE id = %s", job_id)
     db.event(job_id, "info", "O projeto foi retomado: o job continua de onde parou (falha do worker, sem gastar tentativa).")
@@ -229,6 +230,8 @@ def retomar(projeto_id: int, body: RetomarInput) -> dict:
     if projetos.gasto(projeto_id) >= teto_usd:
         raise HTTPException(409, f"O projeto já gastou US$ {projetos.gasto(projeto_id):.2f}: suba o teto para retomar.")
     db.q("UPDATE projetos SET teto_usd = %s, motivo = NULL WHERE id = %s", teto_usd, projeto_id)
+    # O Retomar do projeto é a pessoa: os disjuntores dos itens (parada.py) reabrem.
+    parada.reabrir_projeto(projeto_id, "o Retomar do projeto")
     if not projetos.entrou(projetos._job(p["plano_job"])):
         p["teto_usd"] = teto_usd
         job_id = projetos._criar_job(p, "planejamento", f"[projeto #{projeto_id}] Planejar de novo", projetos.prompt_plano(p))

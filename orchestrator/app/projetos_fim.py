@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import time
 
-from . import cotas, db, decisoes, delegacao, esteira_nova, ficha, github, mesmo_estado, projetos, roteador
+from . import cotas, db, decisoes, parada, delegacao, esteira_nova, ficha, github, mesmo_estado, projetos, roteador
 
 
 # A auto-cura (esteira nova auto_cura): quantas vezes o item parado por tempo ou pela máquina volta sozinho, e quanto
@@ -240,6 +240,12 @@ def _fim_do_item(p: dict, rodando: dict) -> str | None:
                 "onde parou, sem gastar tentativa")
     if job.get("status") not in projetos.FALHOU and job.get("status") not in projetos.ENTREGUE:
         return None  # rodando, esperando uma pessoa, ou parado pelo botão de parar (volta sozinho quando ele é desligado)
+    if job.get("status") in projetos.FALHOU and (d := parada.aberto(rodando["job_id"])):
+        # Três falhas de início no item (parada.py): nem tentativa nova nem auto-cura; só a pessoa reabre.
+        rodando["status"], rodando["parado_por"], rodando["parado_em"] = "parado", "disjuntor", time.time()
+        projetos._salvar(p)
+        return (f"o disjuntor do item {rodando['id']} abriu ({d['falhas']} falhas de início em {d['key']}, job "
+                f"#{rodando['job_id']}): olhe a máquina e use o Retomar do projeto, que reabre o disjuntor")
     if job.get("status") == "failed" and not job.get("falha_infra") and (erro := projetos.falha_por_tempo(rodando["job_id"])):
         projetos._por_tempo(p, rodando, erro)
         return None

@@ -10,7 +10,7 @@ from datetime import timezone
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from . import agent_keys, budget, cotas, db, diagnostico, extensoes, limites, esteira, metrics, observability, passagem, projetos, replicas, roteador, saidas, tickets
+from . import agent_keys, budget, cotas, db, diagnostico, extensoes, limites, esteira, metrics, observability, parada, passagem, projetos, replicas, roteador, saidas, tickets
 from . import conducao
 from .api_worker import PRIORITY
 
@@ -383,12 +383,31 @@ class RetryInput(BaseModel):
 
 @router.post("/api/jobs/{job_id}/retry")
 def retry(job_id: int, body: RetryInput | None = None):
+    """O Retomar do painel: é a pessoa, então também reabre o disjuntor da cadeia do job (parada.py)."""
+    job = db.one("SELECT status FROM jobs WHERE id = %s", job_id)
+    if job is not None and job["status"] in ("failed", "release_failed", "gates_failed", *budget.STOPPED):
+        parada.exigir_parados(job_id)
+        parada.reabrir(job_id, "o Retomar do job no painel")
+    return _retomar(job_id, body)
+
+
+def retomar_automatico(job_id: int) -> dict:
+    """O Retomar sem pessoa (o job parado, alerta_parado.py): não reabre o disjuntor; com ele aberto, recusa."""
+    if d := parada.aberto(job_id):
+        raise HTTPException(409, f"O disjuntor da cadeia {d['cadeia']} está aberto ({d['falhas']} falhas de início em {d['key']}): "
+                                 "só uma pessoa reabre.")
+    return _retomar(job_id, None)
+
+
+def _retomar(job_id: int, body: RetryInput | None = None):
     job = db.one("SELECT status, result, agent, ticket FROM jobs WHERE id = %s", job_id)
     if job is None or job["status"] not in ("failed", "release_failed", "gates_failed", *budget.STOPPED):
         raise HTTPException(409, "Só um job que falhou, parou nos gates ou parou pelo teto de gasto pode ser retomado.")
     mais = body.mais_fixes if body else 0
     if mais and job["status"] != "gates_failed":
         raise HTTPException(409, "mais_fixes vale só para o job que parou nos gates (gates_failed).")
+    # Nenhum passo do job é refeito enquanto um agente dele pode estar vivo (parada.py).
+    parada.exigir_parados(job_id)
     # Intervenção manual, para as métricas (metrics.py); a marca de falha do worker (graph.evidence) sai com o Retomar.
     db.q("UPDATE jobs SET retries = retries + 1, result = result - 'falha_infra' WHERE id = %s", job_id)
     # Os jobs da extensão de entrega (deploy, análise de erro do ar, release que falhou) voltam pelo caminho dela.
@@ -442,6 +461,7 @@ def retomar_nos_gates(job_id: int, mais_fixes: int = 0) -> None:
     num teste com limite apertado que a main corrigiu depois. Com mais_fixes, o max_fixes do job sobe e ele volta no
     Fixer, com as falhas da última rodada dos gates. Num item de projeto, o item adota o job (sem gastar tentativa), e a
     execução nova que o projeto já tinha aberto para o item é cancelada."""
+    parada.exigir_parados(job_id)
     config = {"configurable": {"thread_id": f"job-{job_id}"}}
     n = int((conducao.compiled.get_state(config).values or {}).get("fixes", 0))
     if mais_fixes:
