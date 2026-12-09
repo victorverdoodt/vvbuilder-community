@@ -1,5 +1,5 @@
 """O tempo de parede da execução vira continuação (agents.CONTINUACOES_TEMPO), o teto de visão por passo (visao.teto_do_passo)
-e o PCSX-Redux sem limitador de quadros (worker/ps1/pcsx-redux)."""
+e o PCSX-Redux sem limitador de quadros (kits/ps1/pcsx-redux, no vvbuilder privado)."""
 
 import os
 import shutil
@@ -12,7 +12,7 @@ from unittest import mock
 
 from vvbuilder_worker import agents, visao
 
-PS1 = os.path.join(os.path.dirname(__file__), "..", "ps1")
+PS1 = os.path.join(os.path.dirname(__file__), "..", "..", "kits", "ps1")  # o kit de PS1, no vvbuilder privado
 
 
 def _stream(turns=3, session="s1", cost=0.4):
@@ -122,7 +122,7 @@ class TetoDaVisao(unittest.TestCase):
 
 
 # O pcsx-redux é do kit de PS1, que fica fora do community: o teste só roda onde o kit está.
-@unittest.skipUnless(os.path.exists(os.path.join(PS1, "pcsx-redux")), "sem o kit de PS1 (worker/ps1)")
+@unittest.skipUnless(os.path.exists(os.path.join(PS1, "pcsx-redux")), "sem o kit de PS1 (kits/ps1)")
 class EmuladorSemLimitador(unittest.TestCase):
     def _rodar(self, env=None):
         d = tempfile.mkdtemp()

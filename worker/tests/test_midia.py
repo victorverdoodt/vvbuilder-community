@@ -1,4 +1,4 @@
-"""Mídia das evidências (midia.py) e o ps1-gravar (worker/ps1/ps1-gravar): só GIF, PNG, MP4 e WebM de verdade vão para
+"""Mídia das evidências (midia.py) e o ps1-gravar (kits/ps1/ps1-gravar, no vvbuilder privado): só GIF, PNG, MP4 e WebM de verdade vão para
 o painel, dentro dos tetos, e a pasta fica fora do git do job. O ps1-gravar converte os frames do PCSX-Redux (com um
 emulador de mentira) e junta duas telas; precisa do ffmpeg, senão esses testes pulam.
 
@@ -19,7 +19,8 @@ from unittest import mock
 
 from vvbuilder_worker import midia
 
-GRAVAR = os.path.join(os.path.dirname(__file__), "..", "ps1", "ps1-gravar")
+# O kit de PS1 fica no vvbuilder privado (kits/ps1); aqui o teste só roda onde ele está.
+GRAVAR = os.path.join(os.path.dirname(__file__), "..", "..", "kits", "ps1", "ps1-gravar")
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 20
 GIF = b"GIF89a" + b"\0" * 20
 MP4 = b"\0\0\0\x18ftypisom" + b"\0" * 20
@@ -125,7 +126,7 @@ for n in range(1, int(frames) + 1):
 
 @unittest.skipUnless(shutil.which("ffmpeg"), "sem ffmpeg")
 # O ps1-gravar é do kit de PS1, que fica fora do community: o teste só roda onde o kit está.
-@unittest.skipUnless(os.path.exists(GRAVAR), "sem o kit de PS1 (worker/ps1)")
+@unittest.skipUnless(os.path.exists(GRAVAR), "sem o kit de PS1 (kits/ps1)")
 class Gravar(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
