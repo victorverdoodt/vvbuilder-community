@@ -1,5 +1,6 @@
 """A sombra da camada global na fila: em cada claim, qual task a fórmula (alocacao.alocar) daria contra a que a ordem
-de hoje (PRIORITY, t.id) deu. Fase 2 do plano da esteira que decide sozinha; a fila não muda.
+de hoje (api_worker.ORDEM: fila justa entre clientes, passo e chegada) deu. Fase 2 da esteira que decide sozinha;
+a fila não muda.
 
 Os candidatos são as tasks na fila que a faixa do worker aceita (os passos dele), mais a escolhida; a máquina, a
 arquitetura e a memória que o claim também filtra ficam de fora (a aproximação desta sombra). Para cada um:

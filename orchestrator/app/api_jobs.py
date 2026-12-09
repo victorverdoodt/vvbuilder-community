@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from . import agent_keys, assumir, budget, cotas, db, diagnostico, extensoes, limites, esteira, metrics, observability, parada, passagem, projetos, replicas, roteador, saidas, tickets
 from . import conducao, notas_diff
-from .api_worker import PRIORITY
+from .api_worker import ORDEM
 
 router = APIRouter()
 
@@ -522,4 +522,4 @@ def queue():
     """A fila do execution plane: o que roda em cada worker, desde quando, e o que vem depois (na ordem em que sai)."""
     return db.q(f"""SELECT t.id, t.job_id, t.key, t.step, t.status, t.worker, t.created_at, t.claimed_at, j.title, j.repo
                     FROM tasks t JOIN jobs j ON j.id = t.job_id WHERE t.status IN ('queued', 'running')
-                    ORDER BY t.status = 'running' DESC, {PRIORITY}, t.id LIMIT 100""")
+                    ORDER BY t.status = 'running' DESC, {ORDEM} LIMIT 100""")

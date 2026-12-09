@@ -113,6 +113,12 @@ def limpar_pastas(jobs: list[int]) -> list[int]:
 # então o código de um job novo: no DW3 a crítica esperava até 11 min por vaga no p90), e dentro de cada um, o mais antigo.
 PRIORITY = ("CASE t.step WHEN 'deploy' THEN 0 WHEN 'release' THEN 0 WHEN 'app_tag' THEN 0 WHEN 'app_play' THEN 1 WHEN 'docs' THEN 1 WHEN 'conversa' THEN 1 WHEN 'analyze' THEN 2"
             " WHEN 'critique' THEN 3 WHEN 'fix' THEN 4 ELSE 5 END")
+# Fila justa entre clientes: depois do deploy, da release e da tag do app (que passam na frente de tudo), a vaga vai ao
+# cliente com menos passos rodando, e só então vale a prioridade do passo e a chegada. Um cliente com a fila cheia não
+# segura os outros. Sem cliente (uma instalação só), todos empatam e a ordem é a de antes. Pede `t` (tasks) e `j` (jobs).
+RODANDO_DO_CLIENTE = ("(SELECT count(*) FROM tasks tr JOIN jobs jr ON jr.id = tr.job_id"
+                      " WHERE tr.status = 'running' AND jr.client_id IS NOT DISTINCT FROM j.client_id)")
+ORDEM = f"t.step NOT IN ('deploy', 'release', 'app_tag'), {RODANDO_DO_CLIENTE}, {PRIORITY}, t.id"
 
 
 class Claim(BaseModel):
@@ -211,7 +217,7 @@ def claim(body: Claim, who: str | None = Depends(worker_auth)):
                          AND {recursos.sql_preferencia('j', 't')}
                          AND {recursos.sql_passo_da_arquitetura('t')}
                          AND {recursos.sql_worker_do_repo('r')}
-                       ORDER BY {PRIORITY}, t.id FOR UPDATE OF t SKIP LOCKED LIMIT 1)
+                       ORDER BY {ORDEM} FOR UPDATE OF t SKIP LOCKED LIMIT 1)
            RETURNING id, job_id, key, step, payload""", body.name, body.steps, body.steps, body.name, body.name, body.name, body.name, body.name, body.name, body.name, body.name, body.name,
         *([body.name] if recursos.LEVES_PREFEREM else []), body.name, body.name)
     if task is None:
