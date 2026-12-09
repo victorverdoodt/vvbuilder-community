@@ -11,8 +11,10 @@ from vvbuilder_worker import repo_vvpost, steps
 
 
 def git(cwd, *args):
-    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd, check=True,
-                          capture_output=True, text=True).stdout.strip()
+    r = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd, capture_output=True, text=True)
+    if r.returncode != 0:  # o erro do git no relatório do teste, não só o código de saída
+        raise AssertionError(f"git {' '.join(args)} saiu com {r.returncode}: {r.stderr.strip()[-1500:]}")
+    return r.stdout.strip()
 
 
 class RepoDoVvpost(unittest.TestCase):
@@ -96,6 +98,25 @@ class RepoDoVvpost(unittest.TestCase):
         git(self.origem, "bundle", "verify", "-q", arquivo)
         git(self.origem, "fetch", "-q", arquivo, "refs/heads/vvbuilder/job-7:refs/heads/vvbuilder/job-7")
         self.assertEqual(git(self.origem, "show", "vvbuilder/job-7:b.txt"), "do job")
+
+    def test_regressao_o_bare_nao_repacota_em_segundo_plano(self):
+        # O clone do job copia os packs do bare; a manutenção automática do Git (gc ou o maintenance geométrico do Git
+        # 2.5x, que o fetch dispara em segundo plano) apagava um pack no meio da cópia: "failed to copy file ... .rev".
+        self.publicar()
+        repo_vvpost.sincronizar(self.task, self.api, self.api_bytes, print)
+        bare = repo_vvpost.bare(self.task["repo"])
+        self.assertEqual(git(bare, "config", "gc.auto"), "0")
+        self.assertEqual(git(bare, "config", "maintenance.auto"), "false")
+        self.assertEqual(git(bare, "config", "receive.autogc"), "false")
+        # O fetch dos bundles também pede sem manutenção, para o bare que já existia antes desta configuração.
+        chamadas = []
+        original = steps.git
+        with mock.patch.object(steps, "git", side_effect=lambda args, *a, **k: (chamadas.append(args), original(args, *a, **k))[1]):
+            head1 = git(self.origem, "rev-parse", "HEAD")
+            self.commit("c.txt", "tres\n")
+            self.publicar(f"^{head1}")
+            repo_vvpost.sincronizar(self.task, self.api, self.api_bytes, print)
+        self.assertTrue(any(c[0] == "fetch" and "--no-auto-maintenance" in c for c in chamadas), chamadas)
 
     def test_a_previa_leva_o_diff_sem_mexer_na_pasta_do_job(self):
         self.publicar()
