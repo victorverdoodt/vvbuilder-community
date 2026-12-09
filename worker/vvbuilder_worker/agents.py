@@ -247,7 +247,7 @@ def _executar(agent_id: str, prompt: str, repo_dir: str, mcp: dict | None, log: 
         model = model or os.environ.get("OPENCODE_MODEL") or None
     extras = mcps.para(model, externos) if externos else {}
     if extras:
-        log(f"[worker] MCPs externos para {model}: {', '.join(sorted(extras))}")
+        log(f"[worker] MCPs externos{' para ' + model if model else ''}: {', '.join(sorted(extras))}")
         # Também na sessão retomada: o servidor pode não existir quando ela começou (o Fixer continua o Coder de antes do
         # oráculo, no DW3, e nunca soube dele).
         prompt, completo = mcps.com_notas(prompt, completo, extras, externos)

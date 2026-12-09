@@ -93,6 +93,21 @@ def montagens(home_do_sandbox: str) -> list[str]:
     return out
 
 
+def preparar_home(home_do_sandbox: str) -> None:
+    """O que a CLI espera no HOME do sandbox além da pasta montada.
+
+    O Claude Code guarda a configuração em ~/.claude.json, fora da pasta ~/.claude que vem do usuário. Sem o arquivo, cada
+    chamada avisa no log que ele falta e que há um backup em ~/.claude/backups (a pasta montada). O worker cria um mínimo,
+    no HOME do job (disco do worker, nunca o do usuário), e a CLI completa o resto.
+    """
+    if not ligado("claude-code"):
+        return
+    arq = os.path.join(home_do_sandbox, ".claude.json")
+    if not os.path.exists(arq):
+        with open(arq, "w", encoding="utf-8") as f:
+            f.write('{"hasCompletedOnboarding": true}\n')
+
+
 def hosts() -> list[str]:
     """Os hosts que os sandboxes desta máquina alcançam por causa do login (só dos agentes ligados)."""
     out: list[str] = []
