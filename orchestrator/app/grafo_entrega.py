@@ -61,8 +61,9 @@ def deliver(state: graph.State) -> graph.State:
         tickets.notify(job["id"], f"Pronto para revisão: [merge request !{r.get('pr_number')}]({r['pr_url']}).")
     elif repo and repo["kind"] == "vvpost" and r.get("branch"):
         ticket = (db.one("SELECT ticket FROM jobs WHERE id = %s", job["id"]) or {}).get("ticket") or {}
-        if ticket.get("kind") == "projeto" and not graph.esperar_a_vez(job, ticket, repo, r):
-            # Projeto no workspace do VVPost: sem PR, o item aprovado entra na principal do orquestrador.
+        if ticket.get("kind") != "projeto" or not graph.esperar_a_vez(job, ticket, repo, r):
+            # Workspace do VVPost: sem PR, a aprovação já é o merge. O item de projeto (na vez dele) e a execução avulsa
+            # entram na principal do orquestrador, e o workspace os traz como vvbuilder/principal.
             graph.juntar_vvpost(job, repo, ticket, r)
     db.merge_result(job["id"], {"delivery": r})
     db.set_job(job["id"], status="delivered", current_step=None)
@@ -304,7 +305,7 @@ def juntar_item(job: dict, repo: dict, ticket: dict, r: dict) -> None:
 
 
 def juntar_vvpost(job: dict, repo: dict, ticket: dict, r: dict) -> None:
-    """O item aprovado de um projeto no workspace do VVPost entra na principal do orquestrador (principal_vvpost.juntar,
+    """O item aprovado (de projeto ou execução avulsa) no workspace do VVPost entra na principal do orquestrador (principal_vvpost.juntar,
     squash, como o PR no GitHub). O conflito segue o caminho do 405/409 do GitHub: o item volta sobre a principal nova."""
     from . import principal_vvpost
     try:
@@ -315,8 +316,9 @@ def juntar_vvpost(job: dict, repo: dict, ticket: dict, r: dict) -> None:
         db.event(job["id"], "error", f"A branch {r['branch']} não entrou na {repo['default_branch']}: {e}", "deliver")
         return
     r["merged"], r["merge_commit"] = True, m["commit"]
-    db.event(job["id"], "info", f"A branch {r['branch']} entrou na {repo['default_branch']} do VVBuilder ({m['commit'][:10]}, "
-             f"projeto #{ticket.get('projeto')}): o workspace a traz como vvbuilder/principal.", "deliver")
+    de = f", projeto #{ticket.get('projeto')}" if ticket.get("kind") == "projeto" else ""
+    db.event(job["id"], "info", f"A branch {r['branch']} entrou na {repo['default_branch']} do VVBuilder ({m['commit'][:10]}{de}): "
+             "o workspace a traz como vvbuilder/principal.", "deliver")
 
 
 # O GitHub recalcula se o PR junta depois do push.
