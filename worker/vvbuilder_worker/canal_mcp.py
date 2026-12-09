@@ -5,6 +5,8 @@ Roda no lugar das ferramentas, iniciado pela CLI (mcps.CATALOGO["canal"]), e fal
 escolhe em nome de quem escreve nem em que job. Os anexos são caminhos na pasta do job (VVBUILDER_CANAL_RAIZ): sobem
 pelo sha256 e nunca entram no git; o que desce vai para a pasta, por padrão em evidencias/midia/ (fora do git).
 canal_perguntar espera a resposta de outro papel (orchestrator/app/canal_espera.py, fase 3), em pedidos de até 30 s.
+canal_delegar pede a outro papel que faça uma tarefa numa cópia da pasta e espera; o diff que ela devolve desce para a
+pasta (evidencias/midia/, fora do git), e o agente decide aplicar com git apply.
 """
 
 from __future__ import annotations
@@ -21,6 +23,8 @@ import urllib.request
 ANEXOS_MAX = 10
 # Quanto a pergunta com espera espera, se o orquestrador não disser (orchestrator/app/canal_espera.py, ESPERA_MAX_S).
 ESPERA_PADRAO_S = 600
+# A tarefa delegada (orchestrator canal_espera.DELEGACAO_MAX_S).
+DELEGACAO_PADRAO_S = 1200
 # Cada pedido ao portão espera a resposta até isto; o MCP repete até a espera acabar.
 ESPERA_CHAMADA_S = 30
 DESTINO_PADRAO = "evidencias/midia"
@@ -59,6 +63,17 @@ FERRAMENTAS = [
                      "properties": {"para": {"type": "string", "enum": ["planner", "coder", "fixer", "revisor"]},
                                     "texto": {"type": "string"},
                                     "esperar": {"type": "boolean", "description": "padrão: true"},
+                                    "anexos": {"type": "array", "items": {"type": "string"}, "description": f"até {ANEXOS_MAX} caminhos na pasta do job"}}}},
+    {"name": "canal_delegar",
+     "description": ("Pede a outro papel do job (planner, coder, fixer, revisor) que FAÇA uma tarefa e espera, até 20 minutos, "
+                     "como um subagente: o VVBuilder abre um agente daquele papel, na CLI da etapa dele, numa cópia da pasta do "
+                     "job como estava no último passo que mudou o código. Ele faz a tarefa e devolve o resumo e o diff, que "
+                     "desce para a sua pasta como arquivo .patch (fora do git); você decide aplicar (git apply <arquivo>). Use "
+                     "para um pedaço separável (os testes de uma parte, uma revisão com correção). O custo conta no teto do "
+                     "job. Divide com canal_perguntar o limite de 2 por passo."),
+     "inputSchema": {"type": "object", "additionalProperties": False, "required": ["para", "tarefa"],
+                     "properties": {"para": {"type": "string", "enum": ["planner", "coder", "fixer", "revisor"]},
+                                    "tarefa": {"type": "string", "description": "o que fazer, com o critério de pronto"},
                                     "anexos": {"type": "array", "items": {"type": "string"}, "description": f"até {ANEXOS_MAX} caminhos na pasta do job"}}}},
     {"name": "canal_anexo",
      "description": (f"Baixa um anexo do canal (pelo sha256) para a pasta do job. destino é uma pasta relativa à raiz do "
@@ -144,19 +159,25 @@ def responder_mensagem(args: dict, raiz: str) -> str:
     return f"Respondido como #{out['id']}; a mensagem #{args['id']} ficou {corpo['estado']}."
 
 
-def perguntar(args: dict, raiz: str, dormir=time.sleep, agora=time.monotonic) -> str:
+def perguntar(args: dict, raiz: str, dormir=time.sleep, agora=time.monotonic, delegar: bool = False) -> str:
     para = str(args.get("para") or "")
-    corpo = {"texto": str(args.get("texto") or ""), "para": para, "esperar": args.get("esperar") is not False,
-             "anexos": subir(raiz, args.get("anexos") or [])}
+    texto = str(args.get("tarefa") if delegar else args.get("texto") or "")
+    corpo = {"texto": texto, "para": para, "esperar": delegar or args.get("esperar") is not False,
+             "anexos": subir(raiz, args.get("anexos") or []), **({"delegar": True} if delegar else {})}
     out = json.loads(_pedir("POST", "perguntas", json.dumps(corpo).encode()))
     mid = int(out["id"])
     if not out.get("espera"):
+        if delegar:
+            return (f"A tarefa #{mid} não foi delegada ({out.get('motivo') or 'sem espera'}); ela fica aberta no canal para o "
+                    f"próximo passo do {para}. Faça você mesmo o que precisar.")
         return f"Pergunta #{mid} postada para {para}; ela fica aberta no canal ({out.get('motivo') or 'sem espera'}) e vai no próximo passo do papel."
-    fim = agora() + float(out.get("espera_max_s") or ESPERA_PADRAO_S)
+    fim = agora() + float(out.get("espera_max_s") or (DELEGACAO_PADRAO_S if delegar else ESPERA_PADRAO_S))
     while True:
         r = json.loads(_pedir("GET", f"mensagens/{mid}/resposta?espera={ESPERA_CHAMADA_S}", timeout=ESPERA_CHAMADA_S + 30))
         if r.get("resposta"):
             m = r["resposta"]
+            if delegar:
+                return resultado_da_tarefa(m, mid, para, raiz)
             return f"Resposta do {m.get('de') or para} à pergunta #{mid} (no canal como #{m['id']}):\n{m['texto']}"
         if r.get("status") in ("encerrada", "cancelled", "failed"):
             return f"O {para} não respondeu a pergunta #{mid} ({r.get('status')}); ela fica aberta no canal e vai no próximo passo do papel. Siga com o que tem."
@@ -164,6 +185,20 @@ def perguntar(args: dict, raiz: str, dormir=time.sleep, agora=time.monotonic) ->
             return (f"A pergunta #{mid} passou do tempo de espera sem resposta; ela fica aberta no canal (a resposta que chegar fica lá, "
                     f"canal_ler a mostra) e vai no próximo passo do {para}. Siga com o que tem.")
         dormir(1)
+
+
+def resultado_da_tarefa(m: dict, mid: int, para: str, raiz: str) -> str:
+    """O resumo da tarefa delegada e, quando ela mudou algo, o diff baixado para a pasta."""
+    texto = f"Resultado do {m.get('de') or para} para a tarefa #{mid} (no canal como #{m['id']}):\n{m['texto']}"
+    for sha in m.get("anexos") or []:
+        try:
+            onde = baixar({"sha256": sha, "nome": f"tarefa-{mid}.patch"}, raiz)
+        except Exception as e:  # noqa: BLE001 - o resumo ainda serve; o diff fica no canal
+            return f"{texto}\n\nO diff (anexo {sha}) não desceu: {e}. canal_anexo tenta de novo."
+        caminho = onde.split(" em ", 1)[-1].split(" (", 1)[0]
+        return (f"{texto}\n\nO diff do que ele fez está em {caminho}. Confira e aplique com `git apply {caminho}` "
+                "(ou `git apply --3way` se a pasta mudou desde então); nada entra na sua pasta sem você.")
+    return texto
 
 
 def baixar(args: dict, raiz: str) -> str:
@@ -182,7 +217,12 @@ def baixar(args: dict, raiz: str) -> str:
     return f"Baixado em {os.path.relpath(alvo, raiz)} ({len(conteudo)} bytes)."
 
 
-ACOES = {"canal_ler": ler, "canal_postar": postar, "canal_responder": responder_mensagem, "canal_perguntar": perguntar, "canal_anexo": baixar}
+def delegar(args: dict, raiz: str) -> str:
+    return perguntar(args, raiz, delegar=True)
+
+
+ACOES = {"canal_ler": ler, "canal_postar": postar, "canal_responder": responder_mensagem, "canal_perguntar": perguntar,
+         "canal_delegar": delegar, "canal_anexo": baixar}
 
 
 def responder(msg: dict, raiz: str) -> dict | None:

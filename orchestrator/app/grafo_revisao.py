@@ -119,7 +119,8 @@ def revisor_roteado(job: dict, coder: dict) -> dict | None:
     result = (db.one("SELECT result FROM jobs WHERE id = %s", job["id"]) or {}).get("result") or {}
     try:
         rota = roteador.escolher(job, roteador.NIVEL_DO_PASSO["critique"], "Revisor", evitar={(coder.get("agent"), coder.get("model"))},
-                                 outra_cli=coder.get("agent"), recusados=roteador.recusados(result), revisor=True)
+                                 outra_cli=coder.get("agent"), recusados=roteador.recusados(result), revisor=True,
+                                 etapa="critique")
     except roteador.SemCandidato:
         return None
     roteador.registrar(job["id"], "critique", rota)

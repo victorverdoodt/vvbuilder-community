@@ -59,7 +59,9 @@ ASSINATURAS = (
     (b"GIF87a", "image/gif"), (b"GIF89a", "image/gif"), (b"\x89PNG\r\n\x1a\n", "image/png"),
     (b"\xff\xd8\xff", "image/jpeg"), (b"\x1a\x45\xdf\xa3", "video/webm"),
 )
-TEXTOS = {".json": "application/json", ".txt": "text/plain", ".log": "text/plain", ".md": "text/markdown"}
+TEXTOS = {".json": "application/json", ".txt": "text/plain", ".log": "text/plain", ".md": "text/markdown",
+          # O diff que uma etapa delegada devolve a quem a chamou (canal_espera.py, canal_delegar).
+          ".patch": "text/x-diff", ".diff": "text/x-diff"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS canal_anexos (
@@ -247,12 +249,13 @@ def nota_da_pessoa(job_id: int, msg_id: int, texto: str, de: str) -> None:
     notas_gerente.adicionar(job_id, texto, de.removeprefix("pessoa:") if de.startswith("pessoa:") else "painel", canal_id=msg_id)
 
 
-def responder_como(job_id: int, msg_id: int, de: str, texto: str) -> int:
+def responder_como(job_id: int, msg_id: int, de: str, texto: str, anexos: list[str] | None = None) -> int:
     """A resposta que não vem de um passo do job (a conversa da pergunta com espera, canal_espera.py): vai para quem
     perguntou, e a pergunta ainda aberta fica respondida."""
     original = db.one("SELECT de FROM canal_mensagens WHERE id = %s AND job_id = %s", msg_id, job_id)
-    linha = db.one("""INSERT INTO canal_mensagens (job_id, de, para, tipo, texto, responde_a) VALUES (%s, %s, %s, 'resposta', %s, %s)
-                      RETURNING id""", job_id, de, (original or {}).get("de") or "todos", texto[:TEXTO_MAX], msg_id)
+    linha = db.one("""INSERT INTO canal_mensagens (job_id, de, para, tipo, texto, responde_a, anexos)
+                      VALUES (%s, %s, %s, 'resposta', %s, %s, %s) RETURNING id""",
+                   job_id, de, (original or {}).get("de") or "todos", texto[:TEXTO_MAX], msg_id, list(anexos or []))
     db.q("UPDATE canal_mensagens SET estado = 'respondida' WHERE id = %s AND estado = 'aberta'", msg_id)
     return int(linha["id"])
 

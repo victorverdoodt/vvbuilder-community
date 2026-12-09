@@ -39,6 +39,8 @@ router = APIRouter()
 KIND = "conversa"
 PASSO = "conversa"
 MODOS = ("leitura", "edicao")
+# O modo da conversa que faz uma tarefa delegada no canal do job (canal_espera.py): só o orquestrador abre, não a pessoa.
+MODOS_INTERNOS = ("delegacao",)
 # Um turno é uma execução do agente com as continuações por tempo, como o plano (graph.STEP_TIMEOUT_S).
 TURNO_TIMEOUT_S = 3600
 # O histórico que vai no prompt completo (a sessão nova): as últimas mensagens até este tamanho.
@@ -48,6 +50,9 @@ MENSAGEM_MAX = 20_000
 MODO_TEXTO = {
     "leitura": ("Modo leitura: NÃO altere nenhum arquivo. Leia, rode comandos que só leem (testes, buscas, build) e "
                 "responda. O que você mudar é desfeito no fim do turno."),
+    # A tarefa delegada por outra etapa no canal do job (canal_espera.py): o pedido já diz o que fazer.
+    "delegacao": ("Modo tarefa: faça o que o pedido abaixo diz, na pasta desta conversa, que é uma cópia da do job; rode os "
+                  "testes do que mudou e não comite. O diff do que você mudar volta a quem pediu."),
     "edicao": ("Modo edição: você pode mudar arquivos quando a pessoa pedir ou quando for o jeito certo de responder. As "
                "mudanças ficam na pasta desta conversa, de um turno para o outro; rode os testes do que mudou. Diga no fim "
                "quais arquivos mudou."),
@@ -208,19 +213,20 @@ def rodar(job_id: int) -> None:
     info = {k: v for k, v in {"rota": rota or None, "arquivos": out.get("arquivos"), "diff_stat": out.get("diff_stat"),
                                "desfeito": out.get("desfeito")}.items() if v}
     responder(job_id, n, "agente", str(out.get("resposta") or "(o agente terminou sem texto)"), info)
+    patch = out.get("patch")
     db.merge_result(job_id, {"sessao": out.get("session") or "", "sessao_agente": rota.get("agent") or job["agent"],
                              **({"diff_stat": out.get("diff_stat") or ""} if "diff_stat" in out else {})})
     db.set_job(job_id, status="conversa", current_step=None)
-    _fim_da_resposta(job, str(out.get("resposta") or ""))
+    _fim_da_resposta(job, str(out.get("resposta") or ""), patch)
 
 
-def _fim_da_resposta(job: dict, texto: str | None) -> None:
+def _fim_da_resposta(job: dict, texto: str | None, patch: str | None = None) -> None:
     """A conversa que responde uma pergunta do canal (canal_espera.py) leva o texto ao canal do job e fecha."""
     if not (job.get("ticket") or {}).get("canal_resposta"):
         return
     from . import canal_espera
     try:
-        canal_espera.concluir(job, texto)
+        canal_espera.concluir(job, texto, patch)
     except Exception as e:  # sem o canal, a resposta fica na conversa, e a pergunta, aberta
         db.log("canal", f"conversa #{job['id']}: resposta não levada ao canal: {e}", "warn")
 

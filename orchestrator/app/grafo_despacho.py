@@ -115,8 +115,13 @@ def _dispatch_rota(job: dict, key: str, step: str, extra: dict | None = None, ti
     if job.get("agent") != roteador.AUTO or step not in roteador.PASSOS:
         return graph._dispatch(job, key, step, extra, timeout_s)
     nivel_, motivo = nivel or (roteador.NIVEL_DO_PASSO.get(step, "media"), f"padrão do passo {step}")
-    result = (db.one("SELECT result FROM jobs WHERE id = %s", job["id"]) or {}).get("result") or {}
+    row = db.one("SELECT result, ticket FROM jobs WHERE id = %s", job["id"]) or {}
+    result = row.get("result") or {}
     gravadas = result.get("rotas") or {}
+    # A etapa do passo (roteador.etapas): a conversa que responde uma pergunta do canal roda na etapa do papel perguntado.
+    etapa = roteador.etapa(key)
+    if etapa == "conversa" and (papel := ((row.get("ticket") or {}).get("canal_resposta") or {}).get("papel")):
+        etapa = roteador.ETAPA_DO_PAPEL.get(papel, etapa)
     # A conta que o provedor já recusou neste job (cota, chave) não volta nos passos seguintes.
     recusados: set = roteador.recusados(result)
     for n in range(1, graph.ROTEADOR_TENTATIVAS + 1):
@@ -124,7 +129,7 @@ def _dispatch_rota(job: dict, key: str, step: str, extra: dict | None = None, ti
         rota = gravadas.get(k) if db.one("SELECT 1 FROM tasks WHERE job_id = %s AND key = %s", job["id"], k) else None
         if rota is None:
             try:
-                rota = roteador.escolher(job, nivel_, motivo, recusados=recusados)
+                rota = roteador.escolher(job, nivel_, motivo, recusados=recusados, etapa=etapa)
             except roteador.SemCandidato as e:
                 db.event(job["id"], "error", f"{k}: {e}", k)
                 raise graph.StepFailed(f"{k}: {e}")

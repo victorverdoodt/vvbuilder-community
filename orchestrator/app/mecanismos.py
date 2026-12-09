@@ -67,7 +67,8 @@ desliga, e é isso que separa o ganho de cada um. O worker lê a chave de cada p
                  braço para medir contra a passagem resumida e a sessão retomada. Desligado por padrão
     canal        o canal do job (canal.py, decisão 2): o MCP canal em todo passo de agente (ler, postar com anexos,
                  responder; worker/canal_mcp.py, pela rota /canal do portão) e as mensagens novas do canal no prompt do
-                 passo, marcadas como registro de outro agente. Desligado por padrão até o braço dele ganhar
+                 passo, marcadas como registro de outro agente. Desligado por padrão até o braço dele ganhar; a esteira
+                 nova etapas_conversam o liga (o modo local sobe com ela), porque o chat do balão do plugin é o canal do job
     canal_espera a pergunta com espera do canal (canal_espera.py, fase 3): canal_perguntar(para, esperar) abre uma conversa
                  em modo leitura do papel que responde e devolve a resposta ao agente, até 2 por passo e 10 minutos. Só
                  vale com o "canal". Ligado por padrão (decisão 2); desligado, a pergunta fica assíncrona
@@ -114,6 +115,11 @@ def do_job(job: dict, ticket: dict | None = None) -> dict[str, bool]:
         # O ε do juiz (juiz.sem_alvo): uma fração dos jobs roda sem o mecanismo, para a guarda comparar com os da mesma
         # época em vez de só com os de antes. Por hash do job: todos os passos do job veem a mesma escolha.
         valores[mec] = not juiz.sem_alvo(job.get("id"), f"mecanismo:{mec}", degrau)
+    # A esteira nova etapas_conversam (no modo local, pelo VVBUILDER_ESTEIRA_NOVA; num projeto, também pelo dono) liga o
+    # canal: o chat do balão é o canal do job, e sem ele os agentes das etapas não falam nele.
+    from . import esteira_nova
+    if esteira_nova.ligada(ticket if ticket is not None else job.get("ticket"), "etapas_conversam"):
+        valores["canal"] = True
     valores.update(limpar(esteira.regras(job.get("repo")).get("mecanismos")))
     if (ticket or {}).get("investigacao"):
         valores["investigacao"] = True

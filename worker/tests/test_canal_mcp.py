@@ -156,6 +156,36 @@ class Perguntar(unittest.TestCase):
         self.assertIn("canal_perguntar", canal_mcp.ACOES)
 
 
+class Delegar(unittest.TestCase):
+    """canal_delegar: a tarefa vai pela mesma rota da pergunta, com delegar, e o diff que volta desce para a pasta."""
+
+    def test_tarefa_e_diff_na_pasta(self):
+        patch = b"diff --git a/x.py b/x.py\n"
+        sha = hashlib.sha256(patch).hexdigest()
+        pedidos, raiz = [], tempfile.mkdtemp()
+
+        def pedir(metodo, rota, corpo=None, tipo="application/json", timeout=300):
+            pedidos.append((metodo, rota, json.loads(corpo) if corpo and metodo == "POST" else None))
+            if metodo == "POST":
+                return json.dumps({"id": 9, "espera": 31, "espera_max_s": 1200}).encode()
+            if rota.startswith("anexos/"):
+                return patch
+            return json.dumps({"resposta": {"id": 12, "de": "coder", "texto": "Testes do carrinho escritos.", "anexos": [sha]}}).encode()
+        with mock.patch.object(canal_mcp, "_pedir", side_effect=pedir):
+            texto = canal_mcp.ACOES["canal_delegar"]({"para": "coder", "tarefa": "escreva os testes do carrinho"}, raiz)
+        self.assertEqual(pedidos[0][2], {"texto": "escreva os testes do carrinho", "para": "coder", "esperar": True, "anexos": [], "delegar": True})
+        self.assertIn("Testes do carrinho escritos.", texto)
+        self.assertIn("git apply evidencias/midia/tarefa-9.patch", texto)
+        with open(os.path.join(raiz, "evidencias", "midia", "tarefa-9.patch"), "rb") as f:
+            self.assertEqual(f.read(), patch)
+
+    def test_sem_vaga_nao_delega(self):
+        with mock.patch.object(canal_mcp, "_pedir", return_value=json.dumps({"id": 9, "espera": None, "motivo": "sem aninhamento"}).encode()):
+            texto = canal_mcp.delegar({"para": "coder", "tarefa": "x"}, "/tmp")
+        self.assertIn("não foi delegada (sem aninhamento)", texto)
+        self.assertIn("canal_delegar", [f["name"] for f in canal_mcp.FERRAMENTAS])
+
+
 class Portao2(unittest.TestCase):
     def test_rotas_do_canal(self):
         for rota in ("mensagens", "mensagens?desde=3", "anexos?nome=tela.gif", "anexos/" + "a" * 64, "perguntas",

@@ -2130,6 +2130,11 @@
             "title": "Anexos",
             "type": "array"
           },
+          "delegar": {
+            "default": false,
+            "title": "Delegar",
+            "type": "boolean"
+          },
           "esperar": {
             "default": true,
             "title": "Esperar",

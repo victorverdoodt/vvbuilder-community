@@ -46,6 +46,36 @@ agentes:
     teto: complexa
 ```
 
+**Uma CLI por etapa: dificuldade, definição fixa ou cota.** A dificuldade é um dos modos. Em `etapas`, cada etapa
+(`plan`, `spec`, `code`, `fix`, `critique`, `conversa`, `analyze`; a etapa é o começo da chave do passo, `fix-3` é `fix`)
+escolhe o seu:
+
+| Modo | Como escolhe |
+| --- | --- |
+| `dificuldade` | os níveis acima (o padrão de toda etapa que não aparece) |
+| `fixo` | os candidatos da etapa, na ordem; nenhum pronto, cai nos níveis e a trilha diz "nada pronto em etapas.<etapa>" |
+| `cota` | os mesmos candidatos, o que tem mais folga no plano primeiro: a janela mais cheia de cada provedor que ainda não voltou (5 h e 7 dias do Claude, as do Codex, o saldo), lida pelo worker em `limites.py`; sem leitura conta como 50% |
+
+```yaml
+agentes:
+  misto:
+    cli: auto
+    etapas:
+      plan: codex:gpt-5                 # atalho do modo fixo
+      spec: { modo: fixo, candidatos: [claude-code:claude-haiku-5-5] }
+      code: { modo: dificuldade }
+      fix: { modo: cota, candidatos: [claude-code:claude-opus-5-5, codex:gpt-5] }
+      critique: { modo: fixo, candidatos: [gemini] }
+```
+
+O mesmo vai nas regras do painel (`{"roteador": {"etapas": {...}}}`). Nos modos `fixo` e `cota`, o Revisor usa a lista da
+etapa no lugar dos candidatos do Revisor e não prefere outra CLI (ele ainda evita o mesmo `cli:modelo` que escreveu o
+código); a recusa do provedor no meio do passo troca de candidato dentro da lista. A conversa que responde uma pergunta
+do canal do job (`canal_perguntar` e `canal_delegar`) roda na etapa do papel perguntado: `planner` em `plan`, `coder`
+em `code`, `fixer` em `fix` e `revisor` em `critique`. A rota
+gravada ganha `modo` e `etapa`, e a trilha diz, por exemplo, "fix-1: o roteador escolheu codex com gpt-5 (etapa fix, modo
+cota (janela do plano em 22%))". Vale só no job `auto`: benchmark e projeto com modelo fixo não mudam.
+
 No benchmark, `auto` é mais um agente da rodada: o roteador contra cada modelo fixo, nos mesmos casos.
 
 **Condutância das rotas (modo sombra).** `GET /api/roteador/condutancia` (`orchestrator/app/condutancia.py`, aba *Rotas

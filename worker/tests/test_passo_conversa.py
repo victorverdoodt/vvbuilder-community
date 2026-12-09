@@ -67,6 +67,21 @@ class Turno(unittest.TestCase):
         self.assertIn("a.js", out["diff_stat"])
         self.assertTrue(os.path.exists(os.path.join(self.repo, "b.js")))
 
+    def test_delegacao_devolve_so_o_que_a_tarefa_mudou(self):
+        # A pasta já vem com o que o job tinha mudado (o checkpoint): o diff da tarefa não leva isso, só o turno.
+        grava(self.repo, "c.js", "do job\n")
+        out = self.turno("delegacao", comitar=True)
+        self.assertIn("a.js", out["diff_stat"])
+        self.assertNotIn("c.js", out["patch"])
+        self.assertIn("+mudado", out["patch"])
+        # O diff aplica na pasta de quem delegou, que está como estava antes do turno.
+        sh(self.repo, "reset", "-q", "--hard", self.base)
+        grava(self.repo, "c.js", "do job\n")
+        subprocess.run(["git", "apply"], input=out["patch"], text=True, cwd=self.repo, check=True)
+        with open(os.path.join(self.repo, "b.js")) as f:
+            self.assertEqual(f.read(), "novo\n")
+        self.assertEqual(self.chamadas[-1]["step"], steps.tools_step({}, "code"))
+
     def test_commit_do_agente_vira_mudanca_na_pasta(self):
         out = self.turno("edicao", comitar=True)
         self.assertEqual(sh(self.repo, "rev-parse", "HEAD").strip(), self.base)

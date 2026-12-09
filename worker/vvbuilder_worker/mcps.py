@@ -177,15 +177,17 @@ CATALOGO["canal"] = {
     "env": {"PYTHONPATH": os.environ.get("PYTHONPATH") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))},
     "padrao": False,
     "todos": True,
-    # A pergunta com espera (canal_perguntar) segura a chamada até 10 minutos.
-    "timeout_s": 660,
+    # A pergunta com espera (canal_perguntar) segura a chamada até 10 minutos; a tarefa delegada (canal_delegar), até 20.
+    "timeout_s": 1260,
     "nota": ("MCP canal (ligado neste passo): o canal do job é onde os passos (Planner, Coder, gates, Revisor, Fixer) e as "
              "pessoas conversam, fora do repositório. canal_ler() traz as mensagens; canal_postar(texto, para, tipo, anexos) "
              "escreve, e anexos são caminhos na pasta do job (uma captura, um log, um GIF), que sobem pelo sha256 sem entrar "
              "no git; canal_responder(id, texto, estado) responde uma pergunta ou um achado (resolvida, contestada); "
              "canal_anexo(sha256, destino) baixa um anexo para a pasta; canal_perguntar(para, texto) pergunta a outro papel "
              "(planner, coder, fixer, revisor) e espera a resposta, até 10 minutos, quando ela destrava o seu trabalho: na "
-             "dúvida sobre o que o plano pede ou o que um achado quis dizer, pergunte em vez de adivinhar. Deixe no canal o que o próximo passo precisa saber e "
+             "dúvida sobre o que o plano pede ou o que um achado quis dizer, pergunte em vez de adivinhar. canal_delegar(para, "
+             "tarefa) pede a outro papel que faça um pedaço separável numa cópia da pasta, como um subagente, e devolve o "
+             "resumo e o diff para você aplicar (git apply). Deixe no canal o que o próximo passo precisa saber e "
              "não cabe no código: uma pergunta, uma descoberta, a prova de uma tela."),
 }
 

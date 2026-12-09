@@ -58,7 +58,18 @@ def _num(v) -> float | None:
 
 
 def job_spent(job_id: int) -> float:
-    return float((db.one("SELECT coalesce(sum(cost_usd), 0)::float AS s FROM agent_runs WHERE job_id = %s", job_id) or {}).get("s") or 0)
+    """O gasto do job com agentes, com o das tarefas que ele delegou no canal (canal_espera.py, canal_delegar): o custo da
+    etapa chamada conta no teto do job que chamou (escolha do Victor, 09/12)."""
+    return float((db.one("""SELECT coalesce(sum(cost_usd), 0)::float AS s FROM agent_runs WHERE job_id = %s OR job_id IN (
+                              SELECT id FROM jobs WHERE ticket->'canal_resposta'->>'job' = %s::text
+                                AND (ticket->'canal_resposta'->>'delegacao')::boolean)""", job_id, job_id) or {}).get("s") or 0)
+
+
+def conta_de(job_id: int) -> int:
+    """O job em cujo teto o passo gasta: a tarefa delegada gasta no do job que a delegou; os outros, no próprio."""
+    t = (db.one("SELECT ticket FROM jobs WHERE id = %s", job_id) or {}).get("ticket") or {}
+    cr = t.get("canal_resposta") or {}
+    return int(cr["job"]) if cr.get("delegacao") and str(cr.get("job") or "").isdigit() else job_id
 
 
 def month_spent(client_id: int) -> float:
@@ -98,9 +109,11 @@ def check(job: dict, key: str, step: str) -> dict:
                  f"{key}: agentes parados para {e['paused']} (botão de parar no painel). O job continua quando ele for desligado.")
         _stop(job["id"], "paused", texto, key)
         raise Stopped(key)
-    spent = job_spent(job["id"])
+    conta = conta_de(job["id"])
+    spent = job_spent(conta)
     if e["job_usd"] is not None and spent >= e["job_usd"]:
-        _stop(job["id"], "budget_exceeded", f"{key}: o job já gastou US$ {spent:.2f} com agentes, no teto de US$ {e['job_usd']:.2f} por job. "
+        dono = "o job" if conta == job["id"] else f"o job #{conta}, que delegou esta tarefa,"
+        _stop(job["id"], "budget_exceeded", f"{key}: {dono} já gastou US$ {spent:.2f} com agentes, no teto de US$ {e['job_usd']:.2f} por job. "
                                             "Suba o teto e retome o job.", key)
         raise Stopped(key)
     remaining = [e["job_usd"] - spent] if e["job_usd"] is not None else []
