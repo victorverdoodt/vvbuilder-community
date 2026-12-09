@@ -63,7 +63,7 @@ services:
     environment:
       DATABASE_URL: postgresql://vvbuilder:${POSTGRES_PASSWORD:?rode ./setup.sh --local}@db:5432/vvbuilder
       WORKER_TOKEN: ${WORKER_TOKEN:?rode ./setup.sh --local}
-      VVBUILDER_PUBLIC_URL: ${VVBUILDER_PUBLIC_URL:-http://localhost:8090}
+      VVBUILDER_PUBLIC_URL: ${VVBUILDER_PUBLIC_URL:-http://localhost:${VVBUILDER_PORT:-8090}}
       VVBUILDER_SECRET_KEY: ${VVBUILDER_SECRET_KEY:?rode ./setup.sh --local}
       VVBUILDER_GITHUB_WEBHOOKS: ${VVBUILDER_GITHUB_WEBHOOKS:-auto}
       GITHUB_URL: ${GITHUB_URL:-https://github.com}

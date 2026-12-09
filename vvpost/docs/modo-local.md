@@ -9,6 +9,24 @@ orquestrador e do worker saem prontas no `ghcr.io` a cada versão.
 docker compose -f docker-compose.local.yml up -d
 ```
 
+### Pelo VVPost, sem clonar
+
+Com o plugin `vvpost-vvbuilder` (0.8.0 ou mais novo) num VVPost com `vvpost.containers`, a página do VVBuilder faz o
+setup: acha o runtime pela API do Docker (Docker Desktop, Docker Engine, Rancher Desktop no modo dockerd, Colima,
+OrbStack ou o `DOCKER_HOST`), mostra as imagens e a porta, e **Subir** grava o `.env` com as quatro senhas geradas uma vez,
+escolhe outra porta se a 8090 estiver ocupada, lê o grupo do socket do Docker (`DOCKER_GID`) e roda o `docker compose`
+do projeto `vvbuilder-local`. Depois, **Ligar o conector** cria o conector `vvbuilder` no workspace aberto. Os arquivos
+ficam na pasta de dados do VVPost (`containers/vvbuilder-local/`); as chaves dos agentes podem ir no mesmo `.env` ou no
+painel.
+
+O Compose que o plugin leva sai deste repositório a cada versão: `scripts/compose_vvpost.py vX.Y.Z` gera o
+`vvbuilder-local.compose.yml` a partir do `docker-compose.local.yml` (imagens fixadas na tag, sem `build`, sem o
+GitHub simulado, sem pasta daqui montada e a porta só em `127.0.0.1`), e o workflow `versao` o anexa ao release.
+`--manifesto` imprime o bloco `containers` do plugin. Os dois caminhos usam o mesmo nome de projeto, então um
+`vvbuilder-local` subido pelo terminal e outro pelo VVPost não ficam de pé juntos.
+
+### Pelo terminal
+
 O `up -d` baixa a `latest` (`ghcr.io/victorverdoodt/vvbuilder-orchestrator` e `vvbuilder-worker`); para fixar uma
 versão, `VVBUILDER_VERSAO=v0.3.0` no `.env`. Para montar do código desta pasta (mudança local ou o kit de PS1), use
 `up -d --build` com o [vvpost-community](https://github.com/victorverdoodt/vvpost-community) como pasta irmã (ou em

@@ -29,7 +29,12 @@ O sandbox do job é um contêiner só daquele job, sem chaves e sem internet: a 
 
 ## Subir na sua máquina
 
-Pré-requisito: Docker. As imagens do orquestrador e do worker saem prontas no `ghcr.io` a cada versão.
+Pré-requisito: Docker (ou Rancher Desktop no modo dockerd). As imagens do orquestrador e do worker saem prontas no
+`ghcr.io` a cada versão.
+
+O caminho mais curto é pelo VVPost: instale o plugin **VVBuilder** e clique em **Subir** na página dele. O VVPost acha o
+Docker, gera o `.env`, sobe o Compose da versão que o plugin fixa e cria o conector, sem clonar este repositório.
+No terminal:
 
 ```bash
 ./setup.sh --local                                   # gera o .env com as chaves locais

@@ -62,6 +62,10 @@ jobs:
           git tag "v$NOVA"
           git push origin "v$NOVA"
           gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="v$NOVA" -f name="v$NOVA" -F generate_release_notes=true --silent
+          # O Compose que o VVPost sobe sem o clone (vvpost.containers do plugin vvpost-vvbuilder), com as imagens desta tag.
+          python3 -m pip install --quiet pyyaml==6.0.2
+          python3 scripts/compose_vvpost.py "v$NOVA" > vvbuilder-local.compose.yml
+          gh release upload "v$NOVA" vvbuilder-local.compose.yml
           echo "Versão $NOVA lançada." >> "$GITHUB_STEP_SUMMARY"
 
   imagens:
