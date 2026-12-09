@@ -90,12 +90,36 @@ def project_of(task: dict) -> dict:
             "workspace": v.get("workspace") or from_file.get("workspace", "vvpost"), "environment": v.get("environment") or from_file.get("environment", "vvbuilder")}
 
 
+# O que marca a raiz de um workspace do VVPost (o repositório que veio do VVPost é o próprio workspace aberto).
+MARCAS_WORKSPACE = ("vvpost.project.json", "vvpost.docs.json", "vvpost.plugins.json", "flows", "connectors", "environments")
+
+
+def workspace_rel(task: dict, repo: str) -> str:
+    """A pasta do workspace do VVPost no repositório, relativa a ele. A configurada (vvpost/ por padrão) quando existe;
+    senão a raiz, quando o repositório veio do VVPost (kind "vvpost": o workspace aberto é o repositório) ou tem as marcas
+    de um workspace. Sem isso, o projeto novo do zero no workspace rodava o passo spec sem o MCP do VVPost (teste de
+    09/12): a pasta vvpost/ não existe ali, e o spec não tinha onde gravar."""
+    rel = project_of(task).get("workspace", "vvpost")
+    if os.path.isdir(os.path.join(repo, rel)):
+        return rel
+    if (task.get("repo") or {}).get("kind") == "vvpost" or any(os.path.exists(os.path.join(repo, m)) for m in MARCAS_WORKSPACE):
+        return "."
+    return rel
+
+
+def no_workspace(caminho: str, rel: str) -> bool:
+    """O arquivo (relativo ao repositório) é do workspace do VVPost."""
+    if rel in (".", ""):
+        return caminho.split("/")[0] in MARCAS_WORKSPACE or caminho.split("/")[0] in ("docs", "schemas") or caminho.startswith("vvpost.")
+    return caminho.startswith(rel.rstrip("/") + "/")
+
+
 def mcp_server(task: dict, repo: str, log: Log) -> dict | None:
     """O MCP do VVPost para o agente. Com o tenant, o próprio MCP entra no Control Plane com a
     identidade de serviço do worker (VVPOST_SERVICE_*), aplica a política do agente do projeto e
     grava cada chamada de ferramenta na trilha central; sem ela, fica no modo mais restrito."""
     project = project_of(task)
-    ws = os.path.join(repo, project.get("workspace", "vvpost"))
+    ws = os.path.normpath(os.path.join(repo, workspace_rel(task, repo)))
     if not os.path.isdir(ws):
         return None
     args = [MCP, "--workspace", ws, "--repo", repo, "--allow-env", project.get("environment", "vvbuilder")]

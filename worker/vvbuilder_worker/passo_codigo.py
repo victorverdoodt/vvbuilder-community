@@ -36,7 +36,7 @@ def with_gates(prompt: str, task: dict, repo: str) -> str:
     ou o padrão Node), para o agente rodá-los antes de terminar em vez de descobrir a falha numa rodada nova."""
     if "{{gates}}" not in prompt:
         return prompt
-    text = manifest.describe(repo, steps.project_of(task).get("workspace", "vvpost"), steps.CLI)
+    text = manifest.describe(repo, steps.workspace_rel(task, repo), steps.CLI)
     # Cada linha com o recuo do marcador: no meio de uma lista do prompt, os gates viram uma sublista.
     return re.sub(r"(?m)^([ \t]*)\{\{gates\}\}", lambda m: "\n".join(m.group(1) + line for line in text.splitlines()), prompt)
 
