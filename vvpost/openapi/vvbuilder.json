@@ -914,6 +914,39 @@
         "title": "Decision",
         "type": "object"
       },
+      "Devolucao": {
+        "properties": {
+          "base": {
+            "maxLength": 64,
+            "minLength": 7,
+            "title": "Base",
+            "type": "string"
+          },
+          "patch": {
+            "default": "",
+            "title": "Patch",
+            "type": "string"
+          },
+          "por": {
+            "default": "terminal",
+            "maxLength": 120,
+            "title": "Por",
+            "type": "string"
+          },
+          "versao": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Versao",
+            "type": "string"
+          }
+        },
+        "required": [
+          "versao",
+          "base"
+        ],
+        "title": "Devolucao",
+        "type": "object"
+      },
       "Esperar": {
         "properties": {
           "agora": {
@@ -1867,6 +1900,18 @@
           "para"
         ],
         "title": "PerguntaInput",
+        "type": "object"
+      },
+      "Pessoa": {
+        "properties": {
+          "por": {
+            "default": "terminal",
+            "maxLength": 120,
+            "title": "Por",
+            "type": "string"
+          }
+        },
+        "title": "Pessoa",
         "type": "object"
       },
       "PessoaInput": {
@@ -4073,6 +4118,25 @@
           }
         },
         "summary": "Stream"
+      }
+    },
+    "/api/assumir.py": {
+      "get": {
+        "description": "O script do terminal, para quem não tem o vvbuilder-community clonado: curl … | python3 - <job>.",
+        "operationId": "script_assumir",
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Script Assumir"
       }
     },
     "/api/autoajuste": {
@@ -8460,6 +8524,147 @@
         "summary": "Get Artifact"
       }
     },
+    "/api/jobs/{job_id}/assumir": {
+      "delete": {
+        "operationId": "soltar_job",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Pessoa"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Soltar Job"
+      },
+      "get": {
+        "operationId": "ver_assumido",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ver Assumido"
+      },
+      "post": {
+        "operationId": "assumir_job",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Pessoa"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Assumir Job"
+      }
+    },
     "/api/jobs/{job_id}/canal": {
       "get": {
         "operationId": "ver",
@@ -8785,6 +8990,53 @@
           }
         },
         "summary": "Descartar"
+      }
+    },
+    "/api/jobs/{job_id}/devolver": {
+      "post": {
+        "operationId": "devolver_job",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Devolucao"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Devolver Job"
       }
     },
     "/api/jobs/{job_id}/diagnostico": {

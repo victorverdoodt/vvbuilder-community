@@ -1,0 +1,11 @@
+openbackend 1 soltar_job
+
+flow vvbuilder.soltar_job "Soltar Job" extends=vvbuilder order=233
+  node request "Request" type=request
+    request method=DELETE url=/api/jobs/{job_id}/assumir body={"por":"terminal"}
+      bodySchema: any json{"anyOf":[{"$ref":"schema:Pessoa"},{"type":"null"}],"title":"Body"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="DELETE /api/jobs/{job_id}/assumir" hash=95dd5beb1d6e0025 operationId=soltar_job

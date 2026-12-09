@@ -49,6 +49,7 @@ ENGENHARIA = {
     "ao_vivo.py": "TICK_S PING_S LOG_MAX",
     "api_worker.py": "RETENCAO_PR_DIAS",
     "aprendiz.py": "CACHE_S SORTEIOS",
+    "assumir.py": "CONTEXTO_MAX PEDIDO_MAX FALHAS_MAX",
     "autoajuste.py": "TICK_S",
     "autoajuste_proponente.py": "TIMEOUT_S GRUPOS_MAX HISTORICO_CICLOS",
     "benchmark.py": "TICK_S",
