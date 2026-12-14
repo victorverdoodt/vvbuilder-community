@@ -1,0 +1,11 @@
+openbackend 1 ler_webhook_espera
+
+flow vvbuilder.ler_webhook_espera "Ler Webhook Espera" description="A configuração do webhook de espera, sem o endereço inteiro nem os valores dos cabeçalhos, e os últimos 20 disparos." extends=vvbuilder order=251
+  node request "Request" type=request request={"method":"GET","url":"/api/webhook-espera"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/webhook-espera" hash=b9eacb9bcd217376 operationId=ler_webhook_espera
+  scenario sem_webhook "Sem webhook configurado: os campos do modelo e nenhum disparo"
+    assert target=status operator=equals expected=200
+    assert target=body.configurado operator=equals expected=false
+    assert target=body.campos operator=exists

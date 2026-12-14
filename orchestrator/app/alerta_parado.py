@@ -382,6 +382,8 @@ def _escalar(ep: dict, job: dict, texto: str, precisa: str, tentadas: list[dict]
     db.q("UPDATE alertas_job SET estado = 'escalado', escalado_em = now(), precisa = %s WHERE id = %s", precisa[:1000], ep["id"])
     db.event(job["id"], "error", f"{PREFIXO}chamei o dono. Tentei: {feitas}. Falta: {precisa}.")
     _mandar(job, f"alerta:{ep['id']}:escalou", f"{texto} Tentei: {feitas}. Preciso de você: {precisa}.")
+    from . import webhook_espera
+    webhook_espera.chamado(job, f"alerta:{ep['id']}", f"{texto} Preciso de você: {precisa}.")
 
 
 def _tentar(ep: dict, job: dict, tipo: str, texto: str, ctx: dict, lim: dict) -> None:

@@ -143,6 +143,8 @@ class NoBanco(unittest.TestCase):
         db.script(observability.SCHEMA)
         db.script(status.SCHEMA)
         db.script(alerta_parado.SCHEMA)
+        from app import webhook_espera
+        db.script(webhook_espera.SCHEMA)
         from app import recuperacao_worker
         db.script(recuperacao_worker.SCHEMA)
         self.rw = recuperacao_worker

@@ -139,6 +139,7 @@ ENGENHARIA = {
     "vagas_sombra.py": "REPETE_H",
     "sintetico_busca.py": "FRACAO",
     "status.py": "VIGIA_S RESUMO_H",
+    "webhook_espera.py": "TICK_S TIMEOUT_S",
     "tickets.py": "POLL_S FALLBACK_S",
     "trem.py": "SAIDA_MAX",
 }

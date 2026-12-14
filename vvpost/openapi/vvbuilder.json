@@ -4078,6 +4078,73 @@
         "title": "VirarJobInput",
         "type": "object"
       },
+      "WebhookInput": {
+        "properties": {
+          "cabecalhos": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cabecalhos"
+          },
+          "corpo": {
+            "anyOf": [
+              {
+                "maxLength": 8000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corpo"
+          },
+          "ligado": {
+            "default": true,
+            "title": "Ligado",
+            "type": "boolean"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
+          "metodo": {
+            "default": "POST",
+            "pattern": "^(POST|PUT)$",
+            "title": "Metodo",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "title": "WebhookInput",
+        "type": "object"
+      },
       "app__canal__MensagemInput": {
         "properties": {
           "anexos": {
@@ -13596,6 +13663,90 @@
           }
         },
         "summary": "Usage"
+      }
+    },
+    "/api/webhook-espera": {
+      "delete": {
+        "description": "Apaga o webhook de espera; o histórico de disparos fica.",
+        "operationId": "apagar_webhook_espera",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Apagar Webhook Espera"
+      },
+      "get": {
+        "description": "A configuração do webhook de espera, sem o endereço inteiro nem os valores dos cabeçalhos, e os últimos 20 disparos.",
+        "operationId": "ler_webhook_espera",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ler Webhook Espera"
+      },
+      "put": {
+        "description": "Grava o webhook de espera; sem url ou sem cabecalhos, mantém os de antes. Ligar conta a espera de agora em diante.",
+        "operationId": "gravar_webhook_espera",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Gravar Webhook Espera"
+      }
+    },
+    "/api/webhook-espera/teste": {
+      "post": {
+        "description": "Dispara um aviso de teste agora: 409 sem webhook ligado, 502 com o que o destino respondeu.",
+        "operationId": "testar_webhook_espera",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Testar Webhook Espera"
       }
     },
     "/api/worker/agent-keys/{dest}/{var}": {
