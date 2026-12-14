@@ -378,6 +378,7 @@ def vaga(agent_id: str, conta: str | None = None, job: int | None = None) -> Ite
         sem.acquire()
     segura = _Segura(sem)
     if job is not None:
+        job = int(job)
         with _vagas_lock:
             _seguras[job] = segura
     try:
