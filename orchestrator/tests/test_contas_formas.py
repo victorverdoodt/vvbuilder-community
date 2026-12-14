@@ -44,6 +44,10 @@ class Validar(unittest.TestCase):
         c = self.v({"id": "trabalho", "cli": "claude-code", "metodo": "assinatura", "maquina": "pc"})
         self.assertEqual((c["forma"], c["tipo"], c["pasta"]), ("login", "login", ".vvbuilder/contas/trabalho"))
 
+        # A tela manda de volta a lista que leu (com a "forma" gravada): a forma é recalculada pelo catálogo.
+        de_novo = self.v({**c, "forma": "direto"})
+        self.assertEqual(de_novo["forma"], "login")
+
     def test_conta_direta_guarda_so_os_campos(self):
         c = self.v({"id": "aws", "cli": "claude-code", "metodo": "bedrock", "config": {"AWS_REGION": " us-east-1 ", "ANTHROPIC_MODEL": ""}})
         self.assertEqual((c["forma"], c["tipo"], c["config"]), ("direto", "chave", {"AWS_REGION": "us-east-1"}))

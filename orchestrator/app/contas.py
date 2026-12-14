@@ -49,7 +49,7 @@ _cache: dict = {}
 
 # ------------------------------------------------------------------ validar
 
-CAMPOS = ("id", "tipo", "cli", "metodo", "config", "provedor", "chave", "maquina", "pasta", "paralelo", "etiquetas", "nome")
+CAMPOS = ("id", "tipo", "cli", "metodo", "forma", "config", "provedor", "chave", "maquina", "pasta", "paralelo", "etiquetas", "nome")
 VAR = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
 
 
