@@ -1,0 +1,16 @@
+openbackend 1 get_caixa
+
+flow vvbuilder.get_caixa "Get Caixa" extends=vvbuilder order=265
+  node request "Request" type=request request={"method":"GET","url":"/api/central/caixa","query":{"desde":"0"}}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/central/caixa" hash=5c97ac0e10aef35f operationId=get_caixa
+  scenario vazia "Sem frente que escreveu para a central, a caixa vem vazia"
+    assert target=status operator=equals expected=200
+    assert target=body operator=equals expected=[]
+  scenario desde-invalido "desde negativo é recusado"
+    overrides
+      query desde="-1"
+    assert target=status operator=equals expected=422
