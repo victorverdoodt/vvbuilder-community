@@ -5,7 +5,11 @@
   "descricao": "A CLI do OpenCode como agente do VVBuilder, com qualquer provedor.",
   "instalar": {
     "npm": "opencode-ai",
-    "versao": "1.19.0"
+    "versao": "1.19.0",
+    "limpar": [
+      "node_modules/opencode-*"
+    ],
+    "nota": "O opencode-ai baixa o binário de cada variante da arquitetura (~180 MB cada) e o postinstall liga o escolhido em bin/opencode.exe (link físico): as cópias em node_modules/opencode-* saem depois dele."
   },
   "clis": {
     "opencode": {

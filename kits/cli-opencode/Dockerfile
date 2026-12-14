@@ -6,12 +6,9 @@ ARG KIT=nao
 
 FROM base AS kit-sim
 USER root
-ARG OPENCODE_VERSION=1.19.0
-RUN npm install -g --no-audit --no-fund opencode-ai@${OPENCODE_VERSION} \
- && opencode --version \
- && rm -rf /usr/local/lib/node_modules/opencode-ai/node_modules/opencode-* \
- && npm cache clean --force && rm -rf /root/.cache /root/.npm /tmp/*
-COPY kits/cli-opencode/kit.json /opt/vvbuilder-kits/cli-opencode/kit.json
+# O pacote e a versão vêm do kit.json (instalar.npm e instalar.versao); o instalador vem na imagem do worker.
+COPY kits/cli-opencode/kit.json /tmp/kit/kit.json
+RUN node /opt/vvbuilder/instalar_cli.mjs /tmp/kit && rm -rf /tmp/kit /root/.cache /root/.npm
 USER worker
 
 FROM base AS kit-nao
