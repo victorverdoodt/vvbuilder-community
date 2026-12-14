@@ -27,7 +27,10 @@ GEMINI_CONTEXT_FILES = ["AGENTS.md", "CLAUDE.md", "GEMINI.md"]
 # Claude Code: só a fonte "user" (a conta: settings.json, skills, agentes, plugins, ganchos, CLAUDE.md da pessoa); sem a
 # "project", o .mcp.json e o .claude/ do repositório não carregam. O CLAUDE.md do repositório (com os @imports e o
 # .claude/rules) volta pelo --add-dir com a variável abaixo; a pasta própria entra como plugin (--plugin-dir).
-CLAUDE_ISOLADO = ["--setting-sources", "user"]
+# --exclude-dynamic-system-prompt-sections: a pasta, o ambiente e o git status saem do prompt de sistema para a primeira
+# mensagem, e o mesmo prefixo vale entre máquinas e jobs (W5 dos aprendizados do Claude Code; com --system-prompt, a CLI
+# ignora).
+CLAUDE_ISOLADO = ["--setting-sources", "user", "--exclude-dynamic-system-prompt-sections"]
 CLAUDE_ISOLADO_ENV = {"CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1"}
 # Codex: o --dangerously-bypass-approvals-and-sandbox confia a pasta e grava isso no config.toml da conta, e uma pasta
 # confiada carrega o .codex/config.toml do repositório (MCP, ganchos). Por isso o config.toml da conta não é lido

@@ -228,6 +228,8 @@ UM_A_UM: dict[str, Alvo] = {
     "fatos.py:BLOCO_MAX": _e("tokens do bloco de fatos nos passos que passaram de primeira (p75)"),
     "fatos.py:DO_PROJETO": _e("fatos citados pelo agente por passo (p95)"),
     "fila_sombra.py:ESFORCO_PADRAO_H": _e("duração mediana da task sem histórico do tipo"),
+    "largada.py:LARGADA_S": _e("tempo até o prefixo do primeiro passo do grupo estar em cache (leitura de cache do segundo)"),
+    "largada.py:CACHE_S": _e("vida do cache de prompt do provedor (5 min por padrão)"),
     "forja.py:CHARS_POR_TOKEN": _e("caracteres por token da saída, por modelo"),
     "forja.py:USD_POR_MTOK": _e("preço médio do milhão de tokens de entrada não cacheada pago"),
     "forja.py:CUSTO_FORJA": _e("V gasto para forjar e provar uma ferramenta"),

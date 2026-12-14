@@ -7,7 +7,7 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
-from . import agent_keys, ambiente, parada, benchmark, clients, contas, cotas, db, limites, drenagem, fatos, fila_sombra, github, gitlab_repo, leases, extensoes, notas_gerente, observability, projetos, provedor_worker, recursos, rodadas, roteador
+from . import agent_keys, ambiente, parada, benchmark, clients, contas, cotas, db, limites, drenagem, fatos, fila_sombra, github, gitlab_repo, largada, leases, extensoes, notas_gerente, observability, projetos, provedor_worker, recursos, rodadas, roteador
 
 
 router = APIRouter()
@@ -232,6 +232,7 @@ def claim(body: Claim, who: str | None = Depends(worker_auth)):
                          AND {recursos.sql_preferencia('j', 't')}
                          AND {recursos.sql_passo_da_arquitetura('t')}
                          AND {recursos.sql_worker_do_repo('r')}
+                         AND {largada.sql_solta('t', 'j')}
                          AND (t.step <> 'conversa' OR (SELECT count(*) FROM tasks tc WHERE tc.step = 'conversa' AND tc.status = 'running') < %s)
                        ORDER BY {ORDEM} FOR UPDATE OF t SKIP LOCKED LIMIT 1)
            RETURNING id, job_id, key, step, payload""", body.name, body.steps, body.steps, body.name, body.name, body.name, body.name, body.name, body.name, body.name, body.name, body.name,

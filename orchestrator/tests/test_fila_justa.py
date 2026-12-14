@@ -13,12 +13,17 @@ DB = os.environ.get("VVBUILDER_TEST_DB")
 if DB:
     os.environ["DATABASE_URL"] = DB
 
+from app import largada  # noqa: F401
 from app import api_worker, clients, db, diagnostico  # noqa: E402
 
 
 @unittest.skipUnless(DB, "defina VVBUILDER_TEST_DB com um Postgres vazio")
 class FilaJusta(unittest.TestCase):
     def setUp(self):
+        # A largada escalonada (largada.py) segura passos iguais de propósito; aqui a fila é a de antes.
+        p = mock.patch.object(largada, "LARGADA_S", 0)
+        p.start()
+        self.addCleanup(p.stop)
         if db.DATABASE_URL != DB or db.pool.closed:
             from psycopg.rows import dict_row
             from psycopg_pool import ConnectionPool
