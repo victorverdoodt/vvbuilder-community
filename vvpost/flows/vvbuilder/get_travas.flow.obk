@@ -1,0 +1,11 @@
+openbackend 1 get_travas
+
+flow vvbuilder.get_travas "Get Travas" description="O que vale para a central agora: frentes abertas e na hora, falhas seguidas, os tetos e o que fica com a pessoa." extends=vvbuilder order=263
+  node request "Request" type=request request={"method":"GET","url":"/api/central/travas"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/central/travas" hash=3f24b1d95ae79385 operationId=get_travas
+  scenario tetos "Os tetos da central e o disjuntor fechado num banco vazio"
+    assert target=status operator=equals expected=200
+    assert target=body.tetos.simultaneas operator=equals expected=4
+    assert target=body.disjuntor_aberto operator=equals expected=false

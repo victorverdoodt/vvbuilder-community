@@ -1,0 +1,10 @@
+openbackend 1 Tetos
+
+schema description="Os tetos que a pessoa grava; o que não vem fica como está. null volta ao padrão." title=Tetos type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"c362365ba2d2af35"}
+  properties
+    by default=painel maxLength=120 title=By type=string
+    disjuntor anyOf=[{"type":"integer"},{"type":"null"}] title=Disjuntor
+    padrao default=false title=Padrao type=boolean
+    por_hora anyOf=[{"type":"integer"},{"type":"null"}] title="Por Hora"
+    simultaneas anyOf=[{"type":"integer"},{"type":"null"}] title=Simultaneas
+    tentativas anyOf=[{"type":"integer"},{"type":"null"}] title=Tentativas

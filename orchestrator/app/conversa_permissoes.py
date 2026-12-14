@@ -28,7 +28,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from . import db
+from . import central, db
 from .api_worker import worker_auth
 
 router = APIRouter()
@@ -127,6 +127,7 @@ def esperar(job_id: int, pid: int, espera_s: float = ESPERA_S) -> dict:
 
 
 def decidir(job_id: int, pid: int, body: DecisaoInput) -> dict:
+    central.reservada("permissao", body.por)
     job = _job(job_id)
     row = db.one("SELECT ferramenta, estado FROM conversa_permissoes WHERE id = %s AND job_id = %s", pid, job_id)
     if row is None:
@@ -148,6 +149,7 @@ def liberar(job_id: int, body: LiberarInput) -> dict:
     """Liberar tudo: a conversa deixa de pedir aprovação até o fim (como uma aberta sem ela). O que espera a pessoa é
     aprovado agora; o turno em curso segue com o gancho, mas cada pedido novo volta aprovado na hora (pedir), e os turnos
     seguintes nem ligam a pergunta."""
+    central.reservada("liberar", body.por)
     job = _job(job_id)
     if not (job["ticket"] or {}).get("aprovar_ferramentas"):
         return {"liberada": True, "aprovadas": 0}

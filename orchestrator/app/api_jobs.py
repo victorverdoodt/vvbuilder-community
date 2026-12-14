@@ -10,7 +10,7 @@ from datetime import timezone
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from . import agent_keys, assumir, budget, cotas, db, diagnostico, extensoes, limites, esteira, metrics, observability, parada, passagem, projetos, replicas, roteador, saidas, tickets
+from . import agent_keys, assumir, budget, central, cotas, db, diagnostico, extensoes, limites, esteira, metrics, observability, parada, passagem, projetos, replicas, roteador, saidas, tickets
 from . import conducao, notas_diff
 from .api_worker import ORDEM
 
@@ -26,6 +26,8 @@ class JobInput(BaseModel):
     require_approval: bool | None = None
     # Modo de investigação (mecanismos.py): o REA e o kit de PS1 no agente, só com modelo DeepSeek.
     investigacao: bool = False
+    # Quem abriu: "central" quando foi a central do VVPost (central.py: tetos e disjuntor só para ela).
+    origem: str | None = Field(default=None, max_length=120)
 
 
 class Decision(BaseModel):
@@ -71,14 +73,17 @@ def state():
 def create_job(body: JobInput):
     if db.one("SELECT 1 FROM repos WHERE name = %s", body.repo) is None:
         raise HTTPException(400, f"Repositório {body.repo} não está cadastrado.")
+    central.exigir_abrir(body.origem)
     s = esteira.regras(body.repo)
     agent = body.agent or esteira.agente_padrao(body.repo, s)
     max_fixes = s["max_fixes"] if body.max_fixes is None else body.max_fixes
     approval = s["require_approval"] if body.require_approval is None else body.require_approval
-    job = db.one("INSERT INTO jobs (title, issue, repo, agent, max_fixes, require_approval, ticket) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
-                 body.title, body.issue, body.repo, agent, max_fixes, approval, db.j({"investigacao": True}) if body.investigacao else None)
+    origem = central.origem_de(body.origem)
+    job = db.one("INSERT INTO jobs (title, issue, repo, agent, max_fixes, require_approval, ticket, origem) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+                 body.title, body.issue, body.repo, agent, max_fixes, approval, db.j({"investigacao": True}) if body.investigacao else None, origem)
     assert job is not None
-    db.event(job["id"], "info", f"Job criado no painel: {body.title} ({body.repo}, agente {agent})" + (", no modo de investigação" if body.investigacao else ""))
+    db.event(job["id"], "info", f"Job criado {'pela central do VVPost' if origem else 'no painel'}: {body.title} ({body.repo}, agente {agent})"
+             + (", no modo de investigação" if body.investigacao else ""))
     conducao.start(job["id"], None)
     return {"id": job["id"]}
 
@@ -387,11 +392,20 @@ class RetryInput(BaseModel):
     # Correções a mais para o job que parou nos gates sem correções (o max_fixes é gravado na criação do job): ele volta no
     # Fixer, com o código e a sessão dele, em vez de rodar os mesmos gates de novo (DW3, 05/11: mais 1 correção no 421).
     mais_fixes: int = Field(default=0, ge=0, le=10)
+    # "central" quando quem põe de volta é a central do VVPost: conta o teto de tentativas e não reabre o disjuntor da cadeia.
+    by: str = Field(default="painel", max_length=120)
 
 
 @router.post("/api/jobs/{job_id}/retry")
 def retry(job_id: int, body: RetryInput | None = None):
-    """O Retomar do painel: é a pessoa, então também reabre o disjuntor da cadeia do job (parada.py)."""
+    """O Retomar do painel: é a pessoa, então também reabre o disjuntor da cadeia do job (parada.py). A central do VVPost
+    não é a pessoa: tem teto de tentativas (central.py) e não reabre disjuntor nenhum."""
+    if body and central.e_central(body.by):
+        central.exigir_retomar(job_id, body.by)
+        if d := parada.aberto(job_id):
+            raise HTTPException(409, f"O disjuntor da cadeia {d['cadeia']} está aberto ({d['falhas']} falhas de início em {d['key']}): "
+                                     "só uma pessoa reabre.")
+        return _retomar(job_id, body)
     return _retomar(job_id, body, pessoa=True)
 
 

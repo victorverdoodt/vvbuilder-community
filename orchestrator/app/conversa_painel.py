@@ -35,7 +35,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from . import conversa_anexos, conversa_permissoes, db, esteira, replicas, roteador
+from . import central, conversa_anexos, conversa_permissoes, db, esteira, replicas, roteador
 
 router = APIRouter()
 
@@ -128,16 +128,18 @@ def _conversa(job_id: int) -> dict:
 def criar(body: ConversaInput) -> dict:
     if db.one("SELECT 1 FROM repos WHERE name = %s", body.repo) is None:
         raise HTTPException(400, f"Repositório {body.repo} não está cadastrado.")
+    central.exigir_abrir(body.por)
     agente = body.agente or esteira.agente_padrao(body.repo)
     if body.anexos and not body.mensagem.strip():
         raise HTTPException(400, "Anexo vai junto de uma mensagem.")
     conversa_anexos.validar(body.anexos)
     primeira = body.mensagem.strip().splitlines()[0][:80] if body.mensagem.strip() else ""
     titulo = body.titulo.strip() or primeira or f"Conversa em {body.repo}"
-    job = db.one("""INSERT INTO jobs (title, issue, repo, agent, max_fixes, require_approval, status, ticket)
-                    VALUES (%s, %s, %s, %s, 0, true, 'conversa', %s) RETURNING id""",
+    job = db.one("""INSERT INTO jobs (title, issue, repo, agent, max_fixes, require_approval, status, ticket, origem)
+                    VALUES (%s, %s, %s, %s, 0, true, 'conversa', %s, %s) RETURNING id""",
                  f"[conversa] {titulo}"[:200], "(conversa do painel)", body.repo, agente,
-                 db.j({"kind": KIND, "modo": body.modo, "por": body.por, **({"aprovar_ferramentas": True} if body.aprovar_ferramentas else {})}))
+                 db.j({"kind": KIND, "modo": body.modo, "por": body.por, **({"aprovar_ferramentas": True} if body.aprovar_ferramentas else {})}),
+                 central.origem_de(body.por))
     assert job is not None
     db.event(job["id"], "info", f"Conversa aberta no painel por {body.por} ({body.repo}, agente {agente}, modo {body.modo}"
              + (", aprovando cada ferramenta" if body.aprovar_ferramentas else "") + ").")

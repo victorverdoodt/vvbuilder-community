@@ -1,0 +1,19 @@
+openbackend 1 put_travas
+
+flow vvbuilder.put_travas "Put Travas" extends=vvbuilder order=264
+  description |
+    A pessoa ajusta os tetos da central (painel ou `vvpost vvbuilder travas`); padrao: true volta todos ao padrão. A
+    central não mexe nos próprios tetos: 403.
+  node request "Request" type=request
+    request method=PUT url=/api/central/travas
+      body by=painel disjuntor=0 padrao=false por_hora=0 simultaneas=0 tentativas=0
+      bodySchema: Tetos
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="PUT /api/central/travas" hash=a3644688f63d0e58 operationId=put_travas
+  scenario central_nao_ajusta "A central não mexe nos próprios tetos: 403"
+    overrides
+      body by=central simultaneas=30
+    assert target=status operator=equals expected=403
