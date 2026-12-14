@@ -2,15 +2,15 @@
 
 É a primeira extensão que usa os pontos do motor de ponta a ponta: a seção `oraculo` do vvbuilder.json, a rota /oraculo do
 portão, o MCP oraculo no passo cujo projeto o tem no ar, a conta do passo no resultado, o esquecer, o recolher e o estado
-para a carga. O serviço em si continua em oraculo.py; o plano é ele sair do motor para a ferramenta `re` (o kit de PS1 a
-estende), com este mesmo registro.
+para a carga. As rotas (oraculo_servico.py) rodam no serviço do projeto (servico_projeto.py), que o motor sobe sem saber
+o que há nele; o plano é o oráculo sair do motor para a ferramenta `re` (o kit de PS1 a estende), com este mesmo registro.
 """
 
 from __future__ import annotations
 
 import os
 
-from . import extensoes, preparo
+from . import extensoes, preparo, servico_projeto
 
 SERVIDOR = {
     "command": "python3",
@@ -80,10 +80,17 @@ def config(inner: dict) -> dict | None:
     return ((inner.get("_preparo") or {}).get("extras") or {}).get("oraculo")
 
 
+def versao(cfg: dict, repo: str) -> str:
+    """A geração do preparo do Ghidra: um preparo novo recria o serviço."""
+    g = ((cfg.get("oraculo") or {}).get("ghidra") or {}).get("preparo") or "ghidra"
+    link = os.path.join(servico_projeto.DATA, preparo.sub_pronto(repo), g)
+    return os.readlink(link) if os.path.islink(link) else ""
+
+
 def antes(task: dict, inner: dict, log) -> bool:
     """De pé antes do passo de agente, e o MCP oraculo entra na lista dele."""
-    from . import oraculo
-    if task.get("step") in preparo.PASSOS_AGENTE and inner.get("_preparo") and oraculo.garantir(task, config(inner), log):
+    if (task.get("step") in preparo.PASSOS_AGENTE and inner.get("_preparo") and config(inner)
+            and servico_projeto.garantir(task, servico_projeto.config(inner), log)):
         inner["_oraculo"] = True
         return True
     return False
@@ -98,10 +105,11 @@ def no_passo(task: dict) -> dict:
 
 
 def depois(task: dict, inner: dict, result, log):
-    from . import oraculo
     if not (task.get("job") or {}).get("id"):
         return result
-    conta = oraculo.resumo_do_job(int(task["job"]["id"]))
+    conta = servico_projeto.resumo_do_job(int(task["job"]["id"]))
+    if conta is not None:
+        conta = {"ghidra": 0, "rodar": 0, **conta}
     if conta is None and inner.get("_oraculo"):
         # Ligado e sem nenhuma consulta: também vai no resultado, para o painel e o jobs.csv contarem os passos que o ignoraram.
         conta = {"ghidra": 0, "rodar": 0, "segundos": 0.0}
@@ -113,26 +121,11 @@ def depois(task: dict, inner: dict, result, log):
 
 
 def atender(job: int, rota: str, corpo: bytes, _metodo: str):
-    from . import oraculo
-    return oraculo.atender(job, rota, corpo)
+    return servico_projeto.atender(job, rota, corpo)
 
 
-def _esquecer(job_id: int) -> None:
-    from . import oraculo
-    oraculo.esquecer(job_id)
-
-
-def _recolher(rodando: bool = True, drenando: bool = False) -> None:
-    from . import oraculo
-    oraculo.recolher(rodando=rodando, drenando=drenando)
-
-
-def _estado() -> dict:
-    from . import oraculo
-    return oraculo.estado()
-
-
-# Sempre registrado: com VVBUILDER_ORACULO=0, oraculo.garantir não sobe o serviço e o MCP não entra.
+# Sempre registrado: com VVBUILDER_ORACULO=0, servico_projeto.garantir não sobe o serviço e o MCP não entra. O esquecer,
+# o recolher e o estado do serviço são do motor (main.py), não desta extensão.
 extensoes.catalogo["oraculo"] = SERVIDOR
 extensoes.secoes["oraculo"] = validar
 extensoes.rotas["oraculo"] = atender
@@ -140,6 +133,9 @@ extensoes.ambiente["VVBUILDER_ORACULO_URL"] = "oraculo"
 extensoes.antes_do_passo.append(antes)
 extensoes.mcps_do_passo.append(no_passo)
 extensoes.depois_do_passo.append(depois)
-extensoes.ao_esquecer.append(_esquecer)
-extensoes.ao_recolher.append(_recolher)
-extensoes.estados["oraculo"] = _estado
+extensoes.servico_config["oraculo"] = config
+extensoes.servico_modulos.append(("vvbuilder_worker.oraculo_servico", extensoes.importando))
+extensoes.servico_rotas.update({"ghidra": {}, "recomp": {}, "rodar": {},
+                                "explorar": {"exige": "explorador",
+                                             "recusa": "o explorador não está ligado neste projeto (esteira nova explorador)"}})
+extensoes.servico_versao.append(versao)

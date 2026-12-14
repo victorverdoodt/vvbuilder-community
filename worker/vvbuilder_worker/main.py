@@ -26,7 +26,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import agent_keys, agente_remoto, ajuste, vagas_conversa, audio, autenticacao, clis, cache_gates, canal, carga, codigo, conexao, disco, drenagem, ext_oraculo, extensoes, gateway, limites, login_cli, machine, mcps, notas_gerente, observe, oraculo, passo_conversa, ponte, preparo, repo_vvpost, rodada, sandbox, segredos_vvpost, steps, visao
+from . import agent_keys, agente_remoto, ajuste, vagas_conversa, audio, autenticacao, clis, cache_gates, canal, carga, codigo, conexao, disco, drenagem, extensoes, gateway, limites, login_cli, machine, mcps, notas_gerente, observe, passo_conversa, ponte, preparo, repo_vvpost, rodada, sandbox, segredos_vvpost, servico_projeto, steps, visao
 from .agents import capabilities
 from .util import Cancelled, HttpError, Pausado, TaskLog, arquivo_de_pausa, http_json, onde_falhou, use_cloud, use_job, use_retomada, watch_cancel, watch_pause
 
@@ -270,7 +270,7 @@ def execute(task: dict) -> None:
             if extensoes.no_antes_do_passo(task, inner, log):
                 inner["_mcps"] = mcps.do_passo(inner)
             # Os MCPs que o núcleo pôs no serviço do projeto (um para N jobs): registrados lá antes do passo.
-            if step in preparo.PASSOS_AGENTE and (no_servico := oraculo.servir(task, ext_oraculo.config(inner), log)):
+            if step in preparo.PASSOS_AGENTE and (no_servico := servico_projeto.servir(task, servico_projeto.config(inner), log)):
                 inner["_servico"] = no_servico
             # Com o contêiner do agente (agente_remoto.py), o kit do problema vem pelo MCP kit (mcps.do_passo).
             if step in preparo.PASSOS_AGENTE and agente_remoto.ligado(task["repo"]["name"]):

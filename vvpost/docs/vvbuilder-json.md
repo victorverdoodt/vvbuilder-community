@@ -176,7 +176,7 @@ leitura: o grupo de teste copia para uma pasta gravável, ou aponta a build para
 ### Oráculo de projeto: o Ghidra e o jogo fora do sandbox do agente
 
 Com o preparo do Ghidra pronto, o repositório liga o oráculo no `vvbuilder.json` da principal
-(`worker/vvbuilder_worker/oraculo.py`):
+(`worker/vvbuilder_worker/ext_oraculo.py`):
 
 ```json
 "oraculo": {
@@ -186,7 +186,7 @@ Com o preparo do Ghidra pronto, o repositório liga o oráculo no `vvbuilder.jso
 ```
 
 No primeiro passo de agente de um item de projeto, o worker sobe um contêiner por projeto, nesta máquina
-(`oraculo_servico.py`, com a imagem do worker). Ele fica numa rede interna só dele e do portão, sem rota para fora. Tem:
+(o serviço do projeto, `servico_projeto.py`, com as rotas de `oraculo_servico.py` e a imagem do worker). Ele fica numa rede interna só dele e do portão, sem rota para fora. Tem:
 
 - o preparo, a ROM e a BIOS só leitura;
 - o caderno do projeto, onde estão os save states dos itens;

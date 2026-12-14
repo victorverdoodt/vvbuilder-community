@@ -1,5 +1,5 @@
-"""O oráculo de projeto: o serviço (oraculo_servico.py) com um emulador e um Ghidra de mentira, o worker que o sobe e
-repassa (oraculo.py), o portão (/oraculo/<token>) e o MCP oraculo. De ponta a ponta: o MCP pergunta, o portão confere o
+"""O oráculo de projeto: as rotas (oraculo_servico.py) no serviço do projeto (servico_projeto_srv.py) com um emulador e
+um Ghidra de mentira, o worker que o sobe e repassa (servico_projeto.py), o portão (/oraculo/<token>) e o MCP oraculo. De ponta a ponta: o MCP pergunta, o portão confere o
 token, o worker põe o item do job e o serviço responde.
 
     cd worker && python3 -m unittest discover tests
@@ -17,7 +17,8 @@ import unittest
 import urllib.request
 from unittest import mock
 
-from vvbuilder_worker import gateway, manifest, mcps, oraculo, oraculo_mcp, oraculo_servico as servico, sandbox, steps
+from vvbuilder_worker import gateway, manifest, mcps, oraculo_mcp, oraculo_servico as servico, sandbox, steps
+from vvbuilder_worker import servico_projeto as oraculo, servico_projeto_srv as srv
 from vvbuilder_worker import ext_oraculo
 
 EMULADOR = r'''#!/usr/bin/env python3
@@ -70,7 +71,14 @@ class Servico(unittest.TestCase):
         open(os.path.join(d, "cadernos", "item-4", "states", "cena3.sstate"), "wb").write(b"x")
         config = {"ghidra": {"preparo": "ghidra", "pasta": "proj", "projeto": "DW3", "programa": "SLUS"},
                   "emulador": {"bios": "bios.bin", "iso": "dw3.cue"}}
-        for nome, valor in (("CHAVE", "segredo"), ("CONFIG", config), ("RAIZ", os.path.join(d, "oraculo")),
+        for alvo, nome, valor in ((srv, "CHAVE", "segredo"), (srv, "RAIZ", os.path.join(d, "oraculo"))):
+            p = mock.patch.object(alvo, nome, valor)
+            p.start()
+            self.addCleanup(p.stop)
+        p = mock.patch.dict(srv.ROTAS, servico.ROTAS)
+        p.start()
+        self.addCleanup(p.stop)
+        for nome, valor in (("CONFIG", config), ("RAIZ", os.path.join(d, "oraculo")),
                             ("CADERNOS", os.path.join(d, "cadernos")), ("PREPARO", os.path.join(d, "preparo")),
                             ("ENTRADA", os.path.join(d, "entrada")), ("EMULADOR", executavel(d, "pcsx", EMULADOR)),
                             ("HEADLESS", executavel(d, "headless", HEADLESS))):
@@ -78,7 +86,7 @@ class Servico(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         os.makedirs(os.path.join(d, "oraculo", "tmp"))
-        self.srv = servico.ThreadingHTTPServer(("127.0.0.1", 0), servico.Atendente)
+        self.srv = srv.ThreadingHTTPServer(("127.0.0.1", 0), srv.Atendente)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.addCleanup(self.srv.shutdown)
         self.porta = self.srv.server_address[1]
@@ -162,7 +170,7 @@ class Servico(unittest.TestCase):
 
 
 class DePontaAPonta(Servico):
-    """O MCP no sandbox → o portão → o worker (oraculo.atender) → o serviço."""
+    """O MCP no sandbox → o portão → o worker (servico_projeto.atender) → o serviço."""
 
     def test_mcp_portao_worker_servico(self):
         gw = gateway.ThreadingHTTPServer(("127.0.0.1", 0), gateway.Handler)
@@ -202,7 +210,7 @@ class DePontaAPonta(Servico):
 
 class Worker(unittest.TestCase):
     TASK = {"job": {"id": 77}, "repo": {"name": "dw3"}, "projeto": {"id": 7, "item": "4"}}
-    CONFIG = {"ghidra": {"preparo": "ghidra", "projeto": "DW3"}}
+    CONFIG = {"oraculo": {"ghidra": {"preparo": "ghidra", "projeto": "DW3"}}}
 
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -233,7 +241,8 @@ class Worker(unittest.TestCase):
         args = " ".join(run)
         self.assertIn("src=/host/cadernos/projeto-7,dst=/cadernos", args)
         self.assertIn("dst=/entrada,readonly", args)
-        self.assertIn("vvbuilder_worker.oraculo_servico", args)
+        self.assertIn("vvbuilder_worker.servico_projeto_srv", args)
+        self.assertIn("-e SERVICO_MODULOS=vvbuilder_worker.oraculo_servico", args)
         self.assertIn("--cap-drop ALL", args)
         # O rootfs é só leitura e o Java ignora o HOME: a configuração do Ghidra vai para a pasta gravável do oráculo.
         self.assertIn("-e XDG_CONFIG_HOME=/oraculo/home/.config", args)
