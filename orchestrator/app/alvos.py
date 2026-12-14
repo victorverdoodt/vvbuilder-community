@@ -73,6 +73,7 @@ ENGENHARIA = {
     "contas.py": "CACHE_S JANELAS MAX_CONTAS MAX_COTAS",
     "autenticacao.py": "DIAS",
     "conversa_painel.py": "TURNO_TIMEOUT_S HISTORICO_MAX MENSAGEM_MAX PEDIDO_MAX",
+    "conversa_verificar.py": "TRECHO_MAX ACHADOS_MAX",
     "cotas.py": "COTA_AVISO_H",
     "decisoes.py": "TICK_S",
     "decisoes_ao_vivo.py": "TICK_S PING_S FEED",

@@ -76,3 +76,15 @@ O que ele mexer no repositório é desfeito: o diff entregue é só o do impleme
   entra no teto de gasto e de turnos.
 - **Fora da esteira**: `reviewbench/` empacota o Revisor como agente do ReviewBench, o benchmark aberto de revisão
   de código do GitHub, para medir o recall dele em PRs reais.
+
+### Gates e Revisor dentro da conversa
+
+A conversa em modo edição muda a pasta de turno em turno, e a pessoa pode conferir antes de virar execução:
+`POST /api/conversas/{id}/verificar` (`orchestrator/app/conversa_verificar.py`; no VVPost, **Rodar os gates** e
+**Gates e Revisor** no balão da conversa) roda o passo `gates` do `vvbuilder.json` na pasta da conversa, na máquina que
+a tem, e, com `"revisor": true`, o Revisor de sempre (`reviewer_agent`, o roteador, `off` desliga) com o que a pessoa
+pediu na conversa no lugar da issue. Nada muda na pasta, nada vai ao Fixer e o painel Git do VVPost não recebe prévia,
+que é da aprovação de uma execução. O resultado volta como uma mensagem `verificacao` (cada gate, o começo da saída do
+que falhou com o log inteiro em `.vvbuilder/gates/`, o veredito e os achados), que o agente lê no turno seguinte e
+que vai no pedido do Virar job. O turno de verificação ocupa a conversa como um turno do agente (409 com um rodando) e
+volta depois de um reinício do orquestrador. A conversa em modo leitura não tem o que verificar (400).

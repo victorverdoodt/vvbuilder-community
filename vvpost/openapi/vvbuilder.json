@@ -4052,6 +4052,23 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "VerificarInput": {
+        "properties": {
+          "por": {
+            "default": "painel",
+            "maxLength": 120,
+            "title": "Por",
+            "type": "string"
+          },
+          "revisor": {
+            "default": false,
+            "title": "Revisor",
+            "type": "boolean"
+          }
+        },
+        "title": "VerificarInput",
+        "type": "object"
+      },
       "VirarJobInput": {
         "properties": {
           "agente": {
@@ -6610,6 +6627,61 @@
           }
         },
         "summary": "Post Mensagem"
+      }
+    },
+    "/api/conversas/{job_id}/verificar": {
+      "post": {
+        "description": "Roda os gates do repositório e, com revisor, o Revisor na pasta da conversa em modo edição, sem virar job; o\nresultado volta como mensagem da conversa.",
+        "operationId": "post_verificar",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/VerificarInput"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Verificar"
       }
     },
     "/api/conversas/{job_id}/virar-job": {

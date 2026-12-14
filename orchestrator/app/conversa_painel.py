@@ -19,6 +19,7 @@ virou job) e "cancelled" (cancelada no meio de um turno).
     POST /api/conversas/{id}/mensagens  manda a próxima mensagem (409 com um turno rodando)
     POST /api/conversas/{id}/encerrar   fecha (com um turno rodando, cancela o turno)
     GET  /api/conversas/{id}/diff       o patch do que a conversa mudou (o checkpoint do último turno)
+    POST /api/conversas/{id}/verificar  roda os gates e, se pedido, o Revisor na pasta da conversa (conversa_verificar.py)
     POST /api/conversas/{id}/virar-job  leva a conversa e o diff para a esteira: um job normal, que começa da pasta dela
 
 Virar job: o job novo nasce com o checkpoint da conversa (leases.py: a base e o patch do último turno), e o worker que
@@ -152,9 +153,10 @@ def retomar(job_id: int) -> None:
 def historico(job_id: int, antes_de: int) -> str:
     """As mensagens anteriores ao turno, das mais novas para trás até HISTORICO_MAX, em ordem."""
     linhas, total = [], 0
-    for m in db.q("SELECT turno, autor, texto FROM conversa_mensagens WHERE job_id = %s AND turno < %s AND autor IN ('pessoa', 'agente') "
-                  "ORDER BY id DESC", job_id, antes_de):
-        bloco = f"[{'Pessoa' if m['autor'] == 'pessoa' else 'Você'}, turno {m['turno']}]\n{m['texto']}"
+    quem = {"pessoa": "Pessoa", "agente": "Você", "verificacao": "Verificação pedida pela pessoa: gates e Revisor"}
+    for m in db.q("SELECT turno, autor, texto FROM conversa_mensagens WHERE job_id = %s AND turno < %s "
+                  "AND autor IN ('pessoa', 'agente', 'verificacao') ORDER BY id DESC", job_id, antes_de):
+        bloco = f"[{quem[m['autor']]}, turno {m['turno']}]\n{m['texto']}"
         if total + len(bloco) > HISTORICO_MAX:
             linhas.append("[... mensagens mais antigas de fora ...]")
             break
@@ -178,13 +180,18 @@ def rodar(job_id: int) -> None:
     from .graph import Cancelled, StepFailed, dispatch
 
     job = _conversa(job_id)
-    pendente = db.one("SELECT turno, texto FROM conversa_mensagens WHERE job_id = %s AND autor = 'pessoa' "
+    pendente = db.one("SELECT turno, texto, info FROM conversa_mensagens WHERE job_id = %s AND autor = 'pessoa' "
                       "AND NOT EXISTS (SELECT 1 FROM conversa_mensagens r WHERE r.job_id = conversa_mensagens.job_id "
                       "AND r.turno = conversa_mensagens.turno AND r.autor <> 'pessoa') ORDER BY turno DESC LIMIT 1", job_id)
     if pendente is None:
         db.set_job(job_id, status="conversa", current_step=None)
         return
     n, texto = pendente["turno"], pendente["texto"]
+    if isinstance((pendente.get("info") or {}).get("verificar"), dict):
+        # O turno de verificação (conversa_verificar.py): os gates e o Revisor, sem o agente da conversa.
+        from . import conversa_verificar
+        conversa_verificar.rodar(job, n, pendente["info"]["verificar"])
+        return
     result = job["result"] or {}
     sessao = result.get("sessao") or None
     novo, completo = prompts(job, n, texto)
@@ -255,13 +262,19 @@ PEDIDO_MAX = 18_000
 
 
 def pedido_da_conversa(job_id: int, diff_stat: str) -> str:
-    msgs = db.q("SELECT turno, autor, texto FROM conversa_mensagens WHERE job_id = %s AND autor IN ('pessoa', 'agente') ORDER BY id", job_id)
-    pedidos = [f"- (turno {m['turno']}) {m['texto'].strip()}" for m in msgs if m["autor"] == "pessoa"]
+    msgs = db.q("SELECT turno, autor, texto, info FROM conversa_mensagens WHERE job_id = %s "
+                "AND autor IN ('pessoa', 'agente', 'verificacao') ORDER BY id", job_id)
+    pedidos = [f"- (turno {m['turno']}) {m['texto'].strip()}" for m in msgs
+               if m["autor"] == "pessoa" and not (m.get("info") or {}).get("verificar")]
     ultima = next((m["texto"].strip() for m in reversed(msgs) if m["autor"] == "agente"), "")
+    verificacao = next((m for m in reversed(msgs) if m["autor"] == "verificacao"), None)
     partes = [f"Pedido que nasceu de uma conversa no painel do VVBuilder (conversa #{job_id}).", "O que a pessoa pediu na conversa:",
               "\n".join(pedidos) or "(nada)"]
     if ultima:
         partes += ["A última resposta do agente na conversa:", ultima[-6000:]]
+    if verificacao is not None:
+        partes += [f"A última verificação na conversa (turno {verificacao['turno']}; a pasta pode ter mudado depois):",
+                   verificacao["texto"].strip()[-4000:]]
     if diff_stat.strip():
         partes += ["A pasta deste job já começa com o que a conversa mudou (revise, complete e teste; não refaça do zero):",
                    f"```\n{diff_stat.strip()}\n```"]
@@ -275,7 +288,7 @@ def virar_job(job_id: int, body: VirarJobInput) -> dict:
         raise HTTPException(409, "Espere o agente terminar o turno.")
     if (conv["result"] or {}).get("virou_job"):
         raise HTTPException(409, f"A conversa já virou o job #{conv['result']['virou_job']}.")
-    if not db.one("SELECT 1 FROM conversa_mensagens WHERE job_id = %s AND autor = 'pessoa'", job_id):
+    if not db.one("SELECT 1 FROM conversa_mensagens WHERE job_id = %s AND autor = 'pessoa' AND NOT info ? 'verificar'", job_id):
         raise HTTPException(400, "A conversa ainda não tem nenhum pedido.")
     s = esteira.regras(conv["repo"])
     agente = body.agente or conv["agent"]
