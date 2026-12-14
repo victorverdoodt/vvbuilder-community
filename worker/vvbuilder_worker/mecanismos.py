@@ -40,14 +40,18 @@ fica ligado, como era antes da chave existir, menos a investigação.
     canal        o MCP canal (canal_mcp.py): ler e escrever no canal do job, com anexos da pasta, pela rota /canal do
                  portão (orchestrator/app/canal.py). Desligado quando não vem
     canal_espera a pergunta com espera (canal_perguntar): o orquestrador decide (canal_espera.py), o worker não lê a chave
+    gate_stop    no Claude Code, o gancho Stop do Coder e do Fixer roda os grupos de teste ligados ao que o agente mudou e
+                 devolve a falha a ele, na mesma sessão (ganchos.py). Desligado quando não vem, até o braço provar
+    guarda_gancho  no Claude Code, a guarda nega a próxima ferramenta com a nota pelo PreToolUse em vez de parar e retomar
+                 a CLI (ganchos.py). Só com a guarda ligada. Desligado quando não vem
 """
 
 from __future__ import annotations
 
 NOMES = ("ferramentas", "mapa", "fatos", "guarda", "investigacao", "codigo", "verificar", "contexto", "navegador", "cobertura",
          "filtro_saida", "ferramentas_evidencia", "mcp_enxuto", "web", "fix_delta", "enxuto_ponte", "midia", "audio",
-         "sob_demanda")
-DESLIGADOS = ("investigacao", "codigo", "verificar", "contexto", "navegador", "cobertura", "filtro_saida", "ferramentas_evidencia",
+         "sob_demanda", "gate_stop", "guarda_gancho")
+DESLIGADOS = ("gate_stop", "guarda_gancho", "investigacao", "codigo", "verificar", "contexto", "navegador", "cobertura", "filtro_saida", "ferramentas_evidencia",
               "mcp_enxuto", "web", "midia", "audio")
 
 

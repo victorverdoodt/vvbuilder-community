@@ -9,7 +9,7 @@ import signal
 import subprocess
 from typing import Callable
 
-from . import caderno, ciclo_curto, conflito_gerente, entrada, manifest, mapa, mecanismos, notas_gerente, passagem, rodada, simulated, steps, trechos
+from . import caderno, ciclo_curto, conflito_gerente, ganchos, entrada, manifest, mapa, mecanismos, notas_gerente, passagem, rodada, simulated, steps, trechos
 
 
 def last_json(text: str, field: str = "bug") -> dict:
@@ -165,6 +165,8 @@ def step_code(task: dict, log: steps.Log, upload: Callable[[str, str, str], None
             if mecanismos.ligado(task, "fix_delta") and (delta := delta_da_retomada(task, repo, prompt, bloco_passagem)):
                 log(f"[worker] na sessão retomada, só o que é novo: {len(delta) // 1024} KB no lugar de {len(prompt) // 1024} KB")
                 prompt, completo = delta, prompt
+        # Os ganchos do Claude Code (ganchos.py): o gate curto no Stop e a guarda no PreToolUse, com os mecanismos ligados.
+        token_ganchos = ganchos.ATIVOS.set(ganchos.do_passo(task, repo, _grupos(repo)))
         try:
             code, out = steps.run_agent(job["agent"], prompt, repo, steps.mcp_server(task, repo, log), log, model=job.get("model"), effort=job.get("esforco"), externos=steps.mcp_externos(task), limits=task.get("limits"),
                                   resume=resume, info=info, step=steps.tools_step(task), envelope=steps.envelope_step(task),
@@ -177,6 +179,7 @@ def step_code(task: dict, log: steps.Log, upload: Callable[[str, str, str], None
                                       resume=info.get("session") or resume, info=info, step=steps.tools_step(task), envelope=steps.envelope_step(task),
                                       **({"completo": completo + steps.RETOMADA} if completo else {}))
         finally:
+            ganchos.ATIVOS.reset(token_ganchos)
             # O caderno do item passa para a próxima tentativa, dando certo ou não: confere o tamanho e manda as notas.
             caderno.podar(caderno.local(task), log)
             caderno.enviar(caderno.local(task), upload, log)
@@ -239,3 +242,11 @@ def restore_gate_files(repo: str, log: steps.Log, criar: bool = False) -> list[s
     if reverted:
         log(f"[worker] o agente mudou arquivos dos gates, que ele não pode mudar; revertido: {', '.join(reverted)}")
     return reverted
+
+
+def _grupos(repo: str) -> list[dict]:
+    """Os test.grupos do vvbuilder.json para o gate curto; o manifesto inválido aparece nos gates, aqui fica sem eles."""
+    try:
+        return manifest.load(repo).grupos
+    except Exception:  # noqa: BLE001
+        return []

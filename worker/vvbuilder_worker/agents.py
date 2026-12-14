@@ -17,7 +17,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
-from . import adaptadores, agente_parado, clis, agente_remoto, argumento, fatos, guarda, login_cli, mcps, modelos_cli, nota_viva, notas_gerente, observe, passagem, ponte_mcp
+from . import adaptadores, agente_parado, clis, agente_remoto, argumento, fatos, ganchos, guarda, login_cli, mcps, modelos_cli, nota_viva, notas_gerente, observe, passagem, ponte_mcp
 from .util import Cancelled, LimitReached, Pausado, Recusado, cancelled, pausa_pedida, run, tomar_retomada
 
 HOME = os.path.expanduser("~")
@@ -291,7 +291,8 @@ def _executar(agent_id: str, prompt: str, repo_dir: str, mcp: dict | None, log: 
         # O passo foi pausado para atualizar o worker: continua da sessão em que estava (a que não abre vira nova, abaixo).
         log(f"[worker] o passo foi pausado para atualizar o worker: retomando a sessão {pausada}")
         resume, prompt = pausada, RETOMADA_PAUSA
-    vigia = guarda.Guarda(None, envelope) if envelope is not None else None
+    # A guarda por gancho (ganchos.py, W3): no Claude Code com guarda_gancho, a nota vai ao PreToolUse em vez de parar a CLI.
+    vigia = guarda.Guarda(None, envelope, ganchos.arquivo_guarda(agent_id, repo_dir)) if envelope is not None else None
     # esteira nova nota_viva; o braço puro do SWE-bench (puro) roda sem nada da esteira.
     viva = nota_viva.Vigia() if notas_gerente.viva() and not puro else None
     while True:

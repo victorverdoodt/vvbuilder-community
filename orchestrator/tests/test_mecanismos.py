@@ -16,7 +16,7 @@ class Chaves(unittest.TestCase):
             return mecanismos.do_job({"id": 1, "repo": "r"}, ticket)
 
     def test_tudo_ligado_sem_regra_menos_a_investigacao_e_o_codigo(self):
-        self.assertEqual(self.do_job({}), {**dict.fromkeys(mecanismos.NOMES, True), "investigacao": False, "codigo": False, "verificar": False, "contexto": False, "navegador": False, "cobertura": False, "filtro_saida": False, "ferramentas_evidencia": False, "indice": False, "mcp_enxuto": False, "web": False, "midia": False, "audio": False, "passagem_literal": False, "canal": False})
+        self.assertEqual(self.do_job({}), {**dict.fromkeys(mecanismos.NOMES, True), "investigacao": False, "codigo": False, "verificar": False, "contexto": False, "navegador": False, "cobertura": False, "filtro_saida": False, "ferramentas_evidencia": False, "indice": False, "mcp_enxuto": False, "web": False, "midia": False, "audio": False, "passagem_literal": False, "canal": False, "gate_stop": False, "guarda_gancho": False})
 
     def test_codigo_liga_pela_regra_ou_pela_rodada(self):
         self.assertTrue(self.do_job({"mecanismos": {"codigo": True}})["codigo"])

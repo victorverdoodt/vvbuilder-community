@@ -13,7 +13,7 @@ import os
 from dataclasses import dataclass
 from typing import Callable
 
-from . import acp, agente_parado, config_cli, esquemas, ferramentas, gateway, login_cli, mcps, permissao
+from . import acp, agente_parado, config_cli, esquemas, ferramentas, ganchos, gateway, login_cli, mcps, permissao
 from .util import LimitReached, child_env
 
 HOME = os.path.expanduser("~")
@@ -103,8 +103,10 @@ def claude_code(c: Contexto) -> tuple[int, str, str]:
         cmd += ["--resume", c.resume]
     if sistema_de(c):  # substituir troca o prompt de código do Claude Code; anexar soma ao fim dele
         cmd += ["--system-prompt-file" if sistema_de(c)["modo"] == "substituir" else "--append-system-prompt-file", sistema_arquivo(c, "claude-code")]
-    if permissao.ativa():  # a conversa que aprova cada ferramenta: o gancho pergunta à pessoa antes do que muda algo
-        cmd += ["--settings", permissao.claude_settings()]
+    # Um --settings só: o gancho da conversa que aprova cada ferramenta (permissao) e os do Coder e do Fixer (ganchos.py:
+    # o gate curto no Stop e a guarda no PreToolUse).
+    if settings := ganchos.combinar(permissao.claude_settings() if permissao.ativa() else None, ganchos.claude_hooks(c.repo_dir)):
+        cmd += ["--settings", settings]
     if tools := ferramentas.claude_tools(c.step, bool(c.servers)):
         cmd += ["--tools", tools]
     if c.schema:

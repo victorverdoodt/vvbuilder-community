@@ -72,6 +72,12 @@ desliga, e é isso que separa o ganho de cada um. O worker lê a chave de cada p
     canal_espera a pergunta com espera do canal (canal_espera.py, fase 3): canal_perguntar(para, esperar) abre uma conversa
                  em modo leitura do papel que responde e devolve a resposta ao agente, até 2 por passo e 10 minutos. Só
                  vale com o "canal". Ligado por padrão (decisão 2); desligado, a pergunta fica assíncrona
+    gate_stop    no Claude Code, o gancho Stop do Coder e do Fixer roda os grupos de teste ligados ao que o agente mudou e
+                 devolve a falha a ele na mesma sessão, até 3 vezes, antes de existir uma rodada de Fixer (worker
+                 ganchos.py, W2 dos aprendizados do Claude Code). Desligado por padrão até o braço provar
+    guarda_gancho  no Claude Code, a guarda contra a espiral nega a próxima ferramenta com a nota pelo PreToolUse, dentro
+                 do turno, em vez de parar a CLI e retomar a sessão (worker ganchos.py, W3). Só com a guarda ligada.
+                 Desligado por padrão
 
 Tudo ligado por padrão, menos a investigação, o codigo, o verificar, o contexto, o navegador e a cobertura. As regras do painel e do repositório (regra "mecanismos": {"mapa": false}) desligam um deles;
 num job do benchmark, valem os da rodada (benchmark.RodadaInput.mecanismos), por cima das regras. O job criado no
@@ -90,11 +96,11 @@ router = APIRouter()
 
 NOMES = ("ferramentas", "mapa", "fatos", "guarda", "similares", "investigacao", "codigo", "verificar", "contexto", "navegador", "compactar", "cobertura",
          "filtro_saida", "ferramentas_evidencia", "indice", "mcp_enxuto", "web", "fix_delta", "enxuto_ponte", "midia", "audio",
-         "sob_demanda", "passagem_literal", "canal", "canal_espera")
+         "sob_demanda", "passagem_literal", "canal", "canal_espera", "gate_stop", "guarda_gancho")
 # O que liga só de propósito: o modo de investigação carrega o catálogo do REA em todo turno, e é para tarefa difícil; o
 # codigo, o verificar, o contexto e o navegador ainda não provaram no benchmark que pagam o que acrescentam.
 DESLIGADOS = ("investigacao", "codigo", "verificar", "contexto", "navegador", "cobertura", "filtro_saida", "ferramentas_evidencia",
-              "indice", "mcp_enxuto", "web", "midia", "audio", "passagem_literal", "canal")
+              "indice", "mcp_enxuto", "web", "midia", "audio", "passagem_literal", "canal", "gate_stop", "guarda_gancho")
 
 
 def padrao() -> dict[str, bool]:
