@@ -60,7 +60,21 @@ def _comando(raw: str) -> str:
     except ValueError:
         pass
     m = re.search(r'"command"\s*:\s*"((?:[^"\\]|\\.)*)', str(raw))
-    return m.group(1).encode().decode("unicode_escape", "ignore") if m else ""
+    return _texto_json(m.group(1)) if m else ""
+
+
+_LEITOR = json.JSONDecoder(strict=False)
+
+
+def _texto_json(corpo: str) -> str:
+    """O conteúdo de uma string JSON sem as aspas, talvez cortado no meio de um escape (\\u00): lido como JSON, que
+    mantém o UTF-8. O unicode_escape de antes lia cada byte como Latin-1 ("Reunião" virava "ReuniÃ£o", 14/12)."""
+    for corte in range(6):
+        try:
+            return _LEITOR.decode('"' + corpo[:len(corpo) - corte] + '"')
+        except ValueError:
+            continue
+    return re.sub(r"\\(.)", lambda e: {"n": "\n", "t": "\t", "r": "\r"}.get(e.group(1), e.group(1)), corpo)
 
 
 def forma(segmento: str) -> str:

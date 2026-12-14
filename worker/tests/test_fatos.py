@@ -75,3 +75,22 @@ class Observar(unittest.TestCase):
                   {"kind": "tool_use", "id": "b", "name": "Bash", "input": '{"command": "npm test"}'},
                   {"kind": "tool_result", "id": "b", "output": "ok", "error": False}]
         self.assertEqual([f["chave"] for f in fatos.observar(events)["confirma"]], ["forma:testes:pnpm test"])
+
+
+class ComandoCortado(unittest.TestCase):
+    """O input do tool_use passa por observe.clip (4000 caracteres) e chega cortado; o regex de reserva lia os escapes
+    com unicode_escape, que trata cada byte UTF-8 como Latin-1: "Reunião" virava "ReuniÃ£o" no balão (teste do zero,
+    14/12, heredoc de 4146 caracteres na passagem do Coder)."""
+
+    def test_regressao_acento_no_comando_cortado(self):
+        cmd = "cat > test/agenda.test.js <<'EOF'\nconst x = { titulo: 'Reunião de equipe', \"q\": 1 }\n" + "a" * 5000
+        cortado = json.dumps({"command": cmd}, ensure_ascii=False)[:4000] + " … (1200 caracteres omitidos) …"
+        self.assertRaises(ValueError, json.loads, cortado)
+        texto = fatos._comando(cortado)
+        self.assertIn("titulo: 'Reunião de equipe'", texto)
+        self.assertIn('"q": 1', texto)
+        self.assertTrue(texto.startswith("cat > test/agenda.test.js <<'EOF'\nconst"))
+
+    def test_corte_no_meio_de_um_escape(self):
+        self.assertEqual(fatos._comando('{"command": "echo \\u00e9 ok \\u00'), "echo é ok ")
+        self.assertEqual(fatos._comando('{"command": "echo a\\'), "echo a")
