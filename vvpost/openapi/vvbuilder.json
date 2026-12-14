@@ -3611,6 +3611,19 @@
             ],
             "title": "Auto Approve Score"
           },
+          "conversas_em_paralelo": {
+            "anyOf": [
+              {
+                "maximum": 20.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversas Em Paralelo"
+          },
           "default_agent": {
             "anyOf": [
               {

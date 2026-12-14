@@ -71,7 +71,16 @@ def heartbeat(body: Heartbeat, who: str | None = Depends(worker_auth)):
     ready = any(c.get("installed") and c.get("configured") and c.get("id") != "simulado" for c in body.capabilities)
     return {"ok": True, "handoffs": extensoes.entregas_pendentes(body.name) if ready or who is None else [],
             "agent_keys": agent_keys.for_worker(body.name), "repassar": agent_keys.a_repassar(body.name), "drenar": drenagem.drenando(body.name), "pausar": drenagem.pausando(body.name),
-            "encerrados": encerrados(body.sandboxes), "limpar_pastas": limpar_pastas(body.pastas), "contas": contas.para_worker(body.name)}
+            "encerrados": encerrados(body.sandboxes), "limpar_pastas": limpar_pastas(body.pastas), "contas": contas.para_worker(body.name),
+            "conversas_em_paralelo": conversas_em_paralelo()}
+
+
+def conversas_em_paralelo() -> int:
+    """Quantos turnos de conversa do painel rodam juntos (regra conversas_em_paralelo, PUT /api/settings)."""
+    try:
+        return max(1, int(db.settings().get("conversas_em_paralelo") or 3))
+    except (TypeError, ValueError):
+        return 3
 
 
 def encerrados(jobs: list[int]) -> list[int]:
@@ -223,10 +232,12 @@ def claim(body: Claim, who: str | None = Depends(worker_auth)):
                          AND {recursos.sql_preferencia('j', 't')}
                          AND {recursos.sql_passo_da_arquitetura('t')}
                          AND {recursos.sql_worker_do_repo('r')}
+                         AND (t.step <> 'conversa' OR (SELECT count(*) FROM tasks tc WHERE tc.step = 'conversa' AND tc.status = 'running') < %s)
                        ORDER BY {ORDEM} FOR UPDATE OF t SKIP LOCKED LIMIT 1)
            RETURNING id, job_id, key, step, payload""", body.name, body.steps, body.steps, body.name, body.name, body.name, body.name, body.name, body.name, body.name, body.name, body.name,
         *([body.name] if recursos.LEVES_PREFEREM else []), body.name, body.name,
-        body.name)  # o último: a conta do passo em provedor_worker.sql_pode (o worker que tem a pasta de login dela)
+        body.name,  # a conta do passo em provedor_worker.sql_pode (o worker que tem a pasta de login dela)
+        conversas_em_paralelo() if body.steps is None or "conversa" in body.steps else 10**6)
     if task is None:
         return Response(status_code=204)
     db.event(task["job_id"], "step", f"{task['key']}: pego por {body.name}", task["key"])
