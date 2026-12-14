@@ -1,0 +1,7 @@
+openbackend 1 listar_contas_metodos
+
+flow vvbuilder.listar_contas_metodos "Listar" description="As CLIs dos workers, com as formas de entrar de cada uma, para o assistente de nova conta do painel." extends=vvbuilder order=255
+  node request "Request" type=request request={"method":"GET","url":"/api/contas/metodos"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"} body={}
+    schema: {} json{"additionalProperties":true,"title":"Response Listar Api Contas Metodos Get"}
+  source operation="GET /api/contas/metodos" hash=059d89e5882dc2ca operationId=listar_contas_metodos

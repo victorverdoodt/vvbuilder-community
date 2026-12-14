@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from vvbuilder_worker import agents, mcps, mecanismos, observe, steps
+from vvbuilder_worker import adaptadores, agents, mcps, mecanismos, observe, steps
 
 REA = {"rea": mcps.CATALOGO["rea"]}
 VVPOST = {"command": "node", "args": ["mcp.js"], "env": {}}
@@ -117,7 +117,7 @@ class Clis(unittest.TestCase):
             return 0, ""
 
         with tempfile.TemporaryDirectory() as d, mock.patch.object(agents, "run", side_effect=run), \
-                mock.patch.object(agents, "HOME", d):
+                mock.patch.object(agents, "HOME", d), mock.patch.object(adaptadores, "HOME", d):
             os.makedirs(os.path.join(d, "repo"))
             agents.run_agent(agent_id, "faça", os.path.join(d, "repo"), mcp, lambda _: None, timeout=60, model=model, step="code",
                              externos=REA)
@@ -153,7 +153,7 @@ class Clis(unittest.TestCase):
             os.makedirs(os.path.join(d, ".gemini"))
             with open(os.path.join(d, ".gemini", "settings.json"), "w") as f:
                 json.dump({"mcpServers": {"rea": {"command": "rea"}, "outro": {"command": "o"}}}, f)
-            with mock.patch.object(agents, "run", return_value=(0, "")), mock.patch.object(agents, "HOME", d):
+            with mock.patch.object(agents, "run", return_value=(0, "")), mock.patch.object(agents, "HOME", d), mock.patch.object(adaptadores, "HOME", d):
                 os.makedirs(os.path.join(d, "repo"))
                 agents.run_agent("gemini", "faça", os.path.join(d, "repo"), VVPOST, lambda _: None, timeout=60, model="gemini-3-pro",
                                  externos=REA)

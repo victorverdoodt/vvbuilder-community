@@ -11,7 +11,7 @@ import time
 import unittest
 from unittest import mock
 
-from vvbuilder_worker import acp, agents, gateway, login_cli, sandbox
+from vvbuilder_worker import agents, clis, gateway, login_cli, sandbox
 from vvbuilder_worker.util import run
 
 SEGREDO = "sk-ant-oat01-sessao-de-teste-nao-pode-vazar"
@@ -77,9 +77,9 @@ class Login(unittest.TestCase):
             self.assertEqual(login_cli.capacidade("gemini")["pasta"], False)  # sem a pasta .gemini: falta o login
 
     def test_copilot_entra_como_agente_acp_no_login(self):
-        with mock.patch.dict(os.environ, {"WORKER_LOGIN_CLI": "acp-copilot", "WORKER_DATA": self.home.name}):
-            cfg = acp.configuracao()
-        self.assertEqual(cfg["copilot"]["comando"], ["copilot", "--acp", "--stdio"])
+        # O Copilot CLI vem do kit cli-copilot (clis.py), como qualquer outra CLI.
+        self.assertEqual(clis.de("acp-copilot")["comando"], ["copilot", "--acp", "--stdio"])
+        self.assertEqual(clis.de("acp-copilot")["adaptador"], "acp")
 
     def test_plano_pessoal_tem_poucas_vagas(self):
         with mock.patch.object(login_cli, "PARALELO", 1):

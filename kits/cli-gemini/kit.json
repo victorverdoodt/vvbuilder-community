@@ -1,0 +1,139 @@
+{
+  "id": "cli-gemini",
+  "nome": "Gemini CLI",
+  "versao": "1.0.0",
+  "descricao": "A CLI do Gemini, do Google, como agente do VVBuilder.",
+  "instalar": {
+    "npm": "@google/gemini-cli",
+    "versao": "0.65.0"
+  },
+  "clis": {
+    "gemini": {
+      "rotulo": "Gemini CLI",
+      "ordem": 30,
+      "adaptador": "gemini",
+      "binario": "gemini",
+      "chaves": [
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY"
+      ],
+      "credenciais": [
+        ".gemini/oauth_creds.json"
+      ],
+      "login": {
+        "pasta": ".gemini",
+        "variavel": "GEMINI_CLI_HOME",
+        "raiz": true,
+        "hosts": [
+          "generativelanguage.googleapis.com",
+          "cloudcode-pa.googleapis.com",
+          "oauth2.googleapis.com",
+          "www.googleapis.com"
+        ],
+        "tira": [
+          "GEMINI_API_KEY",
+          "GOOGLE_API_KEY",
+          "GOOGLE_GEMINI_BASE_URL"
+        ],
+        "entrar": "gemini, e escolha Login with Google",
+        "risco": "O Google suspende contas que usam o login do Gemini CLI fora da CLI oficial: aqui ela roda sem modificação, mas confira os termos da sua conta."
+      },
+      "autenticacao": [
+        {
+          "id": "google",
+          "rotulo": "Login com Google (pessoal ou Gemini Code Assist)",
+          "forma": "login",
+          "cobranca": "assinatura",
+          "descricao": "O login do Google na CLI oficial. Cada conta tem a pasta dela (GEMINI_CLI_HOME).",
+          "entrar": "GEMINI_CLI_HOME={pasta} gemini (escolha Login with Google)",
+          "campos": [
+            {
+              "var": "GOOGLE_CLOUD_PROJECT",
+              "rotulo": "Projeto do Google Cloud (conta Workspace ou Code Assist)",
+              "opcional": true
+            }
+          ],
+          "aviso": "O Google suspende contas que usam o login do Gemini CLI fora da CLI oficial: aqui ela roda sem modificação, mas confira os termos da sua conta."
+        },
+        {
+          "id": "api",
+          "rotulo": "Chave da API do Gemini (AI Studio)",
+          "forma": "chave",
+          "cobranca": "api",
+          "descricao": "Passa pelo portão: o agente nunca vê a chave.",
+          "gerar": "aistudio.google.com, em Get API key",
+          "segredos": [
+            {
+              "var": "GEMINI_API_KEY",
+              "rotulo": "Chave"
+            }
+          ]
+        },
+        {
+          "id": "vertex-chave",
+          "rotulo": "Vertex AI (chave de API do Google Cloud)",
+          "forma": "direto",
+          "cobranca": "nuvem",
+          "descricao": "O Gemini pelo projeto do Google Cloud, com uma chave de API.",
+          "segredos": [
+            {
+              "var": "GOOGLE_API_KEY",
+              "rotulo": "Chave de API do Google Cloud"
+            }
+          ],
+          "campos": [
+            {
+              "var": "GOOGLE_CLOUD_PROJECT",
+              "rotulo": "Projeto"
+            },
+            {
+              "var": "GOOGLE_CLOUD_LOCATION",
+              "rotulo": "Região",
+              "exemplo": "us-central1"
+            }
+          ],
+          "fixos": {
+            "GOOGLE_GENAI_USE_VERTEXAI": "true"
+          },
+          "hosts": [
+            "*.googleapis.com"
+          ],
+          "aviso": "A chave entra no ambiente da CLI: o agente consegue lê-la."
+        },
+        {
+          "id": "vertex",
+          "rotulo": "Vertex AI (conta de serviço)",
+          "forma": "direto",
+          "cobranca": "nuvem",
+          "descricao": "O Gemini pelo projeto do Google Cloud, com a chave JSON de uma conta de serviço.",
+          "segredos": [
+            {
+              "var": "GOOGLE_APPLICATION_CREDENTIALS",
+              "rotulo": "JSON da conta de serviço",
+              "arquivo": true
+            }
+          ],
+          "campos": [
+            {
+              "var": "GOOGLE_CLOUD_PROJECT",
+              "rotulo": "Projeto"
+            },
+            {
+              "var": "GOOGLE_CLOUD_LOCATION",
+              "rotulo": "Região",
+              "exemplo": "us-central1"
+            }
+          ],
+          "fixos": {
+            "GOOGLE_GENAI_USE_VERTEXAI": "true"
+          },
+          "hosts": [
+            "*.googleapis.com",
+            "oauth2.googleapis.com"
+          ],
+          "aviso": "A credencial entra no ambiente da CLI: o agente consegue lê-la."
+        }
+      ]
+    }
+  }
+}

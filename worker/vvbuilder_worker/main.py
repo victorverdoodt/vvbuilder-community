@@ -27,7 +27,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import agent_keys, agente_remoto, ajuste, audio, cache_gates, canal, carga, codigo, conexao, disco, drenagem, gateway, limites, login_cli, machine, mcps, notas_gerente, observe, oraculo, ponte, preparo, repo_vvpost, rodada, sandbox, segredos_vvpost, steps, visao
+from . import agent_keys, agente_remoto, ajuste, audio, autenticacao, clis, cache_gates, canal, carga, codigo, conexao, disco, drenagem, gateway, limites, login_cli, machine, mcps, notas_gerente, observe, oraculo, ponte, preparo, repo_vvpost, rodada, sandbox, segredos_vvpost, steps, visao
 from .agents import capabilities
 from .util import Cancelled, HttpError, Pausado, TaskLog, arquivo_de_pausa, http_json, onde_falhou, use_cloud, use_job, use_retomada, watch_cancel, watch_pause
 
@@ -172,6 +172,8 @@ def heartbeat_loop(state: dict) -> None:
             if avisados := drenagem.avisar_pausa(rodando):
                 service_log(f"{NAME}: pausando para atualizar; os passos dos jobs {', '.join(f'#{j}' for j in sorted(avisados))} param e voltam para a fila")
             _drenou()
+            if login_cli.do_painel(res.get("contas")):  # as contas do painel para esta máquina (login_cli.py)
+                state["capabilities"] = capabilities()
             if changed := agent_keys.apply(res.get("agent_keys") or {}):
                 agent_keys.testar_mudadas(changed, service_log)
                 state["capabilities"] = capabilities()
@@ -660,7 +662,7 @@ def main() -> int:
     drenagem.limpar_no_boot()
     # A arquitetura aos testes e à aplicação (VVBUILDER_ARCH), e no heartbeat para o orquestrador manter o item nela.
     os.environ["VVBUILDER_ARCH"] = carga.arquitetura()
-    state = {"name": NAME, "capabilities": capabilities(), "repos": repos, "tenant": steps.tenant_enabled(), "public_key": agent_keys.public_key(), "public_key_pq": agent_keys.public_key_pq(),
+    state = {"name": NAME, "capabilities": capabilities(), "autenticacao": autenticacao.para_heartbeat(clis.todas()), "repos": repos, "tenant": steps.tenant_enabled(), "public_key": agent_keys.public_key(), "public_key_pq": agent_keys.public_key_pq(),
              "comporta_mb": carga.comporta_mb(), "arch": os.environ["VVBUILDER_ARCH"], "tls": conexao.tls_local()}
     ready = [c["id"] for c in state["capabilities"] if c["installed"] and c["configured"]]
     service_log(f"{NAME} no ar: repositórios locais {repos}; agentes prontos {ready}; tenant {'ligado' if state['tenant'] else 'desligado'}")

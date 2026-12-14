@@ -1,0 +1,108 @@
+{
+  "id": "cli-copilot",
+  "nome": "GitHub Copilot CLI",
+  "versao": "1.0.0",
+  "descricao": "A CLI do GitHub Copilot (pelo ACP) como agente do VVBuilder.",
+  "instalar": {
+    "npm": "@github/copilot",
+    "versao": "latest"
+  },
+  "clis": {
+    "acp-copilot": {
+      "rotulo": "GitHub Copilot CLI",
+      "ordem": 60,
+      "adaptador": "acp",
+      "binario": "copilot",
+      "comando": [
+        "copilot",
+        "--acp",
+        "--stdio"
+      ],
+      "modelo": [
+        "--model",
+        "{model}"
+      ],
+      "chaves": [
+        "COPILOT_GITHUB_TOKEN",
+        "GH_TOKEN"
+      ],
+      "credenciais": [
+        ".copilot"
+      ],
+      "login": {
+        "pasta": ".copilot",
+        "variavel": "COPILOT_HOME",
+        "hosts": [
+          "api.githubcopilot.com",
+          "*.githubcopilot.com",
+          "api.github.com",
+          "github.com"
+        ],
+        "tira": [
+          "COPILOT_GITHUB_TOKEN",
+          "GH_TOKEN",
+          "GITHUB_TOKEN"
+        ],
+        "entrar": "copilot login --device-code"
+      },
+      "autenticacao": [
+        {
+          "id": "login",
+          "rotulo": "Assinatura do Copilot (login do GitHub)",
+          "forma": "login",
+          "cobranca": "assinatura",
+          "descricao": "O login do GitHub na CLI oficial. Cada conta tem a pasta dela (COPILOT_HOME); sem chaveiro no Linux, a CLI guarda o token na pasta.",
+          "entrar": "COPILOT_HOME={pasta} copilot login --device-code",
+          "janelas": [
+            "mes"
+          ]
+        },
+        {
+          "id": "token",
+          "rotulo": "Token do GitHub (fine-grained, permissão Copilot Requests)",
+          "forma": "direto",
+          "cobranca": "assinatura",
+          "descricao": "Um token de conta pessoal com a permissão Copilot Requests (github_pat_...). O token clássico (ghp_) não serve.",
+          "gerar": "github.com/settings/personal-access-tokens, permissão de conta Copilot Requests",
+          "segredos": [
+            {
+              "var": "COPILOT_GITHUB_TOKEN",
+              "rotulo": "Token (github_pat_...)"
+            }
+          ],
+          "hosts": [
+            "api.githubcopilot.com",
+            "*.githubcopilot.com",
+            "api.github.com"
+          ],
+          "janelas": [
+            "mes"
+          ],
+          "aviso": "O token entra no ambiente da CLI: o agente consegue lê-lo."
+        },
+        {
+          "id": "byok",
+          "rotulo": "Sua chave de outro provedor (BYOK)",
+          "forma": "direto",
+          "cobranca": "api",
+          "descricao": "O Copilot CLI com um provedor seu (formato da OpenAI), sem gastar a cota do Copilot.",
+          "segredos": [
+            {
+              "var": "COPILOT_PROVIDER_API_KEY",
+              "rotulo": "Chave do provedor"
+            }
+          ],
+          "campos": [
+            {
+              "var": "COPILOT_PROVIDER_BASE_URL",
+              "rotulo": "Endereço do provedor",
+              "exemplo": "https://api.deepseek.com/v1"
+            }
+          ],
+          "host_de": "COPILOT_PROVIDER_BASE_URL",
+          "aviso": "A chave entra no ambiente da CLI: o agente consegue lê-la."
+        }
+      ]
+    }
+  }
+}

@@ -259,9 +259,11 @@ def host_allowed(host: str, allow: list[str] | None = None) -> bool:
 _extra_allow: dict[int, list[str]] = {}
 
 
-def liberar(job_id: int, hosts: list[str]) -> None:
+def liberar(job_id: int, hosts: list[str], somar: bool = False) -> None:
+    """Os hosts a mais que o sandbox do job alcança; somar junta aos que já estavam (a conta direta e o externo)."""
     with _lock:
-        _extra_allow[job_id] = [h.strip().lower() for h in hosts if h.strip()]
+        antes = _extra_allow.get(job_id, []) if somar else []
+        _extra_allow[job_id] = list(dict.fromkeys([*antes, *(h.strip().lower() for h in hosts if h.strip())]))
 
 
 def _job_allowed(headers, host: str) -> bool:

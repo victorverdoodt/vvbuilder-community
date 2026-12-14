@@ -7,7 +7,7 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
-from . import agent_keys, ambiente, parada, benchmark, clients, cotas, db, limites, drenagem, fatos, fila_sombra, github, gitlab_repo, leases, extensoes, notas_gerente, observability, projetos, provedor_worker, recursos, rodadas, roteador
+from . import agent_keys, ambiente, parada, benchmark, clients, contas, cotas, db, limites, drenagem, fatos, fila_sombra, github, gitlab_repo, leases, extensoes, notas_gerente, observability, projetos, provedor_worker, recursos, rodadas, roteador
 
 
 router = APIRouter()
@@ -43,6 +43,8 @@ class Heartbeat(BaseModel):
     chaves: dict[str, dict] = {}
     # Os limites de uso dos planos lidos do provedor (worker limites.py): janela, uso, reset e saldo.
     limites: list[dict] = []
+    # As formas de entrar das CLIs da máquina, dos manifestos dos kits (worker autenticacao.py; orchestrator autenticacao.py).
+    autenticacao: dict[str, dict] = {}
     # Os jobs com sandbox de pé na máquina: os que já terminaram voltam em "encerrados", e o worker tira o sandbox
     # deles sem esperar o tempo ocioso do worker (o job 313 do DW3 falhou e o contêiner ficou de pé, ocioso).
     sandboxes: list[int] = []
@@ -69,7 +71,7 @@ def heartbeat(body: Heartbeat, who: str | None = Depends(worker_auth)):
     ready = any(c.get("installed") and c.get("configured") and c.get("id") != "simulado" for c in body.capabilities)
     return {"ok": True, "handoffs": extensoes.entregas_pendentes(body.name) if ready or who is None else [],
             "agent_keys": agent_keys.for_worker(body.name), "repassar": agent_keys.a_repassar(body.name), "drenar": drenagem.drenando(body.name), "pausar": drenagem.pausando(body.name),
-            "encerrados": encerrados(body.sandboxes), "limpar_pastas": limpar_pastas(body.pastas)}
+            "encerrados": encerrados(body.sandboxes), "limpar_pastas": limpar_pastas(body.pastas), "contas": contas.para_worker(body.name)}
 
 
 def encerrados(jobs: list[int]) -> list[int]:

@@ -152,7 +152,7 @@ def step_external(task: dict, log: Log, upload: Callable[[str, str, str], None])
     network = sandbox.job_network(job_id, log)
     env = ambiente(job_id, cfg.get("env") or {})
     if EGRESS.strip():
-        gateway.liberar(job_id, EGRESS.split(","))
+        gateway.liberar(job_id, EGRESS.split(","), somar=True)
     timeout = int(cfg.get("timeout_s") or 3600)
     # O menor entre o teto da rodada e o que sobra nos tetos do painel (budget.check, por job e por mês).
     tetos = [float(t) for t in (cfg.get("teto_usd"), (task.get("limits") or {}).get("budget_usd")) if isinstance(t, (int, float))]

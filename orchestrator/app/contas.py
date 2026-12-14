@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from . import cotas, db, limites
+from . import autenticacao, cotas, db, limites
 
 router = APIRouter()
 
@@ -49,14 +49,52 @@ _cache: dict = {}
 
 # ------------------------------------------------------------------ validar
 
-def validar_contas(lista) -> list[dict]:
+CAMPOS = ("id", "tipo", "cli", "metodo", "config", "provedor", "chave", "maquina", "pasta", "paralelo", "etiquetas", "nome")
+VAR = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
+
+
+def _validar_metodo(onde: str, n: dict, c: dict, cat: dict) -> None:
+    """A forma de entrar da conta (autenticacao.py): a CLI e a forma existem no catálogo dos workers, os campos são os da
+    forma (sem segredo nenhum) e a conta de login diz a máquina. Com a CLI fora do catálogo (worker desligado há muito),
+    a conta fica como veio."""
+    n["metodo"] = str(c["metodo"])
+    if not n.get("cli"):
+        raise ValueError(f"{onde}.cli: a conta com forma de entrar é de uma CLI.")
+    config = c.get("config") or {}
+    if not isinstance(config, dict) or not all(VAR.match(str(k)) and isinstance(v, str) and len(v) <= 300 for k, v in config.items()):
+        raise ValueError(f"{onde}.config: os campos da forma, {{\"VARIAVEL\": \"valor\"}} (até 300 caracteres).")
+    m = autenticacao.metodo(cat, n["cli"], n["metodo"])
+    if n["cli"] in cat and not m:
+        nomes = ", ".join(x["id"] for x in cat[n["cli"]].get("metodos") or [])
+        raise ValueError(f"{onde}.metodo: {n['cli']} entra por {nomes or 'nenhuma forma'}.")
+    if m:
+        segredos = {x["var"] for x in m.get("segredos") or []}
+        if bad := [k for k in config if k in segredos]:
+            raise ValueError(f"{onde}.config: {', '.join(bad)} é segredo: vai no cofre (Chaves de IA), nunca na conta.")
+        if bad := [k for k in config if k not in {x["var"] for x in m.get("campos") or []}]:
+            raise ValueError(f"{onde}.config: {', '.join(bad)} não é campo de {m['rotulo']}.")
+        n["forma"] = m["forma"]
+        n["tipo"] = "login" if m["forma"] == "login" else "chave"
+        if m["forma"] == "login":
+            if not n.get("maquina"):
+                raise ValueError(f"{onde}.maquina: a conta de login é da pasta de login de uma máquina (o worker da pessoa).")
+            n.setdefault("pasta", f".vvbuilder/contas/{n['id']}")
+    n["config"] = {k: v.strip() for k, v in config.items() if v.strip()}
+
+
+def validar_contas(lista, cat: dict | None = None) -> list[dict]:
     if not isinstance(lista, list) or len(lista) > MAX_CONTAS:
         raise ValueError(f"contas: uma lista de até {MAX_CONTAS} contas.")
+    if cat is None and any(isinstance(c, dict) and c.get("metodo") for c in lista):
+        try:
+            cat = autenticacao.catalogo()
+        except Exception:  # noqa: BLE001 - sem o banco, a forma fica como veio
+            cat = {}
     out, ids = [], set()
     for i, c in enumerate(lista):
         onde = f"contas[{i}]"
-        if not isinstance(c, dict) or set(c) - {"id", "tipo", "cli", "provedor", "chave", "maquina", "pasta", "paralelo", "etiquetas", "nome"}:
-            raise ValueError(f"{onde}: {{id, tipo, cli, provedor, chave, maquina, pasta, paralelo, etiquetas, nome}}.")
+        if not isinstance(c, dict) or set(c) - set(CAMPOS):
+            raise ValueError(f"{onde}: {{{', '.join(CAMPOS)}}}.")
         cid = str(c.get("id") or "")
         if not ID.match(cid) or cid in ids:
             raise ValueError(f"{onde}.id: minúsculas, números, ., - e _, sem repetir.")
@@ -81,6 +119,8 @@ def validar_contas(lista) -> list[dict]:
             if not isinstance(et, list) or not all(isinstance(x, str) and ID.match(x) for x in et):
                 raise ValueError(f"{onde}.etiquetas: uma lista de nomes curtos (pessoal, empresa...).")
             n["etiquetas"] = list(et)
+        if c.get("metodo"):
+            _validar_metodo(onde, n, c, cat or {})
         out.append(n)
     return out
 
@@ -161,6 +201,43 @@ def todas() -> list[dict]:
         out.append({**g, **cadastradas.pop(g["id"], {}), "gerada": True})
     out += [{**c, "gerada": False, "maquinas": []} for c in cadastradas.values()]
     return out
+
+
+def para_worker(nome: str) -> list[dict]:
+    """As contas cadastradas com forma de entrar que valem para a máquina (a resposta do heartbeat): a de login só na
+    máquina dela; a de chave e a direta em todas (o segredo vai cifrado pelo cofre só a quem o tem). Só nomes e campos."""
+    out = []
+    for c in db.settings().get("contas") or []:
+        if not c.get("metodo") or not c.get("cli") or (c.get("forma") == "login" and c.get("maquina") != nome):
+            continue
+        out.append({k: c[k] for k in ("id", "cli", "metodo", "forma", "pasta", "config") if c.get(k) is not None})
+    return out
+
+
+def _situacao(c: dict, cat: dict, chaves: set[str]) -> None:
+    """Se a conta está pronta e, quando não, o que falta: entrar na máquina (com o comando), um segredo no cofre ou um
+    campo. "pronta" é a conta que algum worker no ar mostra; "chaves" são os nomes do cofre ("VAR@conta")."""
+    m = autenticacao.metodo(cat, c.get("cli"), c.get("metodo"))
+    if m:
+        c.update({"forma": m["forma"], "metodo_rotulo": m.get("rotulo"), "cobranca": m.get("cobranca"), "janelas_do_plano": m.get("janelas") or []})
+        if m.get("aviso"):
+            c["aviso"] = m["aviso"]
+    maquinas = (cat.get(c.get("cli") or "") or {}).get("maquinas") or []
+    c["pronta"] = any(x["online"] and c["id"] in x["contas"] for x in maquinas) or (bool(c.get("gerada")) and not c.get("metodo"))
+    faltam = []
+    if m and m["forma"] == "login":
+        pasta = c.get("pasta") or f".vvbuilder/contas/{c['id']}"
+        c["entrar"] = (m.get("entrar") or "").replace("{pasta}", f"~/{pasta}" if not pasta.startswith(("/", "~")) and ":" not in pasta else pasta)
+        if not c["pronta"]:
+            faltam.append({"o_que": "entrar", "texto": f"entrar na conta em {c.get('maquina')}", "comando": c["entrar"]})
+    elif m:
+        for x in m.get("segredos") or []:
+            if not x.get("opcional") and f"{x['var']}@{c['id']}" not in chaves:
+                faltam.append({"o_que": "segredo", "var": x["var"], "texto": f"{x.get('rotulo') or x['var']} no cofre"})
+        for x in m.get("campos") or []:
+            if not x.get("opcional") and not (c.get("config") or {}).get(x["var"]):
+                faltam.append({"o_que": "campo", "var": x["var"], "texto": x.get("rotulo") or x["var"]})
+    c["faltam"] = faltam
 
 
 # ------------------------------------------------------------------ uso e bloqueios
@@ -247,12 +324,25 @@ def listar() -> dict:
     lista = lista_de_cotas()
     agora = time.time()
     contas_ = todas()
+    try:
+        cat = autenticacao.catalogo()
+        chaves = {r["var"] for r in db.q("SELECT DISTINCT var FROM agent_keys")}
+    except Exception:  # noqa: BLE001 - sem o catálogo, as contas saem sem dizer o que falta
+        cat, chaves = {}, set()
+    janelas = limites.para_painel()
     for c in contas_:
+        _situacao(c, cat, chaves)
         c["cotas"] = [{**_texto(q), "usado": uso(c["id"], q["janela"], q["medida"], agora=agora)}
                       for q in lista if q["conta"] in (c["id"], "*")]
         if (e := estado(c["id"], lista, agora=agora)):
             c["bateu"] = {"ao_bater": e[0], "motivo": e[1]}
-    return {"contas": contas_, "cotas": [_texto(q) for q in lista], "limites": limites.para_painel()}
+        # As janelas do plano que o fornecedor informa (por fornecedor, não por conta: duas assinaturas do mesmo
+        # fornecedor mostram a última leitura).
+        g = limites.portao(c.get("provedor") or c["id"] if c.get("gerada") else c.get("provedor") or c.get("cli"))
+        c["limites"] = [l for l in janelas if l.get("provedor") == g]
+    # "cadastradas" é a lista que o PUT troca (a tela edita esta e manda inteira).
+    return {"contas": contas_, "cotas": [_texto(q) for q in lista], "limites": janelas,
+            "cadastradas": db.settings().get("contas") or [], "catalogo": cat}
 
 
 @router.put("/api/contas")

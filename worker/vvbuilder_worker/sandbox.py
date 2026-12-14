@@ -631,7 +631,11 @@ def _run_step(job_id: int, task: dict, log: Callable[[str], None], upload: Calla
     cpus = _cpus_float(limites(task.get("step"), job_id)[1])
     amostrador = ajuste.Amostrador(n, job_id, cpus).iniciar() if ajuste.ligado() and cpus else None
     nonce = secrets.token_hex(16)
-    payload = json.dumps({"nonce": nonce, "task": task, "agente_remoto": _com_agente.get(job_id, False)})
+    # A conta de forma direta (login_cli.ambiente_da_conta): o ambiente dela vai no pedido, e o sandbox alcança os hosts dela.
+    amb, hosts_conta = login_cli.ambiente_da_conta(login_cli.conta_da_tarefa(task))
+    if hosts_conta:
+        gateway.liberar(job_id, hosts_conta, somar=True)
+    payload = json.dumps({"nonce": nonce, "task": task, "agente_remoto": _com_agente.get(job_id, False), "ambiente_conta": amb})
     filtro = mecanismos.ligado(task, "filtro_saida")
     if filtro:
         filtro_saida.ligar(job_id)

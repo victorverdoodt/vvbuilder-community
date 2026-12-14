@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from vvbuilder_worker import agents, esquemas, observe
+from vvbuilder_worker import adaptadores, agents, esquemas, observe
 
 # Uma CLI que grava os argumentos e responde como o Codex (--json) ou o Claude Code (stream-json).
 CODEX = """#!/usr/bin/env python3
@@ -88,7 +88,7 @@ class Regras(unittest.TestCase):
     def test_gemini_le_agents_claude_e_gemini_md(self):
         self.cli("gemini", GEMINI)
         home = os.path.join(self.dir.name, "home")
-        with mock.patch.object(agents, "HOME", home):
+        with mock.patch.object(adaptadores, "HOME", home):
             agents.run_agent("gemini", "faça", self.repo, None, lambda _: None, timeout=30)
             settings = json.load(open(os.path.join(home, ".gemini", "settings.json")))
         self.assertEqual(settings["context"]["fileName"], ["AGENTS.md", "CLAUDE.md", "GEMINI.md"])

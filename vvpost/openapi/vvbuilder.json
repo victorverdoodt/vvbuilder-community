@@ -1579,6 +1579,15 @@
             ],
             "title": "Arch"
           },
+          "autenticacao": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "default": {},
+            "title": "Autenticacao",
+            "type": "object"
+          },
           "boot": {
             "anyOf": [
               {
@@ -6333,6 +6342,27 @@
           }
         },
         "summary": "Gravar Contas"
+      }
+    },
+    "/api/contas/metodos": {
+      "get": {
+        "description": "As CLIs dos workers, com as formas de entrar de cada uma, para o assistente de nova conta do painel.",
+        "operationId": "listar_contas_metodos",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Listar Api Contas Metodos Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Listar"
       }
     },
     "/api/conversas": {

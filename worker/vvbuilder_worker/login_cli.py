@@ -51,32 +51,25 @@ class Login:
     risco: str = ""              # aviso do painel quando o fornecedor anda suspendendo contas por uso fora da CLI
 
 
-LOGINS: dict[str, Login] = {
-    "claude-code": Login("Claude Code", ".claude",
-                         ("api.anthropic.com", "console.anthropic.com", "platform.claude.com", "claude.ai", "statsig.anthropic.com"),
-                         ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"),
-                         "claude, e depois /login"),
-    "codex": Login("Codex CLI", ".codex",
-                   ("api.openai.com", "chatgpt.com", "auth.openai.com", "ab.chatgpt.com"),
-                   ("OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL"),
-                   "codex login --device-auth"),
-    "gemini": Login("Gemini CLI", ".gemini",
-                    ("generativelanguage.googleapis.com", "cloudcode-pa.googleapis.com", "oauth2.googleapis.com", "www.googleapis.com"),
-                    ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GEMINI_BASE_URL"),
-                    "gemini, e escolha Login with Google",
-                    risco="O Google suspende contas que usam o login do Gemini CLI fora da CLI oficial: aqui ela roda sem modificação, mas confira os termos da sua conta."),
-    "acp-copilot": Login("GitHub Copilot CLI", ".copilot",
-                         ("api.githubcopilot.com", "*.githubcopilot.com", "api.github.com", "github.com"),
-                         ("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"),
-                         "copilot login --device-code"),
-    # O login do OpenCode vale para o provedor GitHub Copilot (parceria do GitHub com o OpenCode).
-    "opencode": Login("OpenCode (GitHub Copilot)", ".local/share/opencode",
-                      ("api.githubcopilot.com", "*.githubcopilot.com", "api.github.com", "github.com"),
-                      (), "opencode auth login, e escolha GitHub Copilot"),
-}
+def _dos_manifestos() -> tuple[dict[str, Login], dict[str, str], set[str]]:
+    """O login de cada CLI vem do manifesto dela (clis.py, o kit): a pasta, os hosts, o que sai do ambiente, o comando para
+    entrar, a variável que aponta a CLI para a pasta de uma conta e se essa variável é a pasta de cima ("raiz")."""
+    from . import clis
+    logins, variaveis, raiz = {}, {}, set()
+    for cid, m in clis.todas().items():
+        if not (lg := m.get("login")):
+            continue
+        logins[cid] = Login(m["rotulo"], lg["pasta"], tuple(lg["hosts"]), tuple(lg["tira"]), lg["entrar"] or cid, lg["risco"])
+        if lg["variavel"]:
+            variaveis[cid] = lg["variavel"]
+            if lg["raiz"]:
+                raiz.add(cid)
+    return logins, variaveis, raiz
 
-# A variável que aponta a CLI para a pasta de configuração de uma conta (as CLIs que deixam escolher).
-VARIAVEL_DA_CONTA = {"claude-code": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME"}
+
+# Por CLI: o login, a variável que aponta a CLI para a pasta de uma conta (as CLIs que deixam escolher) e as CLIs em que
+# essa variável é a pasta que contém a de login (GEMINI_CLI_HOME, XDG_DATA_HOME).
+LOGINS, VARIAVEL_DA_CONTA, VARIAVEL_E_RAIZ = _dos_manifestos()
 # Onde a pasta de cada conta fica no sandbox.
 CONTAS_NO_SANDBOX = "/vvbuilder-contas"
 ID_CONTA = re.compile(r"^[a-z][a-z0-9._-]{0,39}$")
@@ -110,8 +103,38 @@ def pasta_no_host(agent_id: str) -> str:
     return f"{home()}/{LOGINS[agent_id].pasta}"
 
 
+# As contas cadastradas no painel para esta máquina (contas.py do orquestrador, na resposta do heartbeat): id ->
+# {"cli", "metodo", "forma", "pasta", "config"}. Só nomes e valores sem segredo; o segredo fica no cofre (agent_keys.py).
+_painel: dict[str, dict] = {}
+_painel_lock = threading.Lock()
+
+
+def do_painel(lista) -> bool:
+    """Guarda as contas que o painel mandou; devolve se mudou (o worker refaz as capabilities)."""
+    global _painel
+    novas: dict[str, dict] = {}
+    for c in lista if isinstance(lista, list) else []:
+        if isinstance(c, dict) and ID_CONTA.match(str(c.get("id") or "")) and isinstance(c.get("cli"), str):
+            novas[c["id"]] = {"cli": c["cli"], "metodo": str(c.get("metodo") or ""), "forma": str(c.get("forma") or ""),
+                              "pasta": str(c.get("pasta") or ""), "config": c.get("config") if isinstance(c.get("config"), dict) else {}}
+    with _painel_lock:
+        mudou, _painel = novas != _painel, novas
+    return mudou
+
+
+def painel() -> dict[str, dict]:
+    with _painel_lock:
+        return dict(_painel)
+
+
+def _absoluta(pasta: str) -> str:
+    absoluta = pasta.startswith("/") or re.match(r"^[A-Za-z]:[/\\]", pasta)
+    return pasta.rstrip("/\\") if absoluta else f"{home()}/{pasta.strip('/')}"
+
+
 def contas() -> dict[str, tuple[str, str]]:
-    """As contas além da padrão (WORKER_LOGIN_CONTAS): id -> (cli, pasta no host). Entrada ruim fica de fora."""
+    """As contas de login além da padrão: as do painel para esta máquina e as de WORKER_LOGIN_CONTAS. id -> (cli, pasta
+    no host). Entrada ruim fica de fora; a do .env ganha da do painel com o mesmo id."""
     out: dict[str, tuple[str, str]] = {}
     for item in os.environ.get("WORKER_LOGIN_CONTAS", "").split(","):
         cid, _, resto = item.strip().partition("=")
@@ -122,6 +145,9 @@ def contas() -> dict[str, tuple[str, str]]:
             continue
         absoluta = pasta.startswith("/") or re.match(r"^[A-Za-z]:[/\\]", pasta)
         out[cid] = (cli, pasta.rstrip("/\\") if absoluta else f"{home()}/{pasta.strip('/')}")
+    for cid, c in painel().items():
+        if c["forma"] == "login" and c["cli"] in VARIAVEL_DA_CONTA and c["pasta"] and cid not in out:
+            out[cid] = (c["cli"], _absoluta(c["pasta"]))
     return out
 
 
@@ -249,9 +275,55 @@ def hosts() -> list[str]:
     return out
 
 
+_ambiente: contextvars.ContextVar[dict | None] = contextvars.ContextVar("ambiente_conta", default=None)
+
+
+def ambiente_da_conta(conta: str | None) -> tuple[dict | None, list[str]]:
+    """A conta de forma direta (autenticacao.py) do painel, pronta para o passo: ({"cli", "metodo", "env", "arquivos"},
+    os hosts que o sandbox alcança). None quando a conta não é direta ou falta um segredo ou um campo. Fora do sandbox:
+    o segredo sai do cofre (agent_keys.da_conta)."""
+    c = painel().get(conta or "")
+    if not c or c["forma"] != "direto":
+        return None, []
+    from . import agent_keys, autenticacao, clis
+    m = autenticacao.metodo(clis.de(c["cli"]), c["metodo"])
+    if not m:
+        return None, []
+    env, faltam = autenticacao.ambiente(m, c["config"], lambda v: agent_keys.da_conta(v, conta))
+    if faltam:
+        return None, []
+    return ({"cli": c["cli"], "metodo": c["metodo"], "env": env, "arquivos": [x["var"] for x in m["segredos"] if x.get("arquivo")]},
+            autenticacao.hosts(m, c["config"]))
+
+
+def definir_ambiente(amb: dict | None) -> None:
+    """O ambiente da conta direta do passo (o worker manda no pedido ao sandbox, sandbox.run)."""
+    ok = isinstance(amb, dict) and isinstance(amb.get("cli"), str) and isinstance(amb.get("env"), dict)
+    _ambiente.set(amb if ok else None)
+
+
+def _env_direto(agent_id: str) -> dict[str, str | None] | None:
+    amb = _ambiente.get()
+    if amb is None and os.environ.get("VVBUILDER_INSIDE_SANDBOX") != "1" and _conta.get():
+        amb = ambiente_da_conta(_conta.get())[0]
+        _ambiente.set(amb)
+    if not amb or amb["cli"] != agent_id:
+        return None
+    if amb.get("arquivos") and not amb.get("_pronto"):
+        from . import autenticacao
+        amb["env"] = autenticacao.materializar({"segredos": [{"var": v, "arquivo": True} for v in amb["arquivos"]]}, amb["env"])
+        amb["_pronto"] = True
+    from . import clis
+    m = clis.de(agent_id) or {}
+    tira = {*(m.get("chaves") or ()), *((m.get("login") or {}).get("tira") or ()), *(LOGINS[agent_id].tira if agent_id in LOGINS else ())}
+    return {**{n: None for n in tira}, **{str(k): str(v) for k, v in amb["env"].items()}}
+
+
 def env(agent_id: str) -> dict[str, str | None]:
     """O que muda no ambiente da CLI no modo login: None tira a variável (util.run). Com a conta do passo, a variável da
     CLI aponta para a pasta dela (no sandbox, /vvbuilder-contas/<id>; sem sandbox, a pasta do host)."""
+    if (direto := _env_direto(agent_id)) is not None:
+        return direto  # a forma direta da conta (Bedrock, Vertex, gateway...): o ambiente dela, sem o portão nem a pasta
     if usa_chave(agent_id):
         return {}  # a chave da conta ou do cliente no cofre: o token do job e o portão, sem a pasta de login
     out: dict[str, str | None] = {n: None for n in LOGINS[agent_id].tira} if ligado(agent_id) else {}
@@ -264,7 +336,8 @@ def env(agent_id: str) -> dict[str, str | None]:
 def capacidade(agent_id: str) -> dict:
     """O que o painel mostra do login: o comando para entrar e, quando há, o aviso de risco; e as contas a mais desta CLI
     nesta máquina (WORKER_LOGIN_CONTAS), para o roteador mandar cli:modelo@conta."""
-    extra = {"contas": c} if (c := contas_de(agent_id)) else {}
+    diretas = [cid for cid, c in painel().items() if c["cli"] == agent_id and c["forma"] == "direto" and ambiente_da_conta(cid)[0]]
+    extra = {"contas": c} if (c := sorted({*contas_de(agent_id), *diretas})) else {}
     if not ligado(agent_id):
         return extra
     lg = LOGINS[agent_id]
@@ -278,7 +351,7 @@ def capacidade(agent_id: str) -> dict:
 def vaga(agent_id: str, conta: str | None = None) -> Iterator[None]:
     """Segura o passo enquanto já há PARALELO passos desse agente rodando na mesma conta (o limite do plano pessoal é de
     cada conta)."""
-    if not ligado(agent_id) or usa_chave(agent_id):
+    if not ligado(agent_id) or usa_chave(agent_id) or _env_direto(agent_id) is not None:
         yield
         return
     chave = f"{agent_id}@{conta}" if conta and conta in contas() else agent_id
