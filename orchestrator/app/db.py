@@ -119,6 +119,8 @@ CREATE TABLE IF NOT EXISTS service_logs (
   text text NOT NULL
 );
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS ticket jsonb;
+-- Quem abriu a frente: "central" quando foi a central do VVPost (central.py conta os tetos e o disjuntor por ela).
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS origem text;
 -- Fonte de outro sistema (Jira, Linear, GitLab: trackers.py): a conexão de onde vêm os tickets; a do GitHub é a do repositório.
 ALTER TABLE ticket_sources ADD COLUMN IF NOT EXISTS connection_id int REFERENCES connections(id) ON DELETE CASCADE;
 -- VVCloud: o app (e o serviço do template) onde o repositório roda; vazio = sem deploy.
