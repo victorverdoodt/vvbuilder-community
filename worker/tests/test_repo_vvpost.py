@@ -146,6 +146,19 @@ class RepoDoVvpost(unittest.TestCase):
         git(self.origem, "fetch", "-q", arquivo, f"{repo_vvpost.PREVIA}:refs/vvpost/review/x")
         self.assertEqual(git(self.origem, "diff", "--name-status", "main", "refs/vvpost/review/x").split("\n"), ["M\ta.txt", "A\tnovo.txt"])
 
+    def test_a_verificacao_da_conversa_nao_manda_previa(self):
+        # Os gates pedidos na conversa (orquestrador conversa_verificar.py) não são a aprovação de um job.
+        self.publicar()
+        repo_vvpost.sincronizar(self.task, self.api, self.api_bytes, print)
+        job = os.path.join(steps.DATA, "work", "job-7", "repo")
+        os.makedirs(os.path.dirname(job))
+        git(self.tmp.name, "clone", "-q", "--branch", "main", repo_vvpost.bare(self.task["repo"]), job)
+        with open(os.path.join(job, "a.txt"), "w") as f:
+            f.write("mudado na conversa\n")
+        self.guardado.clear()
+        self.assertIsNone(repo_vvpost.previa({**self.task, "conversa": True}, self.api_bytes, print))
+        self.assertEqual(self.guardado, {})
+
     def test_sem_pasta_do_job_nao_ha_previa(self):
         self.assertIsNone(repo_vvpost.previa(self.task, self.api_bytes, print))
         self.assertIsNone(repo_vvpost.previa({**self.task, "repo": {"name": "x", "kind": "github"}}, self.api_bytes, print))

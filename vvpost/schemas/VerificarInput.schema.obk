@@ -1,0 +1,6 @@
+openbackend 1 VerificarInput
+
+schema title=VerificarInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"43a984a99c598f0a"}
+  properties
+    por default=painel maxLength=120 title=Por type=string
+    revisor default=false title=Revisor type=boolean

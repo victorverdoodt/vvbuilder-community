@@ -112,7 +112,8 @@ def previa(task: dict, api_bytes: Callable, log: Callable[[str], None]) -> dict 
     commit sobre o HEAD num index à parte, sem mexer na pasta, no index nem na branch do job, e vai ao orquestrador num
     bundle só com o que o workspace do VVPost não tem. O VVPost mostra o diff no painel Git antes da aprovação."""
     cfg = task.get("repo") or {}
-    if not e_vvpost(cfg) or task.get("_pasta"):
+    if not e_vvpost(cfg) or task.get("_pasta") or task.get("conversa"):
+        # A verificação da conversa (orquestrador conversa_verificar.py) não é aprovação: sem prévia no painel Git.
         return None
     job_id = task["job"]["id"]
     repo = f"{steps.DATA}/work/job-{job_id}/repo"
