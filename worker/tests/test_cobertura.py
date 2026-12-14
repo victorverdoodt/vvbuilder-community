@@ -88,8 +88,13 @@ class Prontidao(unittest.TestCase):
         # Segundo aceite da central: o doctor sondou o conector do VVBuilder (a máquina da pessoa) e o Fixer leu um bloqueio.
         so_dele = ("Workspace vvpost: 2 conectores\n\n✗ vvbuilder\n    ✓ http://127.0.0.1:4010 2 ms\n    ✗ http://127.0.0.1:8096\n"
                    "  ✗ http://127.0.0.1:8096 não responde: conexão recusada (usado por vvbuilder)\n      suba a API local antes de rodar os cenários")
-        with mock.patch.object(steps, "run", return_value=(2, so_dele)):
-            self.assertEqual(passo_gates.prontidao("/r", "vvpost", "vvbuilder", 8080, "/s.json", lambda _: None), "")
+        logs: list[str] = []
+        with mock.patch.object(steps, "run", return_value=(2, so_dele + "\n\nBlocked: scenarios in these environments would fail because of the environment, not the code.")) as run:
+            self.assertEqual(passo_gates.prontidao("/r", "vvpost", "vvbuilder", 8080, "/s.json", logs.append), "")
+        # O log do passo também não cita o conector do VVBuilder nem diz "Blocked" por ele (terceiro aceite).
+        self.assertEqual(run.call_args.kwargs["on_line"]("qualquer"), [])
+        self.assertFalse(any("8096" in l or "Blocked" in l for l in logs))
+        self.assertIn("✓ vvbuilder", logs)
         com_outro = so_dele + "\n  ✗ o segredo {{ACME_SENHA}} não tem valor em \"vvbuilder\"; usado por acme"
         with mock.patch.object(steps, "run", return_value=(2, com_outro)):
             texto = passo_gates.prontidao("/r", "vvpost", "vvbuilder", 8080, "/s.json", lambda _: None)
