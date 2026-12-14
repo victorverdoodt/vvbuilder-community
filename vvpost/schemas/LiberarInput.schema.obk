@@ -1,0 +1,5 @@
+openbackend 1 LiberarInput
+
+schema title=LiberarInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"dfb1aa19efb27d44"}
+  properties
+    por default=painel maxLength=120 title=Por type=string
