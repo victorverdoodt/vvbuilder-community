@@ -7,12 +7,31 @@ from app import canal, central_caixa
 
 class Caixa(unittest.TestCase):
     def test_traz_as_novas_e_as_perguntas_abertas_para_a_central(self):
-        with mock.patch.object(central_caixa.db, "q", return_value=[{"id": 9}]) as q:
+        with mock.patch.object(central_caixa, "avisar_estados"), mock.patch.object(central_caixa.db, "q", return_value=[{"id": 9}]) as q:
             self.assertEqual(central_caixa.get_caixa(desde=4), [{"id": 9}])
         sql, desde, limite = q.call_args.args
         self.assertIn("m.para = 'central'", sql)
         self.assertIn("m.estado = 'aberta'", sql)
         self.assertEqual((desde, limite), (4, central_caixa.LIMITE))
+
+    def test_estado_novo_da_frente_da_central_vira_aviso_uma_vez(self):
+        linhas = [{"id": 12, "title": "API de reservas", "status": "gates_failed", "current_step": "gates", "chave": "estado:gates_failed:0:gates"}]
+        with mock.patch.object(central_caixa.db, "q", side_effect=[linhas, None]) as q:
+            self.assertEqual(central_caixa.avisar_estados(), 1)
+        select, insert = q.call_args_list
+        self.assertIn("j.origem = %s", select.args[0])
+        self.assertIn("NOT EXISTS", select.args[0])
+        self.assertEqual(select.args[1], "central")
+        self.assertIn("paused", select.args[2])
+        job, passo, texto, chave = insert.args[1:]
+        self.assertEqual((job, passo, chave), (12, "gates", "estado:gates_failed:0:gates"))
+        self.assertTrue(texto.startswith("#12 API de reservas: parou com gates falhando no passo gates."))
+        self.assertIn("vvbuilder_job { id: 12, eventos: true }", texto)
+
+    def test_a_caixa_avisa_os_estados_antes_de_ler(self):
+        with mock.patch.object(central_caixa, "avisar_estados") as avisar, mock.patch.object(central_caixa.db, "q", return_value=[]):
+            central_caixa.get_caixa(desde=0)
+        avisar.assert_called_once()
 
     def test_resposta_da_central_sai_como_central_e_a_da_pessoa_como_pessoa(self):
         for por, de in (("central", "central"), ("central:vvpost", "central"), ("vvpost", "pessoa:vvpost"), ("", "pessoa")):

@@ -5,14 +5,45 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Query
 
-from . import db
+from . import central, db
 
 router = APIRouter()
 LIMITE = 50
 
+# O estado de uma frente da central que pede alguém: vira aviso na caixa, para a central acordar sem a frente perguntar
+# (teste de aceite de 14/12: a frente pausou esperando a nota do gerente e a central não soube por 4 min).
+AVISOS = {
+    "paused": "pausou{passo}. Se espera a nota do gerente, mande com vvbuilder_mensagem; vvbuilder_job {{ id: {id}, eventos: true }} diz o porquê",
+    "failed": "falhou{passo}. vvbuilder_job {{ id: {id}, eventos: true }} diz o porquê; corrija o pedido ou o contrato e use vvbuilder_tentar_de_novo",
+    "gates_failed": "parou com gates falhando{passo}. vvbuilder_job {{ id: {id}, eventos: true }} diz qual; erro de ambiente ou de contrato é seu, não do código",
+    "error": "deu erro{passo}. vvbuilder_job {{ id: {id}, eventos: true }} diz o porquê",
+    "awaiting_approval": "espera aprovação: confira gates e revisão e use vvbuilder_aprovar ou vvbuilder_pedir_mudanca",
+    "awaiting_answer": "o Planner fez uma pergunta: vvbuilder_job {{ id: {id} }} mostra; responda com vvbuilder_responder",
+}
+
+
+def avisar_estados() -> int:
+    """Escreve na caixa o estado novo de cada frente da central que pede alguém, uma vez por estado, tentativa e passo
+    (a chave vai no espelho, que também tira o aviso do prompt da própria frente)."""
+    rows = db.q("""SELECT j.id, j.title, j.status, j.current_step,
+                          'estado:' || j.status || ':' || coalesce(j.retries, 0) || ':' || coalesce(j.current_step, '') AS chave
+                     FROM jobs j
+                    WHERE j.origem = %s AND j.status = ANY(%s) AND j.updated_at > now() - interval '1 day'
+                      AND NOT EXISTS (SELECT 1 FROM canal_mensagens m WHERE m.job_id = j.id AND m.espelho =
+                          'estado:' || j.status || ':' || coalesce(j.retries, 0) || ':' || coalesce(j.current_step, ''))
+                    ORDER BY j.id""", central.ORIGEM, list(AVISOS))
+    for r in rows:
+        passo = f" no passo {r['current_step']}" if r.get("current_step") else ""
+        texto = f"#{r['id']} {r.get('title') or ''}: " + AVISOS[r["status"]].format(passo=passo, id=r["id"])
+        db.q("""INSERT INTO canal_mensagens (job_id, passo, de, para, tipo, texto, espelho)
+                VALUES (%s, %s, 'esteira', 'central', 'texto', %s, %s)""", r["id"], r.get("current_step"), texto[:4000], r["chave"])
+    return len(rows)
+
 
 def caixa(desde: int = 0) -> list[dict]:
-    """As mensagens para a central depois do id `desde`, e as perguntas ainda abertas para ela, das mais antigas."""
+    """As mensagens para a central depois do id `desde`, e as perguntas ainda abertas para ela, das mais antigas. Antes,
+    o estado novo das frentes dela vira aviso (avisar_estados)."""
+    avisar_estados()
     return db.q("""SELECT m.id, m.job_id, j.title AS job_titulo, j.status AS job_status, m.passo, m.de, m.tipo, m.texto,
                           m.estado, m.criado_em
                      FROM canal_mensagens m JOIN jobs j ON j.id = m.job_id
