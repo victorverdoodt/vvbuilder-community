@@ -96,7 +96,22 @@ chaves passa pelo portão como as outras chaves: na sua máquina, prefira o logi
 
 O arquivo de regras do repositório chega a todas: o Claude Code lê o `CLAUDE.md` (que costuma importar o `AGENTS.md`),
 o Codex lê o `AGENTS.md` e, sem ele, o `CLAUDE.md` (`project_doc_fallback_filenames`), o Gemini lê `AGENTS.md`,
-`CLAUDE.md` e `GEMINI.md` (`context.fileName`) e o OpenCode lê os dois.
+`CLAUDE.md` e `GEMINI.md` (`context.fileName`) e o OpenCode lê o `AGENTS.md` ou, sem ele, o `CLAUDE.md` (`instructions`).
+
+Só as instruções vêm do repositório: o resto da configuração é a que o worker passa (`adaptadores.py`). O repositório é
+do cliente, e um `.mcp.json`, um gancho ou um plugin dele subiria servidores e comandos dentro do sandbox e mudaria o
+prefixo de todo passo. Cada CLI fica assim:
+
+| CLI | Como roda | O que fica de fora |
+| --- | --- | --- |
+| Claude Code | `--setting-sources ""`, `--strict-mcp-config` e `--add-dir <repo>` com `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` | `.mcp.json`, `.claude/settings*.json` (ganchos, env, plugins), skills, agentes e comandos do repositório e o `settings.json` da conta |
+| Codex | `--ignore-user-config`, `--ignore-rules`, `--disable hooks` | `.codex/config.toml` do repositório (o modo sem aprovação confia a pasta pelo `config.toml` da conta) e os ganchos |
+| Gemini | `--skip-trust` com `GEMINI_CLI_TRUSTED_FOLDERS_PATH` vazio do worker, `--allowed-mcp-server-names` e `hooksConfig.enabled: false` | `.gemini/settings.json` e `.env` do repositório, mesmo que a conta confie na pasta, e os ganchos |
+| OpenCode | `OPENCODE_DISABLE_PROJECT_CONFIG=1`, configuração em `OPENCODE_CONFIG` | `opencode.json` e `.opencode/` do repositório (plugins em JS, MCP, agentes) |
+| Copilot (ACP) | Pasta nunca confiada pelo worker | `.mcp.json`, `.github/mcp.json` e `.github/hooks` só carregam em pasta confiada |
+
+O teste `worker/tests/test_config_do_cliente.py` confere o comando de cada uma e, onde o Claude Code e o Codex estão
+instalados, roda a CLI de verdade contra uma API falsa com um repositório que traz MCP e ganchos.
 
 ### As CLIs são plugins
 
