@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from . import agent_keys, assumir, budget, central, cotas, db, diagnostico, extensoes, limites, esteira, metrics, observability, parada, passagem, projetos, replicas, roteador, saidas, tickets
-from . import conducao, notas_diff, notas_gerente
+from . import central_brief, conducao, notas_diff, notas_gerente
 from .api_worker import ORDEM
 
 router = APIRouter()
@@ -74,18 +74,26 @@ def create_job(body: JobInput):
     if db.one("SELECT 1 FROM repos WHERE name = %s", body.repo) is None:
         raise HTTPException(400, f"Repositório {body.repo} não está cadastrado.")
     central.exigir_abrir(body.origem)
+    area = central_brief.exigir(body.issue, body.origem)
+    irmas, sobreposicoes = [], []
+    if area is not None:
+        irmas = central_brief.irmas(body.repo)
+        body.issue, sobreposicoes = central_brief.anexar(body.issue, irmas, area)
     s = esteira.regras(body.repo)
     agent = body.agent or esteira.agente_padrao(body.repo, s)
     max_fixes = s["max_fixes"] if body.max_fixes is None else body.max_fixes
     approval = s["require_approval"] if body.require_approval is None else body.require_approval
     origem = central.origem_de(body.origem)
     job = db.one("INSERT INTO jobs (title, issue, repo, agent, max_fixes, require_approval, ticket, origem) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
-                 body.title, body.issue, body.repo, agent, max_fixes, approval, db.j({"investigacao": True}) if body.investigacao else None, origem)
+                 body.title, body.issue, body.repo, agent, max_fixes, approval,
+                 db.j({**({"investigacao": True} if body.investigacao else {}), **({"area": area} if area else {})}) if body.investigacao or area else None,
+                 origem)
     assert job is not None
     db.event(job["id"], "info", f"Job criado {'pela central do VVPost' if origem else 'no painel'}: {body.title} ({body.repo}, agente {agent})"
              + (", no modo de investigação" if body.investigacao else ""))
     conducao.start(job["id"], None)
-    return {"id": job["id"]}
+    return {"id": job["id"], **({"irmas": [{"id": f["id"], "titulo": f.get("title"), "area": f.get("area")} for f in irmas],
+                                "sobreposicoes": sobreposicoes} if area is not None else {})}
 
 
 @router.get("/api/jobs")

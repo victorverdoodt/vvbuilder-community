@@ -116,11 +116,20 @@ class NoBanco(unittest.TestCase):
         regras = {"max_fixes": 2, "require_approval": True}
         with mock.patch.object(api_jobs.conducao, "start"), mock.patch.object(api_jobs.esteira, "regras", return_value=regras), \
              mock.patch.object(api_jobs.esteira, "agente_padrao", return_value="simulado"):
-            r = api_jobs.create_job(api_jobs.JobInput(title="abc", issue="fazer", repo="d/r", origem="central"))
-            self.assertEqual(self.db.one("SELECT origem FROM jobs WHERE id = %s", r["id"])["origem"], "central")
+            # A central abre com as quatro partes do brief (C10); sem elas, 422.
+            self.assertEqual(self.codigo(api_jobs.create_job, api_jobs.JobInput(title="abc", issue="fazer", repo="d/r", origem="central")), 422)
+            brief = "Objetivo: salas\nPronto quando: testes passam\nÁrea: src/salas/\nNão tocar: src/agenda/"
+            r = api_jobs.create_job(api_jobs.JobInput(title="abc", issue=brief, repo="d/r", origem="central"))
+            linha = self.db.one("SELECT origem, ticket, issue FROM jobs WHERE id = %s", r["id"])
+            self.assertEqual((linha["origem"], linha["ticket"]), ("central", {"area": "src/salas/"}))
+            # A segunda frente da central no repositório leva a primeira como irmã, com a área em comum.
+            r2 = api_jobs.create_job(api_jobs.JobInput(title="def", issue=brief, repo="d/r", origem="central"))
+            self.assertEqual([f["id"] for f in r2["irmas"]], [r["id"]])
+            self.assertEqual(r2["sobreposicoes"], [f"#{r['id']} abc também mexe em src/salas"])
+            self.assertIn("## Frentes irmãs abertas", self.db.one("SELECT issue FROM jobs WHERE id = %s", r2["id"])["issue"])
             r = api_jobs.create_job(api_jobs.JobInput(title="abc", issue="fazer", repo="d/r"))
             self.assertIsNone(self.db.one("SELECT origem FROM jobs WHERE id = %s", r["id"])["origem"])
-            for _ in range(central.FRENTES_SIMULTANEAS - 1):
+            for _ in range(central.FRENTES_SIMULTANEAS - 2):
                 self.job(status="queued")
             self.assertEqual(self.codigo(api_jobs.create_job, api_jobs.JobInput(title="abc", issue="fazer", repo="d/r", origem="central")), 429)
 
