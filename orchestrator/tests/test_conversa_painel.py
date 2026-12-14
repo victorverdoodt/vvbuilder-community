@@ -45,6 +45,8 @@ class Conversa(unittest.TestCase):
         from app import esteira
         esteira.init()
         cp.init()
+        from app import canal
+        canal.init()
         from app import leases
         db.script(leases.SCHEMA)
         db.q("INSERT INTO repos (name) VALUES ('demo')")
@@ -157,6 +159,43 @@ class Conversa(unittest.TestCase):
         with self.assertRaises(HTTPException) as e:
             cp.virar_job(job_id, cp.VirarJobInput())
         self.assertEqual(e.exception.status_code, 400)
+
+    def test_anexos_vao_com_a_mensagem_e_ficam_no_canal(self):
+        import asyncio
+
+        from app import canal, conversa_anexos
+
+        class Corpo:
+            def __init__(self, b):
+                self.b = b
+
+            async def body(self):
+                return self.b
+        with mock.patch.object(canal, "gravar"):
+            png = asyncio.run(conversa_anexos.subir_anexo_conversa(Corpo(b"\x89PNG\r\n\x1a\nimg"), nome="tela.png"))
+            log = asyncio.run(conversa_anexos.subir_anexo_conversa(Corpo(b"erro na linha 3"), nome="app.log"))
+            with self.assertRaises(HTTPException):
+                asyncio.run(conversa_anexos.subir_anexo_conversa(Corpo(b"\x00\x01rom"), nome="jogo.bin"))
+        with self.despacho({"resposta": "Vi a tela.", "session": "s1"}, {"resposta": "Vi o log.", "session": "s1"}):
+            job_id = cp.criar(cp.ConversaInput(repo="demo", agente="claude", mensagem="O que há nesta tela?", anexos=[png["sha256"]]))["id"]
+            cp.enviar(job_id, cp.MensagemInput(texto="E este log?", anexos=[log["sha256"], png["sha256"]]))
+        um, dois = self.pedidos
+        self.assertIn(".vvbuilder-anexos/turno-1/tela.png (image/png", um["prompt"])
+        self.assertEqual(um["anexos"], [{"sha256": png["sha256"], "caminho": ".vvbuilder-anexos/turno-1/tela.png"}])
+        # O turno 2 leva os anexos de toda a conversa (a máquina nova baixa o que falta), e o histórico cita o do turno 1.
+        self.assertEqual([a["caminho"] for a in dois["anexos"]], [".vvbuilder-anexos/turno-1/tela.png", ".vvbuilder-anexos/turno-2/app.log",
+                                                                 ".vvbuilder-anexos/turno-2/tela.png"])
+        self.assertIn(".vvbuilder-anexos/turno-2/app.log (text/plain", dois["prompt"])
+        self.assertIn("(anexos: .vvbuilder-anexos/turno-1/tela.png)", dois["completo"])
+        msg = cp.get_conversa(job_id)["mensagens"][0]
+        self.assertEqual(msg["info"]["anexos"][0]["nome"], "tela.png")
+        # A nota da pessoa no canal do job: o worker baixa por ela, e a retenção a conta.
+        self.assertTrue(canal.citado_no_repo(log["sha256"], "demo"))
+        with self.assertRaises(HTTPException) as e:
+            cp.enviar(job_id, cp.MensagemInput(texto="e este?", anexos=["a" * 64]))
+        self.assertEqual(e.exception.status_code, 400)
+        with self.assertRaises(HTTPException):
+            cp.criar(cp.ConversaInput(repo="demo", anexos=[png["sha256"]]))
 
 
 if __name__ == "__main__":

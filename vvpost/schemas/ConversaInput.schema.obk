@@ -1,8 +1,9 @@
 openbackend 1 ConversaInput
 
-schema required=["repo"] title=ConversaInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"438e3703325cdc45"}
+schema required=["repo"] title=ConversaInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"bc7c5587d8d3be52"}
   properties
     agente anyOf=[{"type":"string"},{"type":"null"}] title=Agente
+    anexos items={"type":"string"} maxItems=10 title=Anexos type=array
     mensagem default="" maxLength=20000 title=Mensagem type=string
     modo default=edicao pattern=^(leitura|edicao)$ title=Modo type=string
     por default=painel maxLength=120 title=Por type=string

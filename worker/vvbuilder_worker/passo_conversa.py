@@ -11,7 +11,10 @@ leva ao canal para quem delegou aplicar.
 
 from __future__ import annotations
 
+import hashlib
+import os
 import signal
+from typing import Callable
 
 from . import steps
 
@@ -50,6 +53,69 @@ def patch_da_tarefa(repo: str, antes: str, log: steps.Log) -> tuple[str, str]:
     return patch, stat
 
 
+# Os anexos da pessoa (orchestrator/app/conversa_anexos.py): o worker baixa para a pasta do job, fora do repositório
+# (ANEXOS_CACHE, pelo sha256), antes do passo; o turno os copia para o caminho que a mensagem citou, dentro da pasta da
+# conversa e fora do git.
+ANEXOS_PASTA = ".vvbuilder-anexos"
+ANEXOS_CACHE = "conversa-anexos"
+
+
+def cache_dos_anexos(job_dir: str, anexos: list[dict], baixar: Callable[[str], bytes | None], log: steps.Log) -> list[str]:
+    """Fora do sandbox, com o acesso do worker: os anexos da conversa que faltam em <job>/conversa-anexos/<sha256>.
+    Devolve os avisos (o que não veio)."""
+    if not anexos:
+        return []
+    pasta = os.path.join(job_dir, ANEXOS_CACHE)
+    os.makedirs(pasta, exist_ok=True)
+    avisos = []
+    for sha in dict.fromkeys(str(a.get("sha256") or "") for a in anexos):
+        alvo = os.path.join(pasta, sha)
+        if len(sha) != 64 or os.path.exists(alvo):
+            continue
+        try:
+            conteudo = baixar(sha)
+        except Exception as e:  # noqa: BLE001 - o orquestrador fora do ar vira aviso; o turno segue sem o anexo
+            conteudo = None
+            log(f"[worker] anexo {sha[:12]} da conversa: {e}")
+        if conteudo is None or hashlib.sha256(conteudo).hexdigest() != sha:
+            avisos.append(f"anexo {sha[:12]} da conversa não veio do orquestrador")
+            log(f"[worker] {avisos[-1]}")
+            continue
+        with open(alvo + ".tmp", "wb") as f:
+            f.write(conteudo)
+        os.replace(alvo + ".tmp", alvo)
+        log(f"[worker] anexo {sha[:12]} da conversa baixado ({len(conteudo)} bytes)")
+    return avisos
+
+
+def por_anexos(repo: str, anexos: list[dict], log: steps.Log) -> list[str]:
+    """Dentro do passo: cada anexo no caminho da mensagem (.vvbuilder-anexos/turno-N/nome), com a pasta no exclude do
+    git do job, para não entrar no diff, no checkpoint nem no Virar job. Devolve os caminhos postos."""
+    if not anexos:
+        return []
+    raiz = os.path.realpath(os.path.join(repo, ANEXOS_PASTA))
+    exclude = os.path.join(repo, ".git", "info", "exclude")
+    if os.path.isdir(os.path.dirname(exclude)):
+        linhas = open(exclude).read().splitlines() if os.path.exists(exclude) else []
+        if f"/{ANEXOS_PASTA}/" not in linhas:
+            with open(exclude, "a") as f:
+                f.write(f"\n/{ANEXOS_PASTA}/\n")
+    cache = os.path.join(os.path.dirname(os.path.realpath(repo)), ANEXOS_CACHE)
+    postos = []
+    for a in anexos:
+        rel, sha = str(a.get("caminho") or ""), str(a.get("sha256") or "")
+        alvo = os.path.realpath(os.path.join(repo, rel))
+        if not alvo.startswith(raiz + os.sep) or not os.path.exists(os.path.join(cache, sha)):
+            log(f"[worker] anexo {rel or sha[:12]} fora do lugar ou não baixado; fica de fora")
+            continue
+        if not os.path.exists(alvo):
+            os.makedirs(os.path.dirname(alvo), exist_ok=True)
+            with open(os.path.join(cache, sha), "rb") as src, open(alvo, "wb") as dst:
+                dst.write(src.read())
+        postos.append(rel)
+    return postos
+
+
 def step_conversa(task: dict, log: steps.Log) -> dict:
     job = task["job"]
     modo = task.get("modo") or "edicao"
@@ -57,6 +123,8 @@ def step_conversa(task: dict, log: steps.Log) -> dict:
     texto = str(task.get("prompt") or "")
     ponta = steps.git(["rev-parse", "HEAD"], repo).strip()
     antes = arvore(repo) if modo == "delegacao" else ""
+    if postos := por_anexos(repo, task.get("anexos") or [], log):
+        log(f"[worker] {len(postos)} anexo(s) da conversa na pasta, em {ANEXOS_PASTA}/")
     resume = task.get("resume") or None
     completo = task.get("completo") or None
     if resume:
