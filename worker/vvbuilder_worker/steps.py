@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import base64
 import glob
+import json
 import os
 import re
 import shutil
@@ -152,6 +153,50 @@ def segredos_do_job(repo: str) -> dict[str, str]:
     if not token or os.path.exists(os.path.join(repo, manifest.FILE)):
         return {}
     return {"VVPOST_SECRET_API_TOKEN": token, "API_TOKEN": token}
+
+
+def ambientes_do_workspace(ws: str) -> list[str]:
+    """Os ids dos ambientes do workspace do VVPost, nos dois formatos (environments/*.env.json e *.env.obk)."""
+    ids: set[str] = set()
+    for path in glob.glob(os.path.join(ws, "environments", "*.env.json")):
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and isinstance(data.get("id"), str):
+            ids.add(data["id"])
+    for path in glob.glob(os.path.join(ws, "environments", "*.env.obk")):
+        try:
+            with open(path, encoding="utf-8") as f:
+                linhas = f.read().splitlines()
+        except OSError:
+            continue
+        ids.update(m.group(1) for l in linhas if (m := re.match(r"^environment\s+(\S+)", l)))
+    return sorted(ids)
+
+
+def nota_ambiente(task: dict, repo: str) -> str:
+    """A nota do prompt quando o ambiente do job (o do --allow-env do MCP e o --env do gate do contrato) não existe no
+    workspace. No teste do zero até a entrega (14/12) o repositório estava ligado ao env.dev, o passo spec criou só o
+    local, e o MCP bloqueou todo execute_dry_run do agente sem dizer em que ambiente rodar. Vazia quando ele existe."""
+    try:
+        ws = os.path.normpath(os.path.join(repo, workspace_rel(task, repo)))
+        env_id = project_of(task).get("environment", "vvbuilder")
+    except KeyError:
+        return ""  # passo sem o nome do repositório (simulado, testes): sem projeto, sem ambiente
+    if not os.path.isdir(ws):
+        return ""
+    existentes = ambientes_do_workspace(ws)
+    if env_id in existentes:
+        return ""
+    outros = f" (o workspace tem {', '.join(f'`{e}`' for e in existentes)})" if existentes else ""
+    return ("## Ambiente do VVPost deste job\n\n"
+            f"O MCP vvpost só roda cenários (`execute_dry_run`, `execute_flow`) no ambiente `{env_id}`, e o gate do contrato "
+            f"roda nele também, mas ele ainda não existe no workspace{outros}. Antes de rodar cenários, crie-o com "
+            f"`edit_project` e `upsertEnvironment {{ environment: {{ id: \"{env_id}\", name: \"{env_id}\", variables }} }}`, "
+            "com as variáveis que os conectores usam (copie as de outro ambiente; segredo só pelo nome, sem valor). "
+            "Não rode em outro ambiente: o MCP bloqueia.")
 
 
 def com_entrada(prompt: str, task: dict) -> str:

@@ -139,6 +139,9 @@ def step_code(task: dict, log: steps.Log, upload: Callable[[str, str, str], None
         projeto = task.get("projeto") or {}
         caderno.receber(caderno.local(task), projeto.get("notas"), projeto.get("notas_em"), log)
         prompt = steps.com_entrada(mapa.with_map(trechos.with_snippets(steps.with_gates(task["prompt"], task, repo), repo), repo, mecanismos.ligado(task, "mapa")), task)
+        # O ambiente do job que falta no workspace (o MCP só dispara cenários nele): dito no prompt, com como criar.
+        if nota := steps.nota_ambiente(task, repo):
+            prompt = f"{prompt}\n\n{nota}"
         # O Fixer repete só os testes ligados ao que corrige e roda a suíte inteira uma vez no fim (ciclo_curto.py).
         prompt = ciclo_curto.com_ciclo_curto(prompt, repo, str(task.get("failures") or ""), steps.git, lambda: manifest.load(repo).grupos)
         # O Fixer recebe as linhas que as falhas citam (trechos.py), com o mecanismo "contexto".
