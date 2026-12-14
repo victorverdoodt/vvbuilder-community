@@ -33,5 +33,8 @@ clonado (a pasta atual). Depois de você, a esteira roda os gates, o Revisor e a
 
 ## Resposta final
 
-Termine quando o trabalho estiver feito e verificado, com o resumo que o pedido descreve: curto, sem repetir o diff,
-arquivos como `caminho:linha`.
+- Antes de terminar, releia o pedido: cada caso e cada efeito que ele cita (inclusive o que não deve mudar) está
+  feito e coberto por um teste que você rodou.
+- Termine com o resumo no formato que o pedido descreve, com os títulos das partes escritos como lá (por exemplo
+  `Feito:`, `Decisões:`, `Falta:`, `Dados:`), mesmo quando uma parte é "nada". Curto, sem repetir o diff, arquivos como
+  `caminho:linha`.
