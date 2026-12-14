@@ -627,19 +627,14 @@ def prontidao(repo: str, ws_rel: str, env_id: str, port: int, secrets: str, log:
 
 # O conector do próprio VVBuilder, que o plugin do VVPost põe no workspace para o app falar com o orquestrador: os
 # cenários não o usam, e do sandbox ele não abre (127.0.0.1:8096 é a máquina da pessoa). No segundo teste de aceite da
-# central, o doctor o acusou e o Fixer leu um bloqueio que não existia. VVBUILDER_GATE_IGNORAR soma outros, por vírgula.
+# central, o doctor o acusou e o Fixer leu um bloqueio que não existia.
 CONECTORES_PROPRIOS = {"vvbuilder"}
 _USADO_POR = re.compile(r"(?:usado por|used by) ([\w.\-]+(?:, [\w.\-]+)*)\)?\s*$")
 
 
-def _ignorados() -> set[str]:
-    extra = {c.strip() for c in os.environ.get("VVBUILDER_GATE_IGNORAR", "").split(",") if c.strip()}
-    return CONECTORES_PROPRIOS | extra
-
-
 def sem_conectores_proprios(out: str) -> str:
     """Tira do relatório do doctor os achados que só citam conectores do próprio VVBuilder (e a dica e a sondagem deles)."""
-    ignorar = _ignorados()
+    ignorar = CONECTORES_PROPRIOS
     linhas = out.splitlines()
     fora: set[int] = set()
     origens: set[str] = set()
