@@ -54,5 +54,46 @@ class PromptSistema(unittest.TestCase):
         self.assertIn("prompt de sistema: substituir", esteira._nome_agente(agentes["dev"]))
 
 
+class SistemaCoder(unittest.TestCase):
+    """O prompt próprio do Coder no lugar do da CLI (esteira.sistema_padrao, mecanismo sistema_coder)."""
+    JOB = {"repo": "loja", "agent": "claude-code"}
+
+    def padrao(self, step="code", agente="claude-code", extra=None, ligado=True):
+        with mock.patch.object(esteira, "perfil", side_effect=AssertionError("sem banco: o perfil já veio do aplicar_perfil")):
+            return esteira.sistema_padrao(self.JOB, step, agente, extra if extra is not None else {"prompt": "P"}, ligado)
+
+    def test_code_e_fix_no_claude_code_substituem_pelo_prompt_proprio(self):
+        for step in ("code", "fix"):
+            extra = self.padrao(step)
+            self.assertEqual(extra["prompt"], "P")
+            self.assertEqual(extra["sistema"], {"modo": "substituir", "texto": esteira.sistema_coder()})
+        self.assertIn("Resposta final", esteira.sistema_coder())
+
+    def test_fica_o_da_cli_fora_do_code_e_do_fix_noutra_cli_desligado_ou_no_braco_puro(self):
+        for kw in ({"step": "plan"}, {"step": "critique"}, {"agente": "codex"}, {"agente": "opencode"}, {"ligado": False},
+                   {"extra": {"prompt": "P", "puro": True}}):
+            self.assertNotIn("sistema", self.padrao(**kw), kw)
+
+    def test_o_do_agente_da_esteira_vale_por_cima(self):
+        proprio = {"modo": "anexar", "texto": "Da Acme."}
+        self.assertEqual(self.padrao(extra={"prompt": "P", "sistema": proprio})["sistema"], proprio)
+
+    def test_prompt_sistema_cli_fica_com_o_da_cli_e_o_mandato_no_pedido(self):
+        p = esteira.validar_agentes({"dev": {"cli": "claude-code", "persona": "P.", "prompt_sistema": "cli"}})["dev"]
+        self.assertEqual(p["prompt_sistema"], "cli")
+        with mock.patch.object(esteira, "perfil", return_value=p):
+            _, extra = esteira.aplicar_perfil(self.JOB, "code", {"prompt": "PEDIDO"})
+        self.assertTrue(extra["prompt"].startswith("## Quem você é"))
+        final = self.padrao(extra=extra)
+        self.assertNotIn("sistema", final)
+        self.assertNotIn(esteira.MARCA_SISTEMA_CLI, final)
+        with self.assertRaises(esteira.Invalido):
+            esteira.validar_agentes({"dev": {"cli": "claude-code", "prompt_sistema": "cli", "sistema": SISTEMA}})
+
+    def test_mecanismo_ligado_por_padrao(self):
+        from app import mecanismos
+        self.assertTrue(mecanismos.padrao()["sistema_coder"])
+
+
 if __name__ == "__main__":
     unittest.main()

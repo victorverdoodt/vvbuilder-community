@@ -78,6 +78,10 @@ desliga, e é isso que separa o ganho de cada um. O worker lê a chave de cada p
     guarda_gancho  no Claude Code, a guarda contra a espiral nega a próxima ferramenta com a nota pelo PreToolUse, dentro
                  do turno, em vez de parar a CLI e retomar a sessão (worker ganchos.py, W3). Só com a guarda ligada.
                  Desligado por padrão
+    sistema_coder o prompt próprio do Coder (prompts/sistema_coder.md) no lugar do prompt de código do Claude Code, no
+                 code e no fix (esteira.sistema_padrao), quando o agente da esteira não põe outro nem pede o da CLI
+                 (prompt_sistema: cli). Ligado por padrão: na bancada de 14/12 (scripts/sistema_coder) acertou o mesmo e
+                 custou 11% menos
 
 Tudo ligado por padrão, menos a investigação, o codigo, o verificar, o contexto, o navegador e a cobertura. As regras do painel e do repositório (regra "mecanismos": {"mapa": false}) desligam um deles;
 num job do benchmark, valem os da rodada (benchmark.RodadaInput.mecanismos), por cima das regras. O job criado no
@@ -96,7 +100,7 @@ router = APIRouter()
 
 NOMES = ("ferramentas", "mapa", "fatos", "guarda", "similares", "investigacao", "codigo", "verificar", "contexto", "navegador", "compactar", "cobertura",
          "filtro_saida", "ferramentas_evidencia", "indice", "mcp_enxuto", "web", "fix_delta", "enxuto_ponte", "midia", "audio",
-         "sob_demanda", "passagem_literal", "canal", "canal_espera", "gate_stop", "guarda_gancho")
+         "sob_demanda", "passagem_literal", "canal", "canal_espera", "gate_stop", "guarda_gancho", "sistema_coder")
 # O que liga só de propósito: o modo de investigação carrega o catálogo do REA em todo turno, e é para tarefa difícil; o
 # codigo, o verificar, o contexto e o navegador ainda não provaram no benchmark que pagam o que acrescentam.
 DESLIGADOS = ("investigacao", "codigo", "verificar", "contexto", "navegador", "cobertura", "filtro_saida", "ferramentas_evidencia",

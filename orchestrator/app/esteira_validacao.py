@@ -444,10 +444,13 @@ def validar_agentes(a) -> dict:
         # O prompt de sistema da CLI (aprendizados do Claude Code, C3): anexar põe o texto e o mandato no prompt de
         # sistema, por cima do da CLI; substituir troca o da CLI inteiro, e então o texto é obrigatório (o mandato sozinho
         # tiraria a orientação de código da CLI sem pôr outra). Sem prompt_sistema, o mandato vai no começo do pedido.
+        # "cli" fica com o prompt da CLI: sem o prompt próprio do Coder (esteira.sistema_padrao) e sem texto.
         modo = v.get("prompt_sistema")
-        if modo is not None and modo not in esteira.PROMPT_SISTEMA:
-            raise esteira.Invalido(f"{onde}.prompt_sistema: {' ou '.join(esteira.PROMPT_SISTEMA)}.")
+        if modo is not None and modo not in (*esteira.PROMPT_SISTEMA, esteira.PROMPT_SISTEMA_CLI):
+            raise esteira.Invalido(f"{onde}.prompt_sistema: {', '.join(esteira.PROMPT_SISTEMA)} ou {esteira.PROMPT_SISTEMA_CLI}.")
         if v.get("sistema") is not None:
+            if modo == esteira.PROMPT_SISTEMA_CLI:
+                raise esteira.Invalido(f"{onde}.sistema: com prompt_sistema: cli o prompt é o da CLI; tire o texto ou use anexar.")
             if modo is None:
                 raise esteira.Invalido(f"{onde}.sistema: diga como ele entra, com prompt_sistema ({' ou '.join(esteira.PROMPT_SISTEMA)}).")
             if not isinstance(v["sistema"], str) or not v["sistema"].strip() or len(v["sistema"]) > esteira.SISTEMA_MAX:

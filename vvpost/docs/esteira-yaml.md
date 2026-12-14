@@ -16,7 +16,7 @@ agentes:                   # opcional: agentes com nome (CLI, modelo, persona e 
     comunicacao: "Frases curtas para quem pediu, sem jargão; o detalhe técnico fica no PR."   # opcional
     escopo: "Só o backend; migration nova ou mudança de contrato pergunta antes."           # opcional
     entrega: "Um PR por issue, com teste da regra nova e a página do VVPost atualizada."     # opcional
-    prompt_sistema: anexar   # opcional: o texto e o mandato no prompt de sistema da CLI (anexar ou substituir)
+    prompt_sistema: anexar   # opcional: o texto e o mandato no prompt de sistema da CLI (anexar, substituir ou cli)
 telemetria:                # limites do VVCloud do cliente; quem aplica é o Terraform dele (extra_env), lendo este arquivo
   limites: {memoria: 0.85, rota_p95_ms: 800, consulta_lenta_ms: 300}
 repositorios:
@@ -207,7 +207,12 @@ recebe do jeito dela:
 | ACP (Copilot e outras) | no começo do pedido | no começo do pedido |
 
 Quando o texto vai no começo do pedido, o log do passo diz. O arquivo fica na pasta do worker, fora do repositório. Sem
-`prompt_sistema`, nada muda: a persona e o mandato abrem o pedido, como antes.
+`prompt_sistema`, a persona e o mandato abrem o pedido, como antes.
+
+No Claude Code, o `code` e o `fix` rodam por padrão com o prompt próprio do Coder (`orchestrator/app/prompts/sistema_coder.md`)
+no lugar do prompt de código da CLI: na [bancada](benchmark.md#bancada-do-prompt-de-sistema-do-coder) ele acertou o mesmo
+e custou 11% menos. Vale quando o agente não declara `anexar` nem `substituir`; `prompt_sistema: cli` fica com o prompt da
+CLI (sem `sistema`), e o mecanismo `sistema_coder` desliga para um repositório ou uma rodada do benchmark.
 
 ```sh
 curl -s '<VVBUILDER>/api/esteira.yaml?cliente=acme' > esteira.yaml               # a esteira que vale hoje, explicada
