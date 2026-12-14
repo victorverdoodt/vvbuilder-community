@@ -53,6 +53,21 @@ rodá-los; plano e código não rodam de novo. É o caso do teste com limite ape
 projeto, o item adota o job sem gastar tentativa, e a execução nova que o projeto já tinha aberto para o item é
 cancelada. Sem o Retomar, a tentativa nova do item que vem depois de um `gates_failed` parte do checkpoint dele (a mesma
 base e o patch, sobre a principal de agora), e o prompt avisa que o código está pronto e que os gates rodam primeiro.
+O `retry` aceita `nota` (vira nota do gerente) e `mais_fixes`: num `gates_failed`, nota sem `mais_fixes` vale uma
+correção, porque só os gates de novo não leriam a nota.
+
+**O ambiente dos cenários (Gate 3)**: os cenários rodam no ambiente do projeto (`vvbuilder`) e, quando o workspace não o
+tem, no `local` (ou no primeiro), sem gravar nada no repositório. O `--var` do `vvpost run` vai para cada variável que um
+conector ou fluxo usa na `baseUrl` (`{{RESERVAS_URL}}`), além do `BASE_URL`: o CLI só troca a variável que o ambiente
+declara, e não resolve `{{VAR}}` dentro do valor de um ambiente (`ambiente_gate.py`). A falha que é do ambiente dos
+cenários (o ambiente que não existe, `INVALID_URL`, a conexão recusada numa porta local que não é a da aplicação do job)
+para o job como infraestrutura (`falha_infra.py`), sem o Fixer.
+
+**Saída 143 e cancelamento**: a CLI que sai com 143 sem o worker ter parado nada (o agente matou o próprio processo com um
+`pkill`) repete o passo uma vez, da mesma sessão (`agents.RETOMADA_143`). No cancelamento, o worker grava o aviso
+`CANCELAR` na pasta do job e dá `sandbox.CANCEL_GRACA_S` (20 s) para o passo parar a CLI e registrar a execução antes de
+parar o contêiner; sem o `result` do Claude Code, o registro leva o uso somado das mensagens e o orquestrador estima o
+custo pela tabela de preços.
 
 **A principal que andou no meio do job**: antes do Coder, do Fixer e dos gates, o worker busca a principal. Se ela
 andou, o trabalho do job (sem commit) vai para a ponta dela. Quando não aplica limpo porque a principal mudou os mesmos

@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from . import agent_keys, assumir, budget, central, cotas, db, diagnostico, extensoes, limites, esteira, metrics, observability, parada, passagem, projetos, replicas, roteador, saidas, tickets
-from . import conducao, notas_diff
+from . import conducao, notas_diff, notas_gerente
 from .api_worker import ORDEM
 
 router = APIRouter()
@@ -394,6 +394,9 @@ class RetryInput(BaseModel):
     mais_fixes: int = Field(default=0, ge=0, le=10)
     # "central" quando quem põe de volta é a central do VVPost: conta o teto de tentativas e não reabre o disjuntor da cadeia.
     by: str = Field(default="painel", max_length=120)
+    # A orientação para a rodada que volta (vira nota do gerente, notas_gerente.py). No job que parou nos gates, nota sem
+    # mais_fixes vale uma correção: só os gates de novo não leriam a nota (teste de aceite da central, 14/12).
+    nota: str = Field(default="", max_length=4000)
 
 
 @router.post("/api/jobs/{job_id}/retry")
@@ -423,12 +426,17 @@ def _retomar(job_id: int, body: RetryInput | None = None, pessoa: bool = False):
         raise HTTPException(409, "Só um job que falhou, parou nos gates ou parou pelo teto de gasto pode ser retomado.")
     assumir.exigir_livre(job_id)
     mais = body.mais_fixes if body else 0
+    nota = (body.nota if body else "").strip()
+    if nota and not mais and job["status"] == "gates_failed":
+        mais = 1
     if mais and job["status"] != "gates_failed":
         raise HTTPException(409, "mais_fixes vale só para o job que parou nos gates (gates_failed).")
     # Nenhum passo do job é refeito enquanto um agente dele pode estar vivo (parada.py); a pessoa reabre o disjuntor.
     parada.exigir_parados(job_id)
     if pessoa:
         parada.reabrir(job_id, "o Retomar do job no painel")
+    if nota:
+        notas_gerente.adicionar(job_id, nota, (body.by if body else "painel"))
     # Intervenção manual, para as métricas (metrics.py); a marca de falha do worker (graph.evidence) sai com o Retomar.
     db.q("UPDATE jobs SET retries = retries + 1, result = result - 'falha_infra' WHERE id = %s", job_id)
     # Os jobs da extensão de entrega (deploy, análise de erro do ar, release que falhou) voltam pelo caminho dela.

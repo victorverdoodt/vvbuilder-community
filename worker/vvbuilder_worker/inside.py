@@ -33,7 +33,7 @@ def main() -> int:
             out.flush()
 
     from . import agente_remoto, notas_gerente, observe, ponte_mcp, steps
-    from .util import Cancelled, Pausado, arquivo_de_pausa, use_retomada, watch_pause
+    from .util import Cancelled, Pausado, arquivo_de_cancelamento, arquivo_de_pausa, use_retomada, watch_cancel_arquivo, watch_pause
 
     log = lambda line: emit("log", line=str(line).rstrip("\n")[:4000])
     upload = lambda name, kind, content: emit("upload", name=name, kind=kind, content=content)
@@ -45,6 +45,7 @@ def main() -> int:
     os.environ.update(preparo.ambiente_do_passo(task.get("step", ""), task.get("_preparo"),
                                                 f"{os.environ.get('WORKER_DATA', '/data')}/work/job-{task['job']['id']}/repo"))
     watch_pause(arquivo_de_pausa(int(task["job"]["id"])))
+    watch_cancel_arquivo(arquivo_de_cancelamento(int(task["job"]["id"])))
     # A nota viva (nota_viva.py) roda aqui dentro, onde o agente roda: sem isto o passo nunca a ligava (o worker de fora
     # liga a dele, mas a sessão do agente é daqui; DW3, 05/11: a nota 164 chegou no meio do fix-18 e só o fix-19 a leu).
     notas_gerente.comecar(task)

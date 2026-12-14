@@ -36,7 +36,7 @@ import time
 from typing import Any, Callable
 
 from . import agente_remoto, ajuste, caderno, config_cli, entrada, filtro_saida, gateway, login_cli, mecanismos, ponte, preparo, vagas, web, workspace
-from .util import Cancelled, Pausado, arquivo_de_pausa, cancelled
+from .util import Cancelled, Pausado, arquivo_de_cancelamento, arquivo_de_pausa, cancelled
 
 MODE = os.environ.get("VVBUILDER_SANDBOX", "auto").strip().lower()
 STEPS = {"plan", "code", "fix", "analyze", "critique", "gates", "evidence", "oracle", "conversa"}
@@ -70,6 +70,9 @@ STEP_TIMEOUT_S = int(os.environ.get("VVBUILDER_STEP_TIMEOUT_S")
 # A pausa para atualizar o worker (drenagem.py): o passo que não parou sozinho em tanto tempo (um processo que não passa
 # pelo run() do util) tem o contêiner parado, e volta para a fila do começo.
 PAUSA_GRACA_S = 90
+# O cancelamento grava o aviso (util.arquivo_de_cancelamento) e espera o passo parar a CLI e registrar a execução (o custo
+# da frente cancelada, teste de aceite de 14/12) antes de parar o contêiner.
+CANCEL_GRACA_S = 20
 WORKER = os.environ.get("WORKER_NAME", "worker")
 LABEL = "vvbuilder.sandbox"
 
@@ -698,11 +701,16 @@ def _run_step(job_id: int, task: dict, log: Callable[[str], None], upload: Calla
     deadline = time.monotonic() + STEP_TIMEOUT_S
     stopped = None
     pausa_desde = None
+    cancel_desde = None
+    aviso_cancel = arquivo_de_cancelamento(job_id)
+    _apagar(aviso_cancel)  # o de um cancelamento antigo do mesmo job (retomado depois)
     try:
         while proc.poll() is None:
             if pausa_desde is None and os.path.exists(arquivo_de_pausa(job_id)):
                 pausa_desde = time.monotonic()
-            if cancelled():
+            if cancelled() and cancel_desde is None:
+                cancel_desde = avisar_cancelamento(aviso_cancel)
+            if cancel_desde is not None and time.monotonic() - cancel_desde > CANCEL_GRACA_S:
                 stopped = "cancelado"
             elif time.monotonic() > deadline:
                 stopped = f"tempo esgotado ({STEP_TIMEOUT_S} s)"
@@ -716,6 +724,7 @@ def _run_step(job_id: int, task: dict, log: Callable[[str], None], upload: Calla
         proc.wait(30)
         t.join(10)
     finally:
+        _apagar(aviso_cancel)
         if execucoes is not None:
             execucoes.encerrar()
         try:
@@ -733,7 +742,7 @@ def _run_step(job_id: int, task: dict, log: Callable[[str], None], upload: Calla
             ajuste.registrar(task.get("step") or "", amostras, cpus, task.get("fila"), host=host, log=log)
         except Exception as e:  # medir nunca derruba o passo
             log(f"[ajuste] não registrei o passo: {e}")
-    if stopped == "cancelado" or outcome.get("t") == "cancelled":
+    if stopped == "cancelado" or cancel_desde is not None or outcome.get("t") == "cancelled":
         raise Cancelled("o job foi cancelado")
     if stopped == "pausado" or outcome.get("t") == "pausado":
         e = Pausado("o worker vai ser atualizado")
@@ -780,3 +789,21 @@ def sanitize_git(repo: str, origin_url: str) -> None:
     with open(os.path.join(gd, "config"), "w", encoding="utf-8") as f:
         f.write("[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tlogallrefupdates = true\n"
                 f"[remote \"origin\"]\n\turl = {origin_url}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n")
+
+
+def avisar_cancelamento(caminho: str) -> float:
+    """Grava o aviso de cancelamento que o passo lê dentro do contêiner; devolve quando (para o prazo de CANCEL_GRACA_S)."""
+    try:
+        os.makedirs(os.path.dirname(caminho), exist_ok=True)
+        with open(caminho, "w") as f:
+            f.write("cancelado\n")
+    except OSError:
+        return time.monotonic() - CANCEL_GRACA_S - 1  # sem o aviso, para o contêiner na hora, como antes
+    return time.monotonic()
+
+
+def _apagar(caminho: str) -> None:
+    try:
+        os.remove(caminho)
+    except OSError:
+        pass

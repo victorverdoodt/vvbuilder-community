@@ -146,6 +146,9 @@ class ClaudeStream(Stream):
     def __init__(self) -> None:
         super().__init__()
         self.result: dict | None = None
+        # O uso de cada mensagem do modelo, pelo id (o stream repete a mensagem a cada bloco): sem o evento "result" (a
+        # execução cancelada, morta no meio), a soma delas é o que fica registrado, e o orquestrador estima o custo.
+        self.por_mensagem: dict[str, tuple[str, dict]] = {}
 
     def feed(self, line: str) -> list[str]:
         msg = self._json(line)
@@ -163,6 +166,8 @@ class ClaudeStream(Stream):
         elif kind == "assistant":
             m = msg.get("message") or {}
             usage = m.get("usage") or {}
+            if m.get("id") and usage:
+                self.por_mensagem[str(m["id"])] = (str(m.get("model") or self.model or "?"), usage)
             if parent is None:
                 self._contexto(usage, "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
             for block in m.get("content") or []:
@@ -207,10 +212,25 @@ class ClaudeStream(Stream):
             return f"(o agente terminou com {self.result.get('subtype')})"
         return "\n".join(self.raw[-400:])
 
+    def parcial(self) -> tuple[dict, dict]:
+        """O uso somado das mensagens (total e por modelo), no formato do "result" do Claude Code."""
+        total: dict[str, int] = {}
+        modelos: dict[str, dict[str, int]] = {}
+        pares = (("input_tokens", "inputTokens"), ("output_tokens", "outputTokens"),
+                 ("cache_read_input_tokens", "cacheReadInputTokens"), ("cache_creation_input_tokens", "cacheCreationInputTokens"))
+        for modelo, u in self.por_mensagem.values():
+            m = modelos.setdefault(modelo, {})
+            for k, km in pares:
+                total[k] = total.get(k, 0) + _n(u.get(k))
+                m[km] = m.get(km, 0) + _n(u.get(k))
+        return total, modelos
+
     def summary(self) -> dict:
         r = self.result or {}
         usage = r.get("usage") or {}
         model_usage = r.get("modelUsage") or {}
+        if self.result is None and self.por_mensagem:
+            usage, model_usage = self.parcial()
         return {
             "model": self.model or (next(iter(model_usage)) if model_usage else None),
             "session": self.session, "contexto": self.contexto,

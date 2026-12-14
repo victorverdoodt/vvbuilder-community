@@ -109,6 +109,13 @@ RETOMADA_TEMPO = ("A execução anterior deste passo chegou no tempo máximo por
 RETOMADA_PAUSA = ("A execução deste passo foi interrompida para atualizar a máquina e agora continua (o processo que ela "
                   "tinha aberto foi parado). O que ela já mudou está no repositório (veja `git status` e `git diff`): continue "
                   "de onde parou, sem refazer o que já está feito, e termine o passo.")
+# Saída 143 (SIGTERM) sem o worker ter parado nada: o próprio agente matou a CLI (um `pkill node`, um `kill` no grupo; teste
+# de aceite da central, 14/12). O passo repete uma vez, da mesma sessão, em vez de falhar o job.
+SIGTERM_PELO_AGENTE = 143
+RETOMADA_143 = ("A execução anterior deste passo foi encerrada por um SIGTERM vindo de dentro dela (saída 143): um comando "
+                "matou o processo do próprio agente (`pkill node`, `killall`, `kill` no grupo). O que ela já mudou está no "
+                "repositório (veja `git status` e `git diff`): continue de onde parou. Para parar um processo seu, use o PID "
+                "que você guardou (`kill $PID`), nunca por nome.")
 
 
 # A cota do provedor acabou (o OpenCode Go diz "Go usage limit exceeded" e repete a chamada em silêncio até o tempo do
@@ -264,6 +271,7 @@ def _executar(agent_id: str, prompt: str, repo_dir: str, mcp: dict | None, log: 
     deadline = time.monotonic() + timeout
     attempt = 0
     continuacoes = 0
+    repetiu_143 = False
     por_tempo = 0
     original = completo or prompt
     so_o_novo = prompt if completo else None
@@ -326,6 +334,16 @@ def _executar(agent_id: str, prompt: str, repo_dir: str, mcp: dict | None, log: 
                 prompt = original  # o inteiro já traz as falhas da rodada
             elif not prompt.startswith(original):
                 prompt = f"{original}\n\n{prompt}"
+            continue
+        if code == SIGTERM_PELO_AGENTE and not repetiu_143 and not cancelled() and deadline - time.monotonic() > 120:
+            repetiu_143 = True
+            sessao = stream.session
+            log(f"[worker] a CLI saiu com 143 (SIGTERM de dentro da execução): repetindo o passo uma vez, "
+                + (f"da sessão {sessao}" if sessao else "numa sessão nova"))
+            prompt, resume = (RETOMADA_143, sessao) if sessao else (f"{original}\n\n{RETOMADA_143}", None)
+            limits = restante(limits, getattr(stream, "cost", None))
+            if info is not None:
+                info["repetiu_143"] = True
             continue
         if continuar and parou_por_tempo(code, stream, deadline) and continuar_no_tempo(stream, por_tempo, limits):
             por_tempo += 1

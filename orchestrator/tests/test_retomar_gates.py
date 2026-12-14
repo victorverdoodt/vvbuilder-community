@@ -67,6 +67,20 @@ class MaisFixes(unittest.TestCase):
              self.assertRaises(HTTPException):
             api_jobs.retry(421, api_jobs.RetryInput(mais_fixes=1))
 
+    def test_nota_vira_nota_do_gerente_e_vale_uma_correcao(self):
+        # Teste de aceite da central (14/12): o tentar de novo com nota só rodava os gates, e a nota nunca chegava ao Fixer.
+        from app import notas_gerente
+        with mock.patch.object(db, "one", return_value={"status": "gates_failed", "result": {}, "agent": "claude-code", "ticket": {}}), \
+             mock.patch.object(db, "q"), mock.patch.object(api_jobs, "retomar_nos_gates") as nos_gates, \
+             mock.patch.object(api_jobs.assumir, "exigir_livre"), mock.patch.object(api_jobs.parada, "exigir_parados"), \
+             mock.patch.object(notas_gerente, "adicionar") as nota:
+            api_jobs.retry(421, api_jobs.RetryInput(nota="use RESERVAS_URL", by="painel"))
+            nos_gates.assert_called_once_with(421, 1)
+            nota.assert_called_once_with(421, "use RESERVAS_URL", "painel")
+            nos_gates.reset_mock()
+            api_jobs.retry(421, api_jobs.RetryInput(nota="mais duas", mais_fixes=2))
+            nos_gates.assert_called_once_with(421, 2)
+
     def test_o_grafo_vai_ao_fix_com_correcao_sobrando(self):
         # O caminho de verdade no LangGraph: o estado como se os gates tivessem terminado agora, com os gates falhando.
         from langgraph.checkpoint.memory import MemorySaver
