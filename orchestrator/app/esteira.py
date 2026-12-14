@@ -115,6 +115,7 @@ SISTEMA_MAX = 20000
 # negadas contra 14. Mecanismo "sistema_coder" (mecanismos.py), ligado por padrão.
 PASSOS_SISTEMA_CODER = ("code", "fix")
 CLIS_SISTEMA_CODER = ("claude-code",)
+MARCA_SISTEMA_CLI = "_sistema_cli"
 
 
 class Invalido(Exception):
@@ -171,6 +172,8 @@ def aplicar_perfil(job: dict, step: str, extra: dict) -> tuple[dict, dict]:
     if not p or p.get("cli") != job.get("agent"):
         return {}, extra
     extra = dict(extra)
+    if p.get("prompt_sistema") == PROMPT_SISTEMA_CLI:
+        extra[MARCA_SISTEMA_CLI] = True
     abertura = mandato(p)
     if p.get("prompt_sistema") in PROMPT_SISTEMA:
         # O texto e o mandato vão ao prompt de sistema da CLI (o worker aplica do jeito de cada uma, adaptadores.py), e o
@@ -187,10 +190,10 @@ def sistema_padrao(job: dict, step: str, agente: str | None, extra: dict, ligado
     """grafo_despacho.extra_do_passo: o prompt próprio do Coder no passo, quando a CLI final do passo é uma das medidas, o
     passo é o code ou o fix, nada mais pôs um prompt de sistema (o agente da esteira com anexar ou substituir), o agente
     não pediu o da CLI (prompt_sistema: cli) e o mecanismo está ligado. O braço puro do SWE-bench roda sem."""
-    if not ligado or step not in PASSOS_SISTEMA_CODER or agente not in CLIS_SISTEMA_CODER or extra.get("sistema") or extra.get("puro"):
-        return extra
-    p = perfil(job.get("repo"), PAPEL[step])
-    if p and p.get("prompt_sistema") == PROMPT_SISTEMA_CLI:
+    extra = dict(extra)
+    # aplicar_perfil marca o agente que pediu o da CLI; a marca não vai ao worker.
+    pediu_cli = extra.pop(MARCA_SISTEMA_CLI, False)
+    if pediu_cli or not ligado or step not in PASSOS_SISTEMA_CODER or agente not in CLIS_SISTEMA_CODER or extra.get("sistema") or extra.get("puro"):
         return extra
     return {**extra, "sistema": {"modo": "substituir", "texto": sistema_coder()}}
 

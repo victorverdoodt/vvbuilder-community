@@ -58,8 +58,8 @@ class SistemaCoder(unittest.TestCase):
     """O prompt próprio do Coder no lugar do da CLI (esteira.sistema_padrao, mecanismo sistema_coder)."""
     JOB = {"repo": "loja", "agent": "claude-code"}
 
-    def padrao(self, step="code", agente="claude-code", extra=None, perfil=None, ligado=True):
-        with mock.patch.object(esteira, "perfil", return_value=perfil):
+    def padrao(self, step="code", agente="claude-code", extra=None, ligado=True):
+        with mock.patch.object(esteira, "perfil", side_effect=AssertionError("sem banco: o perfil já veio do aplicar_perfil")):
             return esteira.sistema_padrao(self.JOB, step, agente, extra if extra is not None else {"prompt": "P"}, ligado)
 
     def test_code_e_fix_no_claude_code_substituem_pelo_prompt_proprio(self):
@@ -81,10 +81,12 @@ class SistemaCoder(unittest.TestCase):
     def test_prompt_sistema_cli_fica_com_o_da_cli_e_o_mandato_no_pedido(self):
         p = esteira.validar_agentes({"dev": {"cli": "claude-code", "persona": "P.", "prompt_sistema": "cli"}})["dev"]
         self.assertEqual(p["prompt_sistema"], "cli")
-        self.assertNotIn("sistema", self.padrao(perfil=p))
         with mock.patch.object(esteira, "perfil", return_value=p):
             _, extra = esteira.aplicar_perfil(self.JOB, "code", {"prompt": "PEDIDO"})
         self.assertTrue(extra["prompt"].startswith("## Quem você é"))
+        final = self.padrao(extra=extra)
+        self.assertNotIn("sistema", final)
+        self.assertNotIn(esteira.MARCA_SISTEMA_CLI, final)
         with self.assertRaises(esteira.Invalido):
             esteira.validar_agentes({"dev": {"cli": "claude-code", "prompt_sistema": "cli", "sistema": SISTEMA}})
 
