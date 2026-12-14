@@ -83,7 +83,7 @@ ENGENHARIA = {
     "decisoes_ao_vivo.py": "TICK_S PING_S FEED",
     "drenagem.py": "SOLTA_MIN",
     "embedding.py": "TEXT_MAX",
-    "esteira.py": "DAILY_MAX MANDATO_MAX",
+    "esteira.py": "DAILY_MAX MANDATO_MAX SISTEMA_MAX",
     "esteira_stream.py": "TICK_S TICK_LENTO_S PING_S NUCLEO_LINHAS CACHE_S",
     "falhas.py": "CONTRACT_MAX BODY_MAX INDICE_MAX MORTO",
     "fatos.py": "TEXTO_MAX CAIDOS",
