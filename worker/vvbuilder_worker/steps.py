@@ -344,7 +344,17 @@ def step_oracle(task: dict, log: Log) -> dict:
 # ---------------------------------------------------------------- despacho
 
 def dispatch(task: dict, log: Log, upload: Callable[[str, str, str], None]) -> dict:
-    """O passo pedido pelo control plane, no worker ou dentro do sandbox do job (inside.py)."""
+    """O passo pedido pelo control plane, no worker ou dentro do sandbox do job (inside.py). O prompt de sistema do agente
+    da esteira (task["sistema"]) vale para toda CLI que o passo rodar."""
+    from . import agents
+    token = agents.SISTEMA.set(agents.sistema_do_passo(task.get("sistema")))
+    try:
+        return _dispatch(task, log, upload)
+    finally:
+        agents.SISTEMA.reset(token)
+
+
+def _dispatch(task: dict, log: Log, upload: Callable[[str, str, str], None]) -> dict:
     step = task["step"]
     if step == "plan":
         return step_plan(task, log)

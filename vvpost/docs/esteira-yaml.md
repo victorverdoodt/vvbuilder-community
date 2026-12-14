@@ -16,6 +16,7 @@ agentes:                   # opcional: agentes com nome (CLI, modelo, persona e 
     comunicacao: "Frases curtas para quem pediu, sem jargão; o detalhe técnico fica no PR."   # opcional
     escopo: "Só o backend; migration nova ou mudança de contrato pergunta antes."           # opcional
     entrega: "Um PR por issue, com teste da regra nova e a página do VVPost atualizada."     # opcional
+    prompt_sistema: anexar   # opcional: o texto e o mandato no prompt de sistema da CLI (anexar ou substituir)
 telemetria:                # limites do VVCloud do cliente; quem aplica é o Terraform dele (extra_env), lendo este arquivo
   limites: {memoria: 0.85, rota_p95_ms: 800, consulta_lenta_ms: 300}
 repositorios:
@@ -191,6 +192,22 @@ esteira diz. O modelo vai para a CLI
 `entrega`, até 1500 caracteres cada, todos opcionais) vem logo depois da persona, cada um numa seção: como o agente fala
 com quem pediu (a confirmação e a pergunta do Planner saem dele), o que é e o que não é dele, e como ele entrega. Fica no
 começo fixo do prompt, igual em todos os passos, para o cache do provedor aproveitar.
+
+Com `prompt_sistema`, a persona, o mandato e o texto `sistema` (até 20000 caracteres) saem do pedido e vão para o prompt
+de sistema da CLI, e o pedido fica só com o trabalho. `anexar` soma ao prompt da CLI; `substituir` troca o prompt da CLI
+inteiro e exige o `sistema`, porque sem ele o agente perderia a orientação de código da CLI sem ganhar outra. Cada CLI
+recebe do jeito dela:
+
+| CLI | substituir | anexar |
+| --- | --- | --- |
+| Claude Code | `--system-prompt-file` | `--append-system-prompt-file` |
+| Codex | `-c model_instructions_file=<arquivo>` | `-c developer_instructions=<texto>` |
+| Gemini | `GEMINI_SYSTEM_MD=<arquivo>` | no começo do pedido (o Gemini não anexa) |
+| OpenCode | `prompt` do agente `build` na configuração da execução | mais um arquivo em `instructions` |
+| ACP (Copilot e outras) | no começo do pedido | no começo do pedido |
+
+Quando o texto vai no começo do pedido, o log do passo diz. O arquivo fica na pasta do worker, fora do repositório. Sem
+`prompt_sistema`, nada muda: a persona e o mandato abrem o pedido, como antes.
 
 ```sh
 curl -s '<VVBUILDER>/api/esteira.yaml?cliente=acme' > esteira.yaml               # a esteira que vale hoje, explicada

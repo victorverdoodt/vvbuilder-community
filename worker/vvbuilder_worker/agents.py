@@ -220,6 +220,18 @@ def run_agent(agent_id: str, prompt: str, repo_dir: str, mcp: dict | None, log: 
 # O esforço do passo em andamento (o --effort do Claude Code, o model_reasoning_effort do Codex): vai até o adaptador
 # sem passar por cada camada do _executar.
 ESFORCO: contextvars.ContextVar[str | None] = contextvars.ContextVar("esforco", default=None)
+# O prompt de sistema do passo ({modo: anexar|substituir, texto}), do agente da esteira (esteira.yaml, prompt_sistema):
+# steps.dispatch põe para o passo inteiro e o adaptador aplica do jeito da CLI.
+SISTEMA: contextvars.ContextVar[dict | None] = contextvars.ContextVar("sistema", default=None)
+MODOS_SISTEMA = ("anexar", "substituir")
+
+
+def sistema_do_passo(valor: object) -> dict | None:
+    """O sistema do payload do passo, conferido: modo conhecido e texto não vazio; o resto é ignorado."""
+    if not isinstance(valor, dict) or valor.get("modo") not in MODOS_SISTEMA:
+        return None
+    texto = valor.get("texto")
+    return {"modo": valor["modo"], "texto": texto.strip()} if isinstance(texto, str) and texto.strip() else None
 
 
 def _run_agent(agent_id: str, prompt: str, repo_dir: str, mcp: dict | None, log: Callable[[str], None], timeout: float,
@@ -572,4 +584,4 @@ def _cli(agent_id: str, prompt: str, repo_dir: str, log: Callable[[str], None], 
         raise ValueError(f"Agente desconhecido: {agent_id}")
     return adaptadores.ADAPTADORES[adaptador](adaptadores.Contexto(
         agent_id, clis.binario(agent_id), prompt, repo_dir, log, timeout, model, stream, limits, resume, step, espiral, schema, servers,
-        rodar, guard, ultimo, MAX_TURNS, ESFORCO.get()))
+        rodar, guard, ultimo, MAX_TURNS, ESFORCO.get(), SISTEMA.get()))
