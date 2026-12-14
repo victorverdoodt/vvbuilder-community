@@ -1,0 +1,8 @@
+openbackend 1 DecisaoInput
+
+schema required=["aprovar"] title=DecisaoInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"82e5ee0cef367fd8"}
+  properties
+    aprovar title=Aprovar type=boolean
+    motivo default="" maxLength=1000 title=Motivo type=string
+    por default=painel maxLength=120 title=Por type=string
+    sempre default=false title=Sempre type=boolean

@@ -1,0 +1,15 @@
+openbackend 1 post_decisao
+
+flow vvbuilder.post_decisao "Post Decisao" description="Aprova ou nega a ferramenta que o agente da conversa pediu para usar; \"sempre\" vale para a ferramenta até o fim da conversa." extends=vvbuilder order=258
+  node request "Request" type=request
+    request method=POST url=/api/conversas/{job_id}/permissoes/{pid} body={"aprovar":true,"motivo":"","por":"painel","sempre":false}
+      bodySchema: DecisaoInput
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/conversas/{job_id}/permissoes/{pid}" hash=93ba78a0a78a76ec operationId=post_decisao
+  scenario conversa_inexistente "Conversa que não existe: 404"
+    overrides
+      pathParams job_id="999999" pid="1"
+    assert target=status operator=equals expected=404

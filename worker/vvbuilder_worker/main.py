@@ -79,10 +79,10 @@ _passo_do_job: dict[int, str] = {}
 
 
 def canal_do_portao(job: int, metodo: str, rota: str, corpo: bytes) -> tuple[int, bytes, str]:
-    """O repasse da rota /canal do portão ao orquestrador, com o passo que roda o job (gateway.canal). A mensagem e a
-    pergunta (canal_espera.py) levam o passo; a espera da resposta é um GET de até 30 s, que o MCP repete."""
+    """O repasse da rota /canal do portão ao orquestrador, com o passo do job (gateway.canal). A mensagem, a pergunta e o
+    pedido de permissão (permissao.py) levam o passo; a espera é um GET de até 30 s, que o MCP repete."""
     passo = _passo_do_job.get(job)
-    if rota in ("mensagens", "perguntas") and metodo == "POST":
+    if rota in ("mensagens", "perguntas", "permissoes") and metodo == "POST":
         try:
             pedido = json.loads(corpo or b"{}")
         except ValueError:
@@ -472,7 +472,7 @@ _PACOTE = os.path.dirname(os.path.abspath(__file__))
 # Os passos pausados para atualizar o worker que continuam da sessão do agente (os outros recomeçam).
 PASSOS_QUE_RETOMAM = ("plan", "code", "fix")
 
-# Os passos que mudam a pasta do job: depois deles o worker grava o checkpoint, para outra máquina continuar se esta sumir.
+# Os passos que mudam a pasta do job: depois deles, o checkpoint (outra máquina continua se esta sumir).
 CHECKPOINT_STEPS = ("code", "fix", "deliver", "conversa")
 
 
@@ -544,9 +544,8 @@ def memoria_da_faixa(steps: list[str] | None) -> int:
     return max(sandbox.bytes_de(sandbox.limites(s)[0]) for s in (steps or [None]))
 
 
-# Uma recusa isolada no /claim é ruído do caminho (proxy do Docker Desktop, NAT): só vira aviso no log a partir da
-# terceira seguida. Sem passo na fila, a faixa espreita de 1,5 s até 3 s (abaixo dos 4 s de conexao.OCIOSA_S, para a
-# conexão aberta continuar valendo).
+# Recusa isolada no /claim é ruído (proxy, NAT): aviso só a partir da terceira seguida. Sem passo na fila, a faixa
+# espreita de 1,5 s a 3 s (abaixo do conexao.OCIOSA_S, para a conexão aberta valer).
 CLAIM_FALHAS_AVISO = 3
 
 

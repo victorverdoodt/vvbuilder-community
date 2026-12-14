@@ -1,0 +1,7 @@
+openbackend 1 PermissaoInput
+
+schema required=["ferramenta"] title=PermissaoInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"410d1341ae614b46"}
+  properties
+    entrada default="" maxLength=200000 title=Entrada type=string
+    ferramenta maxLength=200 minLength=1 title=Ferramenta type=string
+    passo anyOf=[{"maxLength":60,"type":"string"},{"type":"null"}] title=Passo
