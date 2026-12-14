@@ -21,6 +21,9 @@ class Caixa(unittest.TestCase):
         select, insert = q.call_args_list
         self.assertIn("j.origem = %s", select.args[0])
         self.assertIn("NOT EXISTS", select.args[0])
+        # Regressão do terceiro aceite: depois de pedir mudança, a frente volta a esperar aprovação no mesmo passo e com
+        # as mesmas tentativas; a contagem de tarefas muda a chave e o aviso sai de novo.
+        self.assertIn("count(*) FROM tasks t WHERE t.job_id = j.id", select.args[0])
         self.assertEqual(select.args[1], "central")
         self.assertIn("paused", select.args[2])
         job, passo, texto, chave = insert.args[1:]
