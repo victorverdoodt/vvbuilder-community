@@ -65,6 +65,7 @@ ENGENHARIA = {
     "anexos_s3.py": "TIMEOUT_S CACHE_S",
     "canal.py": "TEXTO_MAX NOME_MAX BLOCO_MAX",
     "central_caixa.py": "LIMITE",
+    "central_brief.py": "IRMAS_MAX",
     "notas_diff.py": "NOTAS_MAX TEXTO_MAX TRECHO_MAX",
     "repo_vvpost.py": "MAX_PARTES",
     "canal_espera.py": "POR_PASSO ESPERA_MAX_S DELEGACAO_MAX_S CHAMADA_MAX_S PEDIDO_MAX",
