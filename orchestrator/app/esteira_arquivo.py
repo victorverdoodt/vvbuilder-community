@@ -473,7 +473,7 @@ def para_yaml(doc: dict) -> str:
                 if p.get(k):
                     l.append(f"    {k}: {json.dumps(p[k], ensure_ascii=False)}")
             if p.get("prompt_sistema"):
-                l.append(f"    prompt_sistema: {p['prompt_sistema']}  # o texto e o mandato no prompt de sistema da CLI: anexar ou substituir")
+                l.append(f"    prompt_sistema: {p['prompt_sistema']}  # o texto e o mandato no prompt de sistema da CLI: anexar, substituir ou cli (o da CLI, sem o prompt próprio do Coder)")
             if p.get("sistema"):
                 l.append(f"    sistema: {json.dumps(p['sistema'], ensure_ascii=False)}")
     if doc.get("telemetria"):

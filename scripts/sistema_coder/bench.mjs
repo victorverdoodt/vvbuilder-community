@@ -1,8 +1,8 @@
 // Bancada do prompt de sistema do Coder: o passo code da esteira, nos casos do benchmark (orchestrator/app/bench), em
 // três braços do Claude Code:
 //   cli         o prompt de código da própria CLI (o padrão de hoje, sem prompt_sistema)
-//   anexar      o da CLI mais o texto de sistema.md (--append-system-prompt-file)
-//   substituir  só o texto de sistema.md (--system-prompt-file)
+//   anexar      o da CLI mais o prompt próprio do Coder (orchestrator/app/prompts/sistema_coder.md) (--append-system-prompt-file)
+//   substituir  só o prompt próprio do Coder (--system-prompt-file)
 // O pedido é o prompts/code.md preenchido como o orquestrador faz (gates, issue entre os marcadores de dado externo e um
 // plano fixo), igual nos três. Depois de cada execução, o oráculo oculto do caso e a regressão da API (como o passo
 // oracle do worker) e o que a esteira cobra do Coder: testes visíveis, teste novo, nada commitado, o resumo nas quatro
@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url'
 const AQUI = dirname(fileURLToPath(import.meta.url))
 const RAIZ = resolve(AQUI, '..', '..')
 const BENCH = join(RAIZ, 'orchestrator', 'app', 'bench')
-const SISTEMA = join(AQUI, 'sistema.md')
+const SISTEMA = join(RAIZ, 'orchestrator', 'app', 'prompts', 'sistema_coder.md')
 const BRACOS = ['cli', 'anexar', 'substituir']
 const ORACULO = '.vvbuilder-oraculo'
 const PLANO = `1. Reproduzir o defeito com um teste em test/ que falha hoje.
@@ -163,7 +163,7 @@ function oraculo(repo, caso, base) {
   const nomes = git(repo, 'diff', '--cached', '--name-only', base).stdout.split('\n').filter(Boolean)
   const stat = git(repo, 'diff', '--cached', '--numstat', base).stdout.split('\n').filter(Boolean)
   return {
-    oraculo: r.status === 0, visiveis: vis.status === 0, commitou: head !== base,
+    oraculo: r.status === 0, saida_oraculo: r.status === 0 ? '' : `${r.stdout ?? ''}${r.stderr ?? ''}${r.error ?? ''}`.slice(-3000), visiveis: vis.status === 0, commitou: head !== base,
     teste_novo: nomes.some((n) => n.startsWith('test/')), contrato: nomes.some((n) => n.startsWith('vvpost/')),
     fora: nomes.filter((n) => !/^(src|test|vvpost)\//.test(n)), linhas: stat.reduce((s, l) => s + (Number(l.split('\t')[0]) || 0) + (Number(l.split('\t')[1]) || 0), 0),
     diff: git(repo, 'diff', '--cached', '--no-color', base).stdout

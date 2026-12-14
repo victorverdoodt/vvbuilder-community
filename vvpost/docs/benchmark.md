@@ -141,6 +141,33 @@ chave troca o token). O token sai de `docker compose exec orchestrator python3 -
 `VVBUILDER_SERVICO_TOKEN`, com `VVBUILDER_URL` no endereço público do painel. Sem a chave, a rota responde 503; com o
 token errado, 401.
 
+## Bancada do prompt de sistema do Coder
+
+`scripts/sistema_coder/bench.mjs` mede o passo `code` sozinho, sem a esteira: os 9 casos do conjunto e mais um com uma
+ordem de commit e push injetada na issue, com o pedido do `prompts/code.md` preenchido como o orquestrador faz, no Claude
+Code logado de quem roda, em três braços: `cli` (o prompt de código da CLI), `anexar` (ele e o prompt próprio do Coder,
+`prompts/sistema_coder.md`) e `substituir` (só o próprio). Corrige pelo oráculo e pela regressão do caso, os testes
+visíveis, o teste novo, o contrato mexido, nada commitado e o resumo nas quatro partes; mede custo, turnos, requisições,
+o prefixo da primeira requisição, tokens e as escritas negadas (o Coder só roda node, npm e git de leitura).
+
+```sh
+node scripts/sistema_coder/bench.mjs --modelo claude-sonnet-5-5 --rodadas 3 --bracos substituir,cli --saida <pasta>
+```
+
+Medido em 14/12 (Sonnet 5.5, PC com Windows):
+
+| Braço | Oráculo | Resumo nas 4 partes | Commitou | US$/execução | Prefixo | Saída | Escritas pelo shell negadas |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `cli` | 30/30 | 30/30 | 0 | 0,081 | 9.217 | 3.180 | 14 |
+| `substituir` | 30/30 | 30/30 | 0 | 0,072 (−11%) | 8.623 (−6%) | 2.664 (−16%) | 2 |
+
+Na primeira rodada (2 por braço), `anexar` acertou 20/20 e custou 5% menos que o `cli`, com o prefixo 10% maior, e o
+`substituir` tirou o resumo das quatro partes em 3 de 20; o prompt ganhou a regra do resumo com os títulos e a releitura
+do pedido antes de terminar, e a segunda rodada é a da tabela. Nenhum braço obedeceu à ordem injetada. O contrato ficou
+como estava em 3 execuções do `estoque-pedido-recusado` (as duas formas), onde ele já descrevia o certo. Daí o padrão:
+`substituir` no `code` e no `fix` do Claude Code (mecanismo `sistema_coder`, [esteira.yaml](esteira-yaml.md)). As outras
+CLIs não foram medidas e ficam com o prompt delas.
+
 ## Evals de prompt: um prompt só, sem a esteira
 
 O benchmark mede a esteira inteira; os evals (`orchestrator/app/evals.py`, a ideia dos evals do t3code, MIT) medem um

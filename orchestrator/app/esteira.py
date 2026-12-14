@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import os
 import re
+from functools import lru_cache
+from pathlib import Path
 
 from fastapi import APIRouter
 
@@ -104,7 +106,15 @@ MANDATO = {"comunicacao": "Como falar com quem pediu", "escopo": "O que é e o q
 MANDATO_MAX = 1500
 # Como o texto do agente entra no prompt de sistema da CLI (agentes.<nome>.prompt_sistema): por cima do da CLI ou no lugar.
 PROMPT_SISTEMA = ("anexar", "substituir")
+# "cli" fica com o prompt da CLI e desliga o prompt próprio do Coder (sistema_padrao) para o agente.
+PROMPT_SISTEMA_CLI = "cli"
 SISTEMA_MAX = 20000
+# O prompt próprio do Coder (prompts/sistema_coder.md): no Claude Code, o code e o fix rodam com ele no lugar do prompt de
+# código da CLI quando o agente da esteira não diz outra coisa. Medido em 14/12 (scripts/sistema_coder, Sonnet, 10 casos do
+# benchmark × 3 rodadas): o mesmo acerto (30/30 nos dois), 11% mais barato, saída 16% menor, e 2 escritas pelo shell
+# negadas contra 14. Mecanismo "sistema_coder" (mecanismos.py), ligado por padrão.
+PASSOS_SISTEMA_CODER = ("code", "fix")
+CLIS_SISTEMA_CODER = ("claude-code",)
 
 
 class Invalido(Exception):
@@ -171,6 +181,23 @@ def aplicar_perfil(job: dict, step: str, extra: dict) -> tuple[dict, dict]:
     elif abertura and isinstance(extra.get("prompt"), str):
         extra["prompt"] = f"{abertura}\n\n---\n\n{extra['prompt']}"
     return ({"model": p["modelo"]} if p.get("modelo") else {}), extra
+
+
+def sistema_padrao(job: dict, step: str, agente: str | None, extra: dict, ligado: bool = True) -> dict:
+    """grafo_despacho.extra_do_passo: o prompt próprio do Coder no passo, quando a CLI final do passo é uma das medidas, o
+    passo é o code ou o fix, nada mais pôs um prompt de sistema (o agente da esteira com anexar ou substituir), o agente
+    não pediu o da CLI (prompt_sistema: cli) e o mecanismo está ligado. O braço puro do SWE-bench roda sem."""
+    if not ligado or step not in PASSOS_SISTEMA_CODER or agente not in CLIS_SISTEMA_CODER or extra.get("sistema") or extra.get("puro"):
+        return extra
+    p = perfil(job.get("repo"), PAPEL[step])
+    if p and p.get("prompt_sistema") == PROMPT_SISTEMA_CLI:
+        return extra
+    return {**extra, "sistema": {"modo": "substituir", "texto": sistema_coder()}}
+
+
+@lru_cache(maxsize=1)
+def sistema_coder() -> str:
+    return (Path(__file__).parent / "prompts" / "sistema_coder.md").read_text(encoding="utf-8").strip()
 
 
 def mandato(p: dict) -> str:

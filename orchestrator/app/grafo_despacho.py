@@ -196,6 +196,9 @@ def extra_do_passo(job: dict, ticket: dict, key: str, step: str, extra: dict, ro
     # na fila ou terminou (o job retomado refaz o nó) não passa de novo pelo teto.
     # A chave de cada mecanismo (mecanismos.py): as regras e, no benchmark, os da rodada.
     mec = mecanismos.do_job(job, ticket)
+    # O prompt próprio do Coder no lugar do da CLI (esteira.sistema_padrao), pela CLI final do passo (a rota e a escolha da
+    # pessoa já valeram acima).
+    extra = esteira.sistema_padrao(job, step, model.get("agent") or job.get("agent"), extra, mec.get("sistema_coder", True))
     if nova:
         try:
             extra = {**extra, **budget.check(job, key, step)}

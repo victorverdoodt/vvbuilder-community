@@ -307,7 +307,9 @@ class Dispatch(unittest.TestCase):
         payload = next(a[3].obj for sql, a in rows if "INSERT INTO tasks" in sql)
         self.assertEqual((payload["job"]["agent"], payload["job"]["model"]), ("opencode", "deepseek/deepseek-flash"))
         # A chave de cada mecanismo vai no passo: o que as regras desligam, o resto ligado; nome desconhecido não entra.
-        self.assertEqual(payload["mecanismos"], {"ferramentas": True, "mapa": False, "fatos": True, "guarda": True, "similares": True, "investigacao": False, "codigo": False, "verificar": False, "contexto": False, "navegador": False, "compactar": True, "cobertura": False, "filtro_saida": False, "ferramentas_evidencia": False, "indice": False, "mcp_enxuto": False, "web": False, "fix_delta": True, "enxuto_ponte": True, "midia": False, "audio": False, "sob_demanda": True, "passagem_literal": False, "canal": False, "canal_espera": True})
+        self.assertEqual(payload["mecanismos"], {"ferramentas": True, "mapa": False, "fatos": True, "guarda": True, "similares": True, "investigacao": False, "codigo": False, "verificar": False, "contexto": False, "navegador": False, "compactar": True, "cobertura": False, "filtro_saida": False, "ferramentas_evidencia": False, "indice": False, "mcp_enxuto": False, "web": False, "fix_delta": True, "enxuto_ponte": True, "midia": False, "audio": False, "sob_demanda": True, "passagem_literal": False, "canal": False, "canal_espera": True, "sistema_coder": True})
+        # A rota leva para o OpenCode: o prompt próprio do Coder é só do Claude Code.
+        self.assertNotIn("sistema", payload)
 
 
 class Nos(unittest.TestCase):
