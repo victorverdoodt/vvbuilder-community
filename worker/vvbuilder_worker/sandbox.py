@@ -488,8 +488,8 @@ def _agente(job_id: int, log: Callable[[str], None], repo: str | None, step: str
 
 
 def remove(job_id: int) -> None:
-    from . import oraculo
-    oraculo.esquecer(job_id)
+    from . import extensoes
+    extensoes.no_esquecer(job_id)
     docker("rm", "-f", name(job_id), agente_remoto.nome(job_id, name(job_id)), timeout=60)
     _drop_network(name(job_id))
     gateway.revoke(job_id)

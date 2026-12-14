@@ -12,6 +12,7 @@ import unittest
 from unittest import mock
 
 from vvbuilder_worker import mcps, steps
+from vvbuilder_worker import ext_oraculo
 
 
 def sh(repo, *args):
@@ -79,7 +80,7 @@ class Revisor(unittest.TestCase):
         def agent(agent_id, prompt, repo, mcp, log, **kw):
             seen.update(kw)
             return 0, '```json\n{"veredito": "aprovar", "resumo": "ok", "achados": []}\n```'
-        self.task["_mcps"] = {"oraculo": mcps.CATALOGO["oraculo"]}
+        self.task["_mcps"] = {"oraculo": ext_oraculo.SERVIDOR}
         self.run_step(agent)
         self.assertEqual(list(seen["externos"]), ["oraculo"])
 

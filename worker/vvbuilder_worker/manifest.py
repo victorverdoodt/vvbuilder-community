@@ -21,8 +21,8 @@ por lote de PRs, na integração.
 leitura em /preparo/<nome> nos passos: o projeto do Ghidra já analisado, a build da principal. `ccache: true` liga o
 cache de compilação (o do preparo, confiável, e um dos agentes); `ccache: {"basedir": "/build-cache"}` liga com outro
 CCACHE_BASEDIR, o mesmo no preparo, nos agentes e nos gates; `"debug": true` grava o que entrou na chave de cada
-compilação dos dois lados (preparo.py). `oraculo` liga o serviço do oráculo de projeto
-(oraculo.py): o Ghidra do preparo e o emulador, que os agentes consultam pelo MCP oraculo.
+compilação dos dois lados (preparo.py). As extensões (extensoes.py) trazem as seções delas: `oraculo` liga o serviço
+do oráculo de projeto (ext_oraculo.py): o Ghidra do preparo e o emulador, que os agentes consultam pelo MCP oraculo.
 
 `contract.secrets` leva valores para os segredos dos cenários do VVPost (ex.: a senha do login). `forma` declara o teto
 de tamanho por arquivo e o mapa das áreas (forma.py), conferidos antes dos testes. `gates_gravam` lista os arquivos
@@ -89,8 +89,8 @@ class Manifest:
     ccache_basedir: str | None = None
     # ccache.debug: o CCACHE_DEBUG no preparo e nos gates, para comparar o que entrou na chave de cada lado (preparo.py).
     ccache_debug: bool = False
-    # oraculo: {"ghidra": {...}, "emulador": {...}} do serviço do oráculo de projeto (oraculo.py), ou None.
-    oraculo: dict | None = None
+    # extras: as seções das extensões (extensoes.secoes), já validadas por elas: {"oraculo": {...}} (ext_oraculo.py).
+    extras: dict = field(default_factory=dict)
     # smoke: a evidência barata antes da suíte (esteira nova smoke_antes): {"step", "evidencia" (glob dos JSONs que ele
     # grava), "campo" e "falha_se" (os valores do campo que mandam o item ao Fixer, padrão nao_alcancado), "parado_s" e
     # "progresso" (o smoke que não progride falha antes do teto, passo_gates.smoke_do_gate)}, ou None.
@@ -228,26 +228,16 @@ def load(repo: str) -> Manifest:
         nomes.add(g["nome"])
         preparar.append({"nome": g["nome"], "step": step(g, onde, 3600), "depende": dep, "raw": g, "baixar": g.get("baixar") or [],
                          "semear": bool(g.get("semear"))})
-    oraculo = data.get("oraculo")
-    if oraculo is not None:
-        # recomp: o C gerado de uma recompilação estática, no preparo (oraculo_recomp.py): "gerado" é o glob da pasta.
-        campos = {"ghidra": ("preparo", "pasta", "projeto", "programa"), "emulador": ("bios", "iso"), "recomp": ("preparo", "gerado")}
-        if not isinstance(oraculo, dict) or not oraculo or set(oraculo) - set(campos):
-            raise ManifestError(f"{FILE}: oraculo deve ter ghidra, emulador e/ou recomp")
-        for parte, chaves in campos.items():
-            v = oraculo.get(parte)
-            if v is None:
-                continue
-            # "pasta": "" é a raiz do preparo (o exemplo de vvpost/docs/vvbuilder-json.md); os outros campos não ficam vazios.
-            if not isinstance(v, dict) or set(v) - set(chaves) or not all(
-                    isinstance(x, str) and (x or k == "pasta") and not x.startswith("/") and ".." not in x for k, x in v.items()):
-                raise ManifestError(f"{FILE}: oraculo.{parte} aceita {', '.join(chaves)}, como textos relativos (só a pasta pode ser vazia)")
-        if "ghidra" in oraculo and not oraculo["ghidra"].get("projeto"):
-            raise ManifestError(f"{FILE}: oraculo.ghidra.projeto é o nome do projeto do Ghidra (o .gpr)")
-        if "emulador" in oraculo and not (oraculo["emulador"].get("bios") and oraculo["emulador"].get("iso")):
-            raise ManifestError(f"{FILE}: oraculo.emulador precisa de bios e iso (arquivos da entrada)")
-        if "recomp" in oraculo and not (oraculo["recomp"].get("preparo") and oraculo["recomp"].get("gerado")):
-            raise ManifestError(f"{FILE}: oraculo.recomp precisa de preparo e gerado (o glob da pasta do C gerado)")
+    # As seções das extensões (extensoes.py): cada uma valida a sua; sem a extensão, a chave fica de fora.
+    from . import extensoes
+    extensoes.carregar()
+    extras = {}
+    for chave, validar in extensoes.secoes.items():
+        if data.get(chave) is not None:
+            try:
+                extras[chave] = validar(data[chave], FILE)
+            except ValueError as e:
+                raise ManifestError(str(e)) from None
     gravam = data.get("gates_gravam")
     if gravam is not None and (not isinstance(gravam, list) or not all(isinstance(x, str) and x for x in gravam)):
         raise ManifestError(f"{FILE}: gates_gravam lista os arquivos (globs) que os gates podem gravar no item")
@@ -278,7 +268,7 @@ def load(repo: str) -> Manifest:
         source=FILE, forma=forma, grupos=grupos, grupos_paralelo=paralelo, preparar=preparar, ccache=bool(ccache),
         ccache_basedir=(ccache.get("basedir") or None) if isinstance(ccache, dict) else None,
         ccache_debug=bool(ccache.get("debug")) if isinstance(ccache, dict) else False,
-        oraculo=oraculo, smoke=smoke, sandbox=str(data.get("sandbox", "job")))
+        extras=extras, smoke=smoke, sandbox=str(data.get("sandbox", "job")))
 
 
 def describe(repo: str, workspace: str, cli: str) -> str:

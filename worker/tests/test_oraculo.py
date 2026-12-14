@@ -18,6 +18,7 @@ import urllib.request
 from unittest import mock
 
 from vvbuilder_worker import gateway, manifest, mcps, oraculo, oraculo_mcp, oraculo_servico as servico, sandbox, steps
+from vvbuilder_worker import ext_oraculo
 
 EMULADOR = r'''#!/usr/bin/env python3
 import re, struct, sys, os
@@ -260,7 +261,7 @@ class Ferramentas(unittest.TestCase):
     def test_mcp_entra_para_qualquer_modelo_e_fora_da_investigacao(self):
         task = {"_oraculo": True, "_mcps": mcps.do_passo({"_oraculo": True}, valor="")}
         self.assertEqual(list(task["_mcps"]), ["oraculo"])
-        self.assertTrue(mcps.liberado(mcps.CATALOGO["oraculo"], None))
+        self.assertTrue(mcps.liberado(ext_oraculo.SERVIDOR, None))
         with mock.patch.object(steps.mecanismos, "ligado", return_value=False):
             self.assertEqual(list(steps.mcp_externos(task)), ["oraculo"])
         self.assertIn("oraculo", mcps.para("claude-sonnet", task["_mcps"]))
@@ -283,9 +284,9 @@ class Ferramentas(unittest.TestCase):
                 with open(os.path.join(d, "vvbuilder.json"), "w") as f:
                     json.dump({"app": {"command": ["true"]}, "oraculo": o}, f)
                 return manifest.load(d)
-            self.assertEqual(carregar({"emulador": {"bios": "b.bin", "iso": "j.cue"}}).oraculo["emulador"]["iso"], "j.cue")
+            self.assertEqual(carregar({"emulador": {"bios": "b.bin", "iso": "j.cue"}}).extras["oraculo"]["emulador"]["iso"], "j.cue")
             # "pasta": "" é a raiz do preparo, como no exemplo de vvpost/docs/vvbuilder-json.md (o DW3 caiu nele).
-            self.assertEqual(carregar({"ghidra": {"preparo": "ghidra", "pasta": "", "projeto": "DW3"}}).oraculo["ghidra"]["pasta"], "")
+            self.assertEqual(carregar({"ghidra": {"preparo": "ghidra", "pasta": "", "projeto": "DW3"}}).extras["oraculo"]["ghidra"]["pasta"], "")
             for ruim in ({}, {"ghidra": {"preparo": "ghidra"}}, {"emulador": {"bios": "/etc/x", "iso": "j"}}, {"outro": {}},
                          {"ghidra": {"preparo": "", "projeto": "DW3"}}):
                 with self.assertRaises(manifest.ManifestError):

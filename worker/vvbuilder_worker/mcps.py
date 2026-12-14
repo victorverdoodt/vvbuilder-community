@@ -30,7 +30,7 @@ import os
 import re
 import shutil
 
-from . import kits
+from . import extensoes, kits
 
 
 def _nota_rea(extra: str) -> str:
@@ -74,33 +74,6 @@ CATALOGO: dict[str, dict] = {
     },
 }
 
-CATALOGO["oraculo"] = {
-    "command": "python3",
-    "args": ["-P", "-s", "-m", "vvbuilder_worker.oraculo_mcp"],
-    "env": {"PYTHONPATH": os.environ.get("PYTHONPATH") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))},
-    "lugar": "ferramentas",
-    # Do projeto (do_projeto): liga porque o projeto o declara, e o núcleo nunca o tira por ocioso (nucleo_mcp.py).
-    "do_projeto": True,
-    # Liga sozinho no passo cujo projeto tem oráculo no ar (oraculo.py), para qualquer modelo e fora do modo de
-    # investigação: nada sai da máquina, o serviço só responde com o Ghidra e o jogo do próprio projeto.
-    "padrao": False,
-    "todos": True,
-    "nota": ("MCP oraculo (ligado neste passo): o serviço do projeto com o Ghidra já analisado e o jogo, fora do seu "
-             "sandbox. Para decompilar, ver xrefs ou rodar o jogo, use primeiro as ferramentas dele; rode o analyzeHeadless "
-             "ou o emulador aqui só se o oráculo falhar (cada abertura leva minutos e memória). ghidra(modo, alvo, n): "
-             "decompilar, desmontar, xrefs ou simbolos (alvo: endereço 0x80012345, nome de função ou filtro com *); sem "
-             "programa, responde o executável principal e os overlays que cobrem o endereço, cada um com o nome dele. "
-             "recomp(alvo, segmento): o C gerado da recompilação para f_<SEG>_<ENDEREÇO>, com quem a chama e o que ela "
-             "chama (quando o projeto liga oraculo.recomp). "
-             "rodar_jogo(state, quadros, lua, ler, capturar, salvar): a partir de um save state do caderno do item (ou do "
-             "boot, sem state), roda os quadros (Vsync, sem limitador), executa o seu trecho Lua antes (pode definir "
-             "vvQuadro(n), chamada a cada quadro, para mandar a entrada do controle), e no último quadro lê as regiões da "
-             "RAM pedidas ({endereco, tamanho}, até 64 KB), captura a tela como PNG na pasta do job e, com salvar, grava "
-             "um save state novo no caderno do item. Cada chamada é independente: nada do que uma faz muda outra."),
-}
-
-# O índice do código (codigo.py, codigo_mcp.py): liga pelo mecanismo "codigo", para qualquer modelo. Com o python de
-# /opt/codigo, que tem o tree-sitter e as gramáticas; sem ele, o python da imagem e as expressões do mapa.
 CATALOGO["codigo"] = {
     "command": "/opt/codigo/bin/python" if os.path.exists("/opt/codigo/bin/python") else "python3",
     "args": ["-P", "-s", "-m", "vvbuilder_worker.codigo_mcp"],
@@ -260,7 +233,7 @@ CATALOGO["ambiente"] = {
 
 # O que o servidor recebe do ambiente do worker: os clientes MCP não repassam o ambiente inteiro.
 AMBIENTE = ("PATH", "HOME", "NODE_EXTRA_CA_CERTS", "TMPDIR", "GHIDRA_INSTALL_DIR", "JAVA_HOME", "VVBUILDER_VISAO_URL",
-            "VVBUILDER_VISAO_RAIZ", "VVBUILDER_ORACULO_URL", "VVBUILDER_CODIGO_URL", "VVBUILDER_WEB_URL",
+            "VVBUILDER_VISAO_RAIZ", "VVBUILDER_CODIGO_URL", "VVBUILDER_WEB_URL",
             "VVBUILDER_AMBIENTE_URL", "VVBUILDER_AUDIO_URL")
 
 # O nome do MCP do VVPost: nenhum externo o substitui.
@@ -277,8 +250,10 @@ NOME = re.compile(r"[A-Za-z0-9_-]{1,40}")
 def configurados(valor: str | None = None) -> dict[str, dict]:
     """Os servidores que o worker oferece, pelo VVBUILDER_MCPS (ou valor), antes do filtro por modelo."""
     valor = os.environ.get("VVBUILDER_MCPS") if valor is None else valor
+    extensoes.carregar()
+    catalogo = {**extensoes.catalogo, **CATALOGO}
     if valor is None:
-        return {nome: s for nome, s in CATALOGO.items() if s.get("padrao", True) and shutil.which(s["command"])}
+        return {nome: s for nome, s in catalogo.items() if s.get("padrao", True) and shutil.which(s["command"])}
     valor = valor.strip()
     if valor in ("", "nenhum"):
         return {}
@@ -290,12 +265,12 @@ def configurados(valor: str | None = None) -> dict[str, dict]:
         out = {}
         for nome, s in (pedidos if isinstance(pedidos, dict) else {}).items():
             # A família de modelos não vem do ambiente: um servidor novo fica só com o DeepSeek.
-            s = {**CATALOGO.get(nome, {}), **{k: v for k, v in (s if isinstance(s, dict) else {}).items() if k != "modelos"}}
+            s = {**catalogo.get(nome, {}), **{k: v for k, v in (s if isinstance(s, dict) else {}).items() if k != "modelos"}}
             # O nome vira chave da configuração das CLIs (TOML no Codex): letras, números, - e _.
             if nome not in RESERVADOS and NOME.fullmatch(nome) and isinstance(s.get("command"), str) and s["command"]:
                 out[nome] = s
         return out
-    return {nome: CATALOGO[nome] for nome in (n.strip() for n in valor.split(",")) if nome in CATALOGO and shutil.which(CATALOGO[nome]["command"])}
+    return {nome: catalogo[nome] for nome in (n.strip() for n in valor.split(",")) if nome in catalogo and shutil.which(catalogo[nome]["command"])}
 
 
 def do_passo(task: dict, valor: str | None = None) -> dict[str, dict]:
@@ -303,16 +278,9 @@ def do_passo(task: dict, valor: str | None = None) -> dict[str, dict]:
     out = configurados(valor)
     if (task.get("projeto") or {}).get("modelo_visao") and "visao" not in out:
         out["visao"] = CATALOGO["visao"]
-    if task.get("_oraculo"):
-        out["oraculo"] = CATALOGO["oraculo"]
-        if task.get("explorador"):
-            # Esteira nova explorador: a ferramenta explorar (oraculo_explorar.py) entra na lista do MCP.
-            o = CATALOGO["oraculo"]
-            out["oraculo"] = {**o, "args": [*o["args"], "--explorador"],
-                              "nota": o["nota"] + (" explorar(state, ler, sequencias): até 8 sequências de botões (tocar ou "
-                                                   "segurar por N quadros) a partir do mesmo save state, cada uma comparada com a "
-                                                   "rodada sem entrada: os bytes da RAM e quanto da tela mudou. Use antes de mais "
-                                                   "uma tentativa às cegas para achar a entrada certa.")}
+    # Os das extensões (extensoes.py): o oraculo no passo cujo projeto o tem no ar, por exemplo.
+    for nome, s in extensoes.no_passo_mcps(task).items():
+        out.setdefault(nome, s)
     if (task.get("mecanismos") or {}).get("codigo"):
         raiz = _raiz(task)
         out["codigo"] = {**CATALOGO["codigo"], "env": {**CATALOGO["codigo"]["env"], **({"VVBUILDER_CODIGO_RAIZ": raiz} if raiz else {})}}
@@ -393,8 +361,10 @@ def para(model: str | None, servidores: dict[str, dict] | None = None) -> dict[s
     """Os servidores desta execução, como cada CLI recebe ({"command", "args", "env"}), só os liberados para o modelo."""
     servidores = configurados() if servidores is None else servidores
     base = {k: os.environ[k] for k in AMBIENTE if os.environ.get(k)}
+    # repassar: as variáveis do ambiente que o servidor de uma extensão recebe (a URL da rota dela no portão).
     return {nome: {"command": s["command"], "args": [str(a) for a in s.get("args") or []],
-                   "env": {**base, **{k: str(v) for k, v in (s.get("env") or {}).items()}},
+                   "env": {**base, **{k: os.environ[k] for k in s.get("repassar") or [] if os.environ.get(k)},
+                           **{k: str(v) for k, v in (s.get("env") or {}).items()}},
                    **({"timeout_s": int(s["timeout_s"])} if s.get("timeout_s") else {}),
                    **({"servico": s["servico"]} if isinstance(s.get("servico"), dict) else {}),
                    **({"enxuto": False} if s.get("enxuto") is False else {}),
@@ -404,25 +374,19 @@ def para(model: str | None, servidores: dict[str, dict] | None = None) -> dict[s
 
 
 # O lembrete de uma linha no começo do prompt, para o MCP cuja nota fica no fim de um prompt longo e que o agente deixa
-# de usar. DW3, 09/11: o oráculo voltou à lista e passou 59 execuções sem chamada (a nota ia por volta do caractere 57
-# mil), enquanto o agente lia o C gerado no build-cache à mão, de 14 para 84 leituras por job.
-ATALHOS = {
-    "oraculo": ("Neste passo há o MCP oraculo, do projeto: para a função da recompilação use recomp(alvo), em vez de "
-                "abrir o C gerado no build-cache; para o binário, ghidra(modo, alvo); para ver o jogo, rodar_jogo. A nota "
-                "dele, no fim, diz como."),
-}
-
-
-def atalhos(nomes_: list[str] | set[str]) -> str:
+# de usar (o campo "atalho" do servidor). DW3, 09/11: o oráculo voltou à lista e passou 59 execuções sem chamada (a nota
+# ia por volta do caractere 57 mil), enquanto o agente lia o C gerado no build-cache à mão, de 14 para 84 leituras por job.
+def atalhos(nomes_: list[str] | set[str], servidores: dict[str, dict] | None = None) -> str:
     """As linhas que vão no começo do prompt, para os servidores desta execução que têm atalho, ou ""."""
-    return "\n".join(ATALHOS[n] for n in sorted(nomes_) if n in ATALHOS)
+    servidores = servidores or {}
+    return "\n".join(a for n in sorted(nomes_) if isinstance(a := (servidores.get(n) or {}).get("atalho"), str) and a)
 
 
 def com_notas(prompt: str, completo: str | None, extras: dict, externos: dict) -> tuple[str, str | None]:
     """O prompt (e o completo do fix_delta) com as notas dos servidores no fim e os atalhos no começo."""
     if nota := notas(extras, externos):
         prompt, completo = f"{prompt}\n\n{nota}", f"{completo}\n\n{nota}" if completo else None
-    if atalho := atalhos(extras):
+    if atalho := atalhos(extras, externos):
         prompt, completo = f"{atalho}\n\n{prompt}", f"{atalho}\n\n{completo}" if completo else None
     return prompt, completo
 
@@ -444,4 +408,4 @@ def lugar(servidor: dict) -> str:
 
 def nomes() -> set[str]:
     """Todos os nomes que um servidor externo pode ter tido, para limpar configuração de uma execução anterior."""
-    return set(CATALOGO) | set(configurados())
+    return set(CATALOGO) | set(extensoes.catalogo) | set(configurados())

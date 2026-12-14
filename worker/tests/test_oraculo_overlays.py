@@ -215,7 +215,7 @@ class Contrato(unittest.TestCase):
                 with open(os.path.join(d, "vvbuilder.json"), "w") as f:
                     json.dump({"app": {"command": ["true"]}, "oraculo": o}, f)
                 return manifest.load(d)
-            self.assertEqual(carregar({"recomp": {"preparo": "build-recomp", "gerado": "src/*/generated"}}).oraculo["recomp"]["gerado"], "src/*/generated")
+            self.assertEqual(carregar({"recomp": {"preparo": "build-recomp", "gerado": "src/*/generated"}}).extras["oraculo"]["recomp"]["gerado"], "src/*/generated")
             for ruim in ({"recomp": {"preparo": "build-recomp"}}, {"recomp": {"preparo": "x", "gerado": "../y"}}):
                 with self.assertRaises(manifest.ManifestError):
                     carregar(ruim)

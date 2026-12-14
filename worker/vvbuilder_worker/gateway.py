@@ -28,7 +28,7 @@ from typing import Callable
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import agent_keys, audio, filtro_saida, limites, login_cli, medidor, visao, web
+from . import agent_keys, audio, extensoes, filtro_saida, limites, login_cli, medidor, visao, web
 
 PORT = int(os.environ.get("VVBUILDER_GATEWAY_PORT") or "8399")
 
@@ -359,8 +359,6 @@ def sandbox_env(job_id: int, base: str) -> dict[str, str]:
         env["OPENCODE_MODEL"] = os.environ["OPENCODE_MODEL"]
     # O MCP visao (visao_mcp.py) fala com a rota /visao do portão, com o token do job no caminho.
     env["VVBUILDER_VISAO_URL"] = f"{base}/visao/{token}"
-    # O MCP oraculo (oraculo_mcp.py) fala com a rota /oraculo do portão, que repassa ao oráculo do projeto (oraculo.py).
-    env["VVBUILDER_ORACULO_URL"] = f"{base}/oraculo/{token}"
     # O MCP codigo (codigo_mcp.py) busca pela rota /codigo do portão, que repassa ao orquestrador (buscar_codigo).
     env["VVBUILDER_CODIGO_URL"] = f"{base}/codigo/{token}"
     # O MCP canal (canal_mcp.py) lê e escreve no canal do job pela rota /canal do portão, que repassa ao orquestrador.
@@ -372,6 +370,9 @@ def sandbox_env(job_id: int, base: str) -> dict[str, str]:
         env["VVBUILDER_AUDIO_URL"] = f"{base}/audio/{token}"
     # O MCP ambiente (ambiente_mcp.py) roda os testes de uma instância do SWE-bench pela rota /ambiente (ambiente_swe.py).
     env["VVBUILDER_AMBIENTE_URL"] = f"{base}/ambiente/{token}"
+    # O MCP de uma extensão (extensoes.py; o oraculo, por exemplo) fala com a rota dela no portão (_extensao).
+    for var, prefixo in extensoes.ambiente_do_portao().items():
+        env[var] = f"{base}/{prefixo}/{token}"
     return env
 
 
@@ -495,10 +496,9 @@ class Handler(BaseHTTPRequestHandler):
                                     lambda *a, **k: _chamar_provedor(*a, **k, job=job))
         self._json(status, out)
 
-    # ------------------------------------------------------------ oráculo de projeto (oraculo.py)
-    def _oraculo(self) -> None:
-        from . import oraculo
-        token, _, rota = self.path[len("/oraculo/"):].split("?", 1)[0].partition("/")
+    # ------------------------------------------------------------ rota de uma extensão (extensoes.rotas)
+    def _extensao(self, atender) -> None:
+        token, _, rota = self.path.split("?", 1)[0].split("/", 2)[2].partition("/")
         job = job_of(token)
         if job is None:
             self._json(401, {"erro": "token do job inválido ou vencido"})
@@ -507,7 +507,10 @@ class Handler(BaseHTTPRequestHandler):
         if length > 256 * 1024:
             self._json(413, {"erro": "pedido grande demais"})
             return
-        status, out = oraculo.atender(job, rota, self.rfile.read(length) if length else b"")
+        try:
+            status, out = atender(job, rota, self.rfile.read(length) if length else b"", self.command)
+        except Exception as e:  # noqa: BLE001 - a extensão nunca derruba o portão
+            status, out = 500, {"erro": f"a extensão falhou: {e}"}
         self._json(status, out)
 
     # ------------------------------------------------------------ busca no código (codigo_mcp.py)
@@ -610,8 +613,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/visao/"):
             self._visao()
             return
-        if self.path.startswith("/oraculo/"):
-            self._oraculo()
+        partes = self.path.split("?", 1)[0].split("/", 2)
+        if len(partes) == 3 and not partes[0] and (atender := extensoes.rotas_do_portao().get(partes[1])) is not None:
+            self._extensao(atender)
             return
         if self.path.startswith("/codigo/"):
             self._codigo()
