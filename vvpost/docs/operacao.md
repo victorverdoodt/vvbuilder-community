@@ -429,6 +429,10 @@ no orquestrador, que nenhuma chamada muda.
 | Disjuntor | 3 frentes seguidas da central terminadas em falha (`central.DISJUNTOR`) | 423 em toda frente nova da central até uma pessoa rearmar (`POST /api/central/rearmar`); a central recebe 403 se tentar |
 | Reservadas à pessoa | liberar tudo numa conversa, decidir a ferramenta pedida pelo agente da conversa | 403 com o motivo |
 
+Os números são o padrão: a pessoa ajusta cada um (`simultaneas` de 1 a 32, `por_hora` de 1 a 200, `tentativas` de 0 a 20,
+`disjuntor` de 1 a 50) com `PUT /api/central/travas` (pelo painel ou por `vvpost vvbuilder travas` no terminal; `padrao:
+true` volta todos ao padrão). A central recebe 403: ela não mexe nos próprios tetos.
+
 `GET /api/central/travas` diz o que vale agora: frentes abertas e na hora, falhas seguidas, se o disjuntor está aberto, os
 tetos e as reservadas. A regra que a pessoa disser no chat da central ("no máximo 2 frentes", "não junte nada até eu
 ver") é gravada e aplicada do lado do VVPost, que só aperta estes tetos. Vem da pesquisa sobre o Claude Code de 14/12

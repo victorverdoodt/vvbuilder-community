@@ -12,8 +12,9 @@ E o que fica com a pessoa mesmo com a central autônoma (RESERVADAS): liberar tu
 o agente da conversa pediu. A central recebe 403 com o motivo, para dizer à pessoa. A cota de uma conta (o teto de gasto)
 também fica com a pessoa: o VVPost recusa o comando à central antes de chegar aqui.
 
-Os tetos são de sintonia (constantes, como o resto do motor): a regra que a pessoa disser no chat ("no máximo 2 frentes")
-é gravada e aplicada do lado do VVPost, que só aperta, nunca solta, estes.
+Os números acima são o padrão. A pessoa ajusta cada um (PUT /api/central/travas, pelo painel ou por `vvpost vvbuilder
+travas` no terminal, nunca pela central: a central recebe 403), dentro de LIMITES; fica gravado em settings.central_tetos.
+A regra que a pessoa disser no chat ("no máximo 2 frentes") é gravada e aplicada do lado do VVPost, que só aperta estes.
 """
 
 from __future__ import annotations
@@ -32,6 +33,9 @@ FRENTES_SIMULTANEAS = 4
 FRENTES_POR_HORA = 12
 TENTATIVAS = 3
 DISJUNTOR = 3
+# O que a pessoa pode gravar em cada teto (de, até).
+LIMITES = {"simultaneas": (1, 32), "por_hora": (1, 200), "tentativas": (0, 20), "disjuntor": (1, 50)}
+_TETOS = "central_tetos"
 
 # Uma frente aberta: fila, rodando, esperando alguém ou conversa viva. O resto já terminou.
 TERMINADAS = ("delivered", "done", "released", "failed", "gates_failed", "error", "cancelled", "rejected",
@@ -57,6 +61,17 @@ def reservada(acao: str, quem: str | None) -> None:
         raise HTTPException(403, f"A central não faz isso: {RESERVADAS[acao]}. Peça à pessoa no chat.")
 
 
+def tetos() -> dict:
+    """Os tetos de agora: o padrão com o que a pessoa gravou por cima."""
+    padrao = {"simultaneas": FRENTES_SIMULTANEAS, "por_hora": FRENTES_POR_HORA, "tentativas": TENTATIVAS, "disjuntor": DISJUNTOR}
+    gravado = db.settings().get(_TETOS) or {}
+    for k, (de, ate) in LIMITES.items():
+        v = gravado.get(k) if isinstance(gravado, dict) else None
+        if isinstance(v, int) and not isinstance(v, bool) and de <= v <= ate:
+            padrao[k] = v
+    return padrao
+
+
 def _rearmada_em() -> datetime | None:
     v = db.settings().get(_REARME)
     if not v:
@@ -72,7 +87,7 @@ def falhas_seguidas() -> int:
     """Quantas das últimas frentes terminadas da central falharam em sequência (desde o último rearme)."""
     desde = _rearmada_em()
     rows = db.q("""SELECT status FROM jobs WHERE origem = %s AND status = ANY(%s) AND (%s::timestamptz IS NULL OR updated_at > %s)
-                   ORDER BY updated_at DESC LIMIT %s""", ORIGEM, list(TERMINADAS), desde, desde, DISJUNTOR)
+                   ORDER BY updated_at DESC LIMIT %s""", ORIGEM, list(TERMINADAS), desde, desde, tetos()["disjuntor"])
     n = 0
     for r in rows:
         if r["status"] not in FALHAS:
@@ -85,10 +100,10 @@ def estado() -> dict:
     abertas = db.one("SELECT count(*) AS n FROM jobs WHERE origem = %s AND NOT (status = ANY(%s))", ORIGEM, list(TERMINADAS))
     hora = db.one("SELECT count(*) AS n FROM jobs WHERE origem = %s AND created_at > now() - interval '1 hour'", ORIGEM)
     falhas = falhas_seguidas()
+    t = tetos()
     return {
         "abertas": (abertas or {}).get("n", 0), "na_hora": (hora or {}).get("n", 0), "falhas_seguidas": falhas,
-        "disjuntor_aberto": falhas >= DISJUNTOR,
-        "tetos": {"simultaneas": FRENTES_SIMULTANEAS, "por_hora": FRENTES_POR_HORA, "tentativas": TENTATIVAS, "disjuntor": DISJUNTOR},
+        "disjuntor_aberto": falhas >= t["disjuntor"], "tetos": t, "limites": {k: list(v) for k, v in LIMITES.items()},
         "reservadas": RESERVADAS,
     }
 
@@ -103,11 +118,12 @@ def exigir_abrir(quem: str | None) -> None:
         raise HTTPException(423, f"Disjuntor da central aberto: as últimas {s['falhas_seguidas']} frentes dela falharam. "
                                  "Ela não abre frente nova até a pessoa rearmar (painel ou vvpost vvbuilder rearmar). "
                                  "Conte à pessoa o que falhou.")
-    if s["abertas"] >= FRENTES_SIMULTANEAS:
-        raise HTTPException(429, f"Teto da central: {s['abertas']} frentes dela ainda abertas (máximo {FRENTES_SIMULTANEAS} ao "
+    t = s["tetos"]
+    if s["abertas"] >= t["simultaneas"]:
+        raise HTTPException(429, f"Teto da central: {s['abertas']} frentes dela ainda abertas (máximo {t['simultaneas']} ao "
                                  "mesmo tempo). Espere uma terminar ou cancele uma.")
-    if s["na_hora"] >= FRENTES_POR_HORA:
-        raise HTTPException(429, f"Teto da central: {s['na_hora']} frentes abertas na última hora (máximo {FRENTES_POR_HORA}). "
+    if s["na_hora"] >= t["por_hora"]:
+        raise HTTPException(429, f"Teto da central: {s['na_hora']} frentes abertas na última hora (máximo {t['por_hora']}). "
                                  "Espere ou peça à pessoa.")
 
 
@@ -118,9 +134,10 @@ def exigir_retomar(job_id: int, quem: str | None) -> None:
     job = db.one("SELECT retries, origem FROM jobs WHERE id = %s", job_id)
     if job is None:
         return
-    if (job["retries"] or 0) >= TENTATIVAS:
+    maximo = tetos()["tentativas"]
+    if (job["retries"] or 0) >= maximo:
         raise HTTPException(429, f"Teto da central: a execução #{job_id} já voltou à fila {job['retries']} vezes (máximo "
-                                 f"{TENTATIVAS}). Abra uma frente com outro pedido ou peça à pessoa.")
+                                 f"{maximo}). Abra uma frente com outro pedido ou peça à pessoa.")
     # Pôr de volta na fila reabre uma frente: o disjuntor e os tetos valem como para uma nova.
     exigir_abrir(quem)
 
@@ -133,9 +150,39 @@ class Rearme(BaseModel):
     by: str = Field(default="painel", max_length=120)
 
 
+class Tetos(BaseModel):
+    """Os tetos que a pessoa grava; o que não vem fica como está. null volta ao padrão."""
+    by: str = Field(default="painel", max_length=120)
+    simultaneas: int | None = None
+    por_hora: int | None = None
+    tentativas: int | None = None
+    disjuntor: int | None = None
+    padrao: bool = False
+
+
 @router.get("/api/central/travas")
 def get_travas():
     """O que vale para a central agora: frentes abertas e na hora, falhas seguidas, os tetos e o que fica com a pessoa."""
+    return estado()
+
+
+@router.put("/api/central/travas")
+def put_travas(body: Tetos):
+    """A pessoa ajusta os tetos da central (painel ou `vvpost vvbuilder travas`); padrao: true volta todos ao padrão. A
+    central não mexe nos próprios tetos: 403."""
+    if e_central(body.by):
+        db.log("central", "recusado à central: mudar os próprios tetos")
+        raise HTTPException(403, "Os tetos da central ficam com a pessoa: peça a ela no chat.")
+    gravado = {} if body.padrao else dict(db.settings().get(_TETOS) or {})
+    for k, (de, ate) in LIMITES.items():
+        v = getattr(body, k)
+        if v is None:
+            continue
+        if not de <= v <= ate:
+            raise HTTPException(422, f"{k}: de {de} a {ate}")
+        gravado[k] = v
+    db.q("INSERT INTO settings (key, value) VALUES (%s, %s) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", _TETOS, db.j(gravado))
+    db.log("central", f"tetos da central gravados por {body.by}: {tetos()}")
     return estado()
 
 

@@ -4002,6 +4002,68 @@
         "title": "SourcePatch",
         "type": "object"
       },
+      "Tetos": {
+        "description": "Os tetos que a pessoa grava; o que não vem fica como está. null volta ao padrão.",
+        "properties": {
+          "by": {
+            "default": "painel",
+            "maxLength": 120,
+            "title": "By",
+            "type": "string"
+          },
+          "disjuntor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disjuntor"
+          },
+          "padrao": {
+            "default": false,
+            "title": "Padrao",
+            "type": "boolean"
+          },
+          "por_hora": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Por Hora"
+          },
+          "simultaneas": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simultaneas"
+          },
+          "tentativas": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tentativas"
+          }
+        },
+        "title": "Tetos",
+        "type": "object"
+      },
       "TrackerConnect": {
         "properties": {
           "base_url": {
@@ -5913,6 +5975,41 @@
           }
         },
         "summary": "Get Travas"
+      },
+      "put": {
+        "description": "A pessoa ajusta os tetos da central (painel ou `vvpost vvbuilder travas`); padrao: true volta todos ao padrão. A\ncentral não mexe nos próprios tetos: 403.",
+        "operationId": "put_travas",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Tetos"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Travas"
       }
     },
     "/api/clients": {

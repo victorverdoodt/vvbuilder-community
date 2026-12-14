@@ -92,6 +92,19 @@ class NoBanco(unittest.TestCase):
         self.assertFalse(central.estado()["disjuntor_aberto"])
         central.exigir_abrir("central")
 
+    def test_a_pessoa_ajusta_os_tetos_e_a_central_nao(self):
+        self.assertEqual(self.codigo(central.put_travas, central.Tetos(by="central", simultaneas=30)), 403)
+        self.assertEqual(self.codigo(central.put_travas, central.Tetos(simultaneas=0)), 422)
+        s = central.put_travas(central.Tetos(by="painel", simultaneas=1, disjuntor=1))
+        self.assertEqual(s["tetos"]["simultaneas"], 1)
+        self.assertEqual(s["tetos"]["por_hora"], central.FRENTES_POR_HORA)
+        self.job()
+        self.assertEqual(self.codigo(central.exigir_abrir, "central"), 429)
+        self.job(status="failed", minutos=5)
+        self.assertTrue(central.estado()["disjuntor_aberto"])
+        central.put_travas(central.Tetos(padrao=True))
+        self.assertEqual(central.tetos()["simultaneas"], central.FRENTES_SIMULTANEAS)
+
     def test_uma_entrega_no_meio_zera_a_sequencia(self):
         self.job(status="failed", minutos=1)
         self.job(status="failed", minutos=2)
