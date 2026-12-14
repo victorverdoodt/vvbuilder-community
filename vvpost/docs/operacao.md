@@ -465,6 +465,13 @@ A frente não precisa perguntar para a central saber dela: a cada leitura da cai
 passou a pedir alguém (pausada, falhou, gates falharam, erro, espera aprovação ou resposta) vira um aviso da `esteira`,
 uma vez por estado, tentativa e passo, com a ferramenta que resolve. O aviso não entra no prompt da própria frente.
 
+O fim também avisa (aprendizados do Claude Code, C4), como o trabalhador dos times de agentes que avisa o líder ao
+terminar: entregue, publicada, recusada ou cancelada vira aviso com o resumo (score e PR ou branch da entrega), e a
+falha leva a classe (esteira, gates, teto, publicação ou infraestrutura) e o último erro, para a central decidir sem
+consultar a frente. A execução da central que segue rodando sem evento novo ganha conferências com a espera dobrada,
+como o `/goal`: aos 30 min, 1 h 30 e 3 h 30 desde o último evento, no máximo três enquanto ela não anda; um evento novo
+recomeça a escada, e a terceira pede à central que conte à pessoa.
+
 Uma frente fala com outra pelo número: `canal_postar` com `para: "job:<n>"` copia a mensagem no canal da execução n,
 assinada `job:<origem>:<papel>` e aberta quando é pergunta ou achado. A resposta lá a essa cópia (`canal_responder`)
 volta ao canal da origem como resposta à mensagem original e a fecha. Nos dois lados é registro de agente, nunca
