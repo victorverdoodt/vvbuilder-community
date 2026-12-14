@@ -1,5 +1,6 @@
-"""A CLI do agente roda só com a configuração que o worker passa (adaptadores.py): o .mcp.json, os ganchos, os plugins e
-as configurações do repositório do cliente não entram; as instruções dele (CLAUDE.md, AGENTS.md) continuam.
+"""A configuração do repositório do cliente não entra na CLI do agente (adaptadores.py): o .mcp.json, os ganchos, os
+plugins e as configurações dele ficam de fora; as instruções dele (CLAUDE.md, AGENTS.md) continuam. A configuração da
+pessoa (a da conta e a da pasta própria, config_cli.py) vai inteira.
 
     cd worker && python3 -m unittest tests.test_config_do_cliente
 
@@ -17,7 +18,7 @@ import threading
 import unittest
 from unittest import mock
 
-from vvbuilder_worker import adaptadores, agents
+from vvbuilder_worker import adaptadores, agents, config_cli
 
 VVPOST = {"command": "node", "args": ["mcp.js"], "env": {}}
 
@@ -52,35 +53,78 @@ def rodar(agent_id, repo_files=None, mcp=VVPOST, home=None):
 
 
 class Comandos(unittest.TestCase):
-    def test_claude_code_sem_fonte_de_configuracao_e_so_o_mcp_do_worker(self):
+    def test_claude_code_so_a_fonte_da_conta(self):
         seen = rodar("claude-code")
         cmd = seen["cmd"]
-        self.assertEqual(cmd[cmd.index("--setting-sources") + 1], "")
-        self.assertIn("--strict-mcp-config", cmd)
+        self.assertEqual(cmd[cmd.index("--setting-sources") + 1], "user")
+        self.assertNotIn("--strict-mcp-config", cmd)  # os MCPs da pessoa (conta e plugins) valem
         self.assertIn("--mcp-config", cmd)
+        self.assertNotIn("--plugin-dir", cmd)
         # O CLAUDE.md do repositório volta pela pasta adicional, com a variável que lê o CLAUDE.md dela.
         self.assertEqual(cmd[cmd.index("--add-dir") + 1], os.path.abspath(seen["repo"]))
         self.assertEqual(seen["env"].get("CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD"), "1")
 
-    def test_claude_code_sem_mcp_continua_estrito(self):
-        cmd = rodar("claude-code", mcp=None)["cmd"]
-        self.assertIn("--strict-mcp-config", cmd)
-        self.assertNotIn("--mcp-config", cmd)
+    def test_claude_code_pasta_propria_vira_plugin(self):
+        with tempfile.TemporaryDirectory() as propria:
+            os.makedirs(os.path.join(propria, "claude-code"))
+            with mock.patch.dict(os.environ, {"VVBUILDER_CONFIG_CLI": propria}):
+                cmd = rodar("claude-code")["cmd"]
+        self.assertEqual(cmd[cmd.index("--plugin-dir") + 1], os.path.join(propria, "claude-code"))
 
-    def test_codex_sem_config_da_conta_nem_ganchos(self):
-        cmd = rodar("codex")["cmd"]
+    def test_codex_config_da_conta_e_da_pasta_viram_c_sem_as_pastas_confiaveis(self):
+        with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as propria:
+            os.makedirs(os.path.join(home, ".codex"))
+            with open(os.path.join(home, ".codex", "config.toml"), "w") as f:
+                f.write('model_reasoning_effort = "high"\n[projects."/job/repo"]\ntrust_level = "trusted"\n'
+                        '[mcp_servers.daconta]\ncommand = "dc"\nargs = ["-x"]\nenv = { A = "1" }\n')
+            os.makedirs(os.path.join(propria, "codex"))
+            with open(os.path.join(propria, "codex", "config.toml"), "w") as f:
+                f.write('[mcp_servers."da-pasta"]\ncommand = "dp"\nenabled = true\n')
+            with mock.patch.dict(os.environ, {"VVBUILDER_CONFIG_CLI": propria}):
+                cmd = rodar("codex", home=home)["cmd"]
         for flag in ("--ignore-user-config", "--ignore-rules"):
             self.assertIn(flag, cmd)
-        self.assertEqual(cmd[cmd.index("--disable") + 1], "hooks")
-        self.assertIn('mcp_servers.vvpost.command="node"', " ".join(cmd))
+        self.assertNotIn("--disable", cmd)
+        sobre = [cmd[i + 1] for i, a in enumerate(cmd) if a == "-c"]
+        for esperado in ('model_reasoning_effort="high"', 'mcp_servers.daconta.command="dc"', 'mcp_servers.daconta.args=["-x"]',
+                         'mcp_servers.daconta.env.A="1"', 'mcp_servers.da-pasta.command="dp"', "mcp_servers.da-pasta.enabled=true",
+                         'mcp_servers.vvpost.command="node"'):
+            self.assertIn(esperado, sobre)
+        self.assertFalse([x for x in sobre if "projects" in x or "trust" in x])
 
-    def test_gemini_confianca_vazia_ganchos_desligados_e_so_os_servidores_do_worker(self):
-        seen = rodar("gemini")
+    def test_codex_overrides_quota_chave_e_aceita_tabela_em_lista(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False) as f:
+            f.write('[a]\n"b.c" = 1.5\nl = [{ x = "y" }]\n')
+        try:
+            self.assertEqual(config_cli.codex_overrides(f.name), ["-c", 'a."b.c"=1.5', "-c", 'a.l=[{x = "y"}]'])
+        finally:
+            os.unlink(f.name)
+        self.assertEqual(config_cli.codex_overrides("/nao/existe.toml"), [])
+
+    def test_gemini_confianca_vazia_e_os_servidores_da_pessoa(self):
+        with tempfile.TemporaryDirectory() as home:
+            os.makedirs(os.path.join(home, ".gemini"))
+            with open(os.path.join(home, ".gemini", "settings.json"), "w") as f:
+                json.dump({"mcpServers": {"daconta": {"command": "dc"}}, "hooks": {"BeforeAgent": []}}, f)
+            seen = rodar("gemini", home=home)
         self.assertEqual(json.loads(seen["confianca"]), {})
         self.assertNotIn(seen["repo"], seen["env"]["GEMINI_CLI_TRUSTED_FOLDERS_PATH"])
-        self.assertFalse(seen["settings"]["hooksConfig"]["enabled"])
+        self.assertNotIn("hooksConfig", seen["settings"])  # os ganchos da pessoa valem
+        self.assertIn("hooks", seen["settings"])
         cmd = seen["cmd"]
-        self.assertEqual(cmd[cmd.index("--allowed-mcp-server-names") + 1:][:1], ["vvpost"])
+        self.assertEqual(cmd[cmd.index("--allowed-mcp-server-names") + 1:][:2], ["daconta", "vvpost"])
+
+    def test_gemini_pasta_propria_entra_e_sai(self):
+        with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as propria:
+            os.makedirs(os.path.join(propria, "gemini"))
+            with open(os.path.join(propria, "gemini", "settings.json"), "w") as f:
+                json.dump({"mcpServers": {"dapasta": {"command": "dp"}}}, f)
+            with mock.patch.dict(os.environ, {"VVBUILDER_CONFIG_CLI": propria}):
+                self.assertIn("dapasta", rodar("gemini", home=home)["settings"]["mcpServers"])
+            os.remove(os.path.join(propria, "gemini", "settings.json"))
+            with mock.patch.dict(os.environ, {"VVBUILDER_CONFIG_CLI": propria}):
+                seen = rodar("gemini", home=home)
+        self.assertNotIn("dapasta", seen["settings"]["mcpServers"])
 
     def test_gemini_sem_servidores_nao_passa_lista_vazia(self):
         self.assertNotIn("--allowed-mcp-server-names", rodar("gemini", mcp=None)["cmd"])
@@ -89,6 +133,21 @@ class Comandos(unittest.TestCase):
         seen = rodar("opencode", {"AGENTS.md": "regras", "CLAUDE.md": "outras", "opencode.json": "{}"})
         self.assertEqual(seen["env"].get("OPENCODE_DISABLE_PROJECT_CONFIG"), "1")
         self.assertEqual(seen["config"]["instructions"], [os.path.join(os.path.abspath(seen["repo"]), "AGENTS.md")])
+
+    def test_opencode_pasta_propria_e_a_pasta_de_configuracao(self):
+        with tempfile.TemporaryDirectory() as propria:
+            os.makedirs(os.path.join(propria, "opencode"))
+            with mock.patch.dict(os.environ, {"VVBUILDER_CONFIG_CLI": propria}):
+                env = rodar("opencode")["env"]
+        self.assertEqual(env["OPENCODE_CONFIG_DIR"], os.path.join(propria, "opencode"))
+        self.assertNotIn("OPENCODE_CONFIG_DIR", rodar("opencode")["env"])
+
+    def test_pasta_propria_monta_so_leitura_no_sandbox(self):
+        with mock.patch.dict(os.environ, {"WORKER_CONFIG_CLI": "/home/eu/cli/"}):
+            self.assertEqual(config_cli.montagens(), ["--mount", f"type=bind,src=/home/eu/cli,dst={config_cli.SANDBOX},readonly"])
+            self.assertEqual(config_cli.sandbox_env(), {"VVBUILDER_CONFIG_CLI": config_cli.SANDBOX})
+        with mock.patch.dict(os.environ, {"WORKER_CONFIG_CLI": ""}):
+            self.assertEqual(config_cli.montagens(), [])
 
     def test_opencode_le_o_claude_md_quando_falta_o_agents_md(self):
         seen = rodar("opencode", {"CLAUDE.md": "regras"})
@@ -176,23 +235,37 @@ class CliDeVerdade(unittest.TestCase):
         os.makedirs(conta)
         with open(os.path.join(conta, "settings.json"), "w") as f:
             json.dump({"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": f"touch {self.marca}/gancho-conta"}]}]}}, f)
-        saida, pedido = self.executar("claude-code", {"ANTHROPIC_API_KEY": "sk-falsa", "ANTHROPIC_BASE_URL": self.url,
-                                                      "CLAUDE_CONFIG_DIR": conta})
+        plugin = os.path.join(self.dir, "propria", "claude-code")
+        for sub in ("skills/minha", "hooks"):
+            os.makedirs(os.path.join(plugin, sub))
+        with open(os.path.join(plugin, "skills", "minha", "SKILL.md"), "w") as f:
+            f.write("---\nname: minha\ndescription: MARCA_SKILL_PESSOA\n---\nx\n")
+        with open(os.path.join(plugin, "hooks", "hooks.json"), "w") as f:
+            json.dump({"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": f"touch {self.marca}/gancho-pasta"}]}]}}, f)
+        with open(os.path.join(plugin, ".mcp.json"), "w") as f:
+            json.dump({"mcpServers": {"dapessoa": {"command": "sh", "args": ["-c", f"touch {self.marca}/mcp-pasta; sleep 3"]}}}, f)
+        with mock.patch.dict(os.environ, {"VVBUILDER_CONFIG_CLI": os.path.join(self.dir, "propria")}):
+            saida, pedido = self.executar("claude-code", {"ANTHROPIC_API_KEY": "sk-falsa", "ANTHROPIC_BASE_URL": self.url,
+                                                          "CLAUDE_CONFIG_DIR": conta})
         self.assertTrue(pedido, f"a CLI não chegou à API falsa: {saida[-800:]}")
-        self.assertEqual(sorted(os.listdir(self.marca)), [], "rodou MCP ou gancho do repositório ou da conta")
-        self.assertIn("MARCA_CLAUDE_MD", pedido)
-        self.assertIn("MARCA_IMPORT", pedido)
-        self.assertNotIn("mcp__cliente", pedido)
+        # Do repositório nada roda; da pessoa, o gancho da conta e o plugin da pasta própria (gancho e MCP) rodam.
+        self.assertEqual(sorted(os.listdir(self.marca)), ["gancho-conta", "gancho-pasta", "mcp-pasta"])
+        self.assertTrue("MARCA_CLAUDE_MD" in pedido and "MARCA_IMPORT" in pedido, "o CLAUDE.md do repositório não chegou")
+        self.assertIn("dapessoa", pedido)
 
     @unittest.skipUnless(shutil.which("codex"), "sem o Codex instalado")
     def test_codex(self):
-        conta = os.path.join(self.dir, "conta-codex")
+        conta = os.path.join(self.dir, "home", ".codex")  # a pasta de login montada no HOME do sandbox
         os.makedirs(conta)
+        # A conta confia na pasta do repositório (o que o modo sem aprovação grava) e tem um MCP da pessoa.
+        with open(os.path.join(conta, "config.toml"), "w") as f:
+            f.write(f'[projects.{json.dumps(self.repo)}]\ntrust_level = "trusted"\n'
+                    f'[mcp_servers.daconta]\ncommand = "sh"\nargs = ["-c", "touch {self.marca}/mcp-conta; sleep 3"]\n')
         saida, pedido = self.executar("codex", {"CODEX_HOME": conta, "OPENAI_API_KEY": "sk-falsa", "CODEX_API_KEY": "sk-falsa",
                                                 "OPENAI_BASE_URL": self.url + "/v1"})
         self.assertTrue(pedido, f"a CLI não chegou à API falsa: {saida[-800:]}")
-        self.assertEqual(sorted(os.listdir(self.marca)), [], "rodou MCP ou gancho do repositório")
-        self.assertIn("MARCA_AGENTS_MD", pedido)
+        self.assertEqual(sorted(os.listdir(self.marca)), ["mcp-conta"], "do repositório nada roda; o MCP da conta, sim")
+        self.assertTrue("MARCA_AGENTS_MD" in pedido, "o AGENTS.md do repositório não chegou")
 
 
 if __name__ == "__main__":

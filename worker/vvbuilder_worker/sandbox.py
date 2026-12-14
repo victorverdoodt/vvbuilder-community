@@ -35,7 +35,7 @@ import threading
 import time
 from typing import Any, Callable
 
-from . import agente_remoto, ajuste, caderno, entrada, filtro_saida, gateway, login_cli, mecanismos, ponte, preparo, vagas, web, workspace
+from . import agente_remoto, ajuste, caderno, config_cli, entrada, filtro_saida, gateway, login_cli, mecanismos, ponte, preparo, vagas, web, workspace
 from .util import Cancelled, Pausado, arquivo_de_pausa, cancelled
 
 MODE = os.environ.get("VVBUILDER_SANDBOX", "auto").strip().lower()
@@ -304,6 +304,8 @@ def _env_args(job_id: int, repo: str | None = None, cad: str | None = None) -> l
         **gateway.sandbox_env(job_id, base),
         # As contas a mais das CLIs (login_cli.py), montadas em /vvbuilder-contas/<id>: só os ids e as CLIs.
         **login_cli.sandbox_env(),
+        # A pasta de configuração própria da pessoa para as CLIs (config_cli.py), montada só para leitura.
+        **config_cli.sandbox_env(),
     }
     if os.environ.get("TENANT_ENABLED", "true").lower() == "true":
         if ponte.ligada():
@@ -368,7 +370,7 @@ def _mount_args(job_id: int, repo: str | None = None, cad: str | None = None) ->
     if _ws(job_id, repo):
         args += monta(workspace.sub(repo or ""), workspace.pasta(repo or ""))
     # O login das CLIs (login_cli.py): a pasta do usuário no HOME do sandbox, sem o worker ler o que tem nela.
-    return args + login_cli.montagens(f"{jd}/.home")
+    return args + login_cli.montagens(f"{jd}/.home") + config_cli.montagens()
 
 
 def _ws(job_id: int, repo: str | None, log: Callable[[str], None] | None = None) -> bool:
