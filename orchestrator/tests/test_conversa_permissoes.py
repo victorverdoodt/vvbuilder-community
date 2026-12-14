@@ -103,6 +103,26 @@ class Permissoes(unittest.TestCase):
         self.db.q("UPDATE conversa_permissoes SET criada = now() - interval '2 hours' WHERE id = %s", p["id"])
         self.assertEqual(perm.esperar(job_id, p["id"], 1)["estado"], "expirada")
 
+    def test_liberar_tudo_aprova_o_aberto_e_a_conversa_para_de_perguntar(self):
+        job_id = self.conversa()
+        p = perm.pedir(job_id, perm.PermissaoInput(ferramenta="Write", entrada="NOTAS.md"))
+        self.assertEqual(perm.liberar(job_id, perm.LiberarInput(por="vvpost")), {"liberada": True, "aprovadas": 1})
+        self.assertEqual(perm.esperar(job_id, p["id"], 0), {"id": p["id"], "estado": "aprovada", "motivo": "liberado tudo"})
+        # O turno em curso segue com o gancho, mas cada pedido novo volta aprovado na hora.
+        self.assertEqual(perm.pedir(job_id, perm.PermissaoInput(ferramenta="Bash", entrada="rm x")), {"id": None, "estado": "aprovada"})
+        conversa = cp.get_conversa(job_id)
+        self.assertFalse(conversa["aprovar_ferramentas"])
+        self.assertEqual(conversa["permissoes"], [])
+        # O turno seguinte nem liga a pergunta, e liberar de novo não faz nada.
+        with mock.patch("app.graph.dispatch", side_effect=lambda job, key, step, extra, timeout_s=0: self.pedidos.append(extra) or {"resposta": "ok", "session": "s"}):
+            cp.enviar(job_id, cp.MensagemInput(texto="e agora?"))
+        self.assertNotIn("aprovar_ferramentas", self.pedidos[-1])
+        self.assertNotIn("esperam a pessoa aprovar", self.pedidos[-1]["prompt"])
+        self.assertEqual(perm.liberar(job_id, perm.LiberarInput()), {"liberada": True, "aprovadas": 0})
+        with self.assertRaises(HTTPException) as e:
+            perm.liberar(999, perm.LiberarInput())
+        self.assertEqual(e.exception.status_code, 404)
+
     def test_conversa_que_nao_existe(self):
         with self.assertRaises(HTTPException) as e:
             perm.pedir(999, perm.PermissaoInput(ferramenta="Bash"))

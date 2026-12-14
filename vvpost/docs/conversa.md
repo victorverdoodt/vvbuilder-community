@@ -49,5 +49,9 @@ ferramenta**), a conversa pergunta antes de cada comando e de cada mudança de a
   com a ferramenta e o comando ou o arquivo com o trecho. `POST /api/conversas/{id}/permissoes/{pid}` com
   `{"aprovar": true|false, "sempre": false, "motivo": ""}` decide; `sempre` vale para a ferramenta até o fim da
   conversa. O webhook de "espera você", quando configurado, avisa cada pedido (tipo `ferramenta`).
+- **Liberar tudo** (no VVPost, o botão no balão da conversa; na CLI e no MCP, `vvbuilder conversas liberar <id>` e
+  `vvbuilder_conversas_liberar`): `POST /api/conversas/{id}/liberar` tira a aprovação da conversa até o fim. O que
+  espera a pessoa é aprovado na hora, cada pedido novo do turno em curso volta aprovado, e os turnos seguintes rodam
+  sem a pergunta, como uma conversa aberta sem ela.
 - Sem resposta em 30 minutos, no fim do turno, sem o sandbox (o portão) ou com erro, a ferramenta é negada: na dúvida,
   nada muda. O agente é avisado no prompt de que cada mudança espera a pessoa e de que a negação não se contorna.

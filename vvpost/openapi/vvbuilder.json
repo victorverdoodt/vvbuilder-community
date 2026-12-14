@@ -1969,6 +1969,18 @@
         "title": "JobInput",
         "type": "object"
       },
+      "LiberarInput": {
+        "properties": {
+          "por": {
+            "default": "painel",
+            "maxLength": 120,
+            "title": "Por",
+            "type": "string"
+          }
+        },
+        "title": "LiberarInput",
+        "type": "object"
+      },
       "LimitsInput": {
         "properties": {
           "job_usd": {
@@ -6725,6 +6737,54 @@
           }
         },
         "summary": "Post Encerrar"
+      }
+    },
+    "/api/conversas/{job_id}/liberar": {
+      "post": {
+        "description": "Liberar tudo: a conversa deixa de pedir aprovação de cada ferramenta até o fim, e o que estava aberto é aprovado.",
+        "operationId": "post_liberar",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LiberarInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Liberar"
       }
     },
     "/api/conversas/{job_id}/mensagens": {

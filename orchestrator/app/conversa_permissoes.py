@@ -15,6 +15,8 @@ O pedido passa pelo portão do worker (a rota /canal do job, com o token dele), 
 e a pessoa decide pelo painel:
 
     POST /api/conversas/{id}/permissoes/{pid}      {"aprovar": true|false, "sempre": false, "motivo": "", "por": "painel"}
+    POST /api/conversas/{id}/liberar               {"por": "painel"}: Liberar tudo, a aprovação sai da conversa; o que
+                                                   estava aberto é aprovado e o turno segue sem perguntar
 
 O que ficou aberto quando o turno termina (ou passa de PRAZO_S) vira "expirada": a CLI recebe a recusa.
 """
@@ -62,6 +64,10 @@ class PermissaoInput(BaseModel):
     ferramenta: str = Field(min_length=1, max_length=200)
     entrada: str = Field(default="", max_length=200_000)
     passo: str | None = Field(default=None, max_length=60)
+
+
+class LiberarInput(BaseModel):
+    por: str = Field(default="painel", max_length=120)
 
 
 class DecisaoInput(BaseModel):
@@ -138,6 +144,21 @@ def decidir(job_id: int, pid: int, body: DecisaoInput) -> dict:
     return {"id": pid, "estado": estado}
 
 
+def liberar(job_id: int, body: LiberarInput) -> dict:
+    """Liberar tudo: a conversa deixa de pedir aprovação até o fim (como uma aberta sem ela). O que espera a pessoa é
+    aprovado agora; o turno em curso segue com o gancho, mas cada pedido novo volta aprovado na hora (pedir), e os turnos
+    seguintes nem ligam a pergunta."""
+    job = _job(job_id)
+    if not (job["ticket"] or {}).get("aprovar_ferramentas"):
+        return {"liberada": True, "aprovadas": 0}
+    db.q("UPDATE jobs SET ticket = ticket - 'aprovar_ferramentas', updated_at = now() WHERE id = %s", job_id)
+    feitas = db.q("""UPDATE conversa_permissoes SET estado = 'aprovada', motivo = 'liberado tudo', por = %s, decidida = now()
+                     WHERE job_id = %s AND estado = 'aberta' RETURNING id""", body.por, job_id)
+    db.event(job_id, "info", f"{body.por} liberou tudo: a conversa não pede mais aprovação"
+             + (f" ({len(feitas)} pedido(s) aberto(s) aprovado(s))." if feitas else "."))
+    return {"liberada": True, "aprovadas": len(feitas)}
+
+
 def expirar(job_id: int, motivo: str, pid: int | None = None) -> None:
     """O que ficou aberto no fim do turno (ou passou do prazo): a CLI recebe a recusa."""
     db.q("UPDATE conversa_permissoes SET estado = 'expirada', motivo = %s, decidida = now() WHERE job_id = %s AND estado = 'aberta'"
@@ -163,3 +184,9 @@ def worker_esperar(job_id: int, pid: int, espera: float = ESPERA_S):
 def post_decisao(job_id: int, pid: int, body: DecisaoInput):
     """Aprova ou nega a ferramenta que o agente da conversa pediu para usar; "sempre" vale para a ferramenta até o fim da conversa."""
     return decidir(job_id, pid, body)
+
+
+@router.post("/api/conversas/{job_id}/liberar")
+def post_liberar(job_id: int, body: LiberarInput):
+    """Liberar tudo: a conversa deixa de pedir aprovação de cada ferramenta até o fim, e o que estava aberto é aprovado."""
+    return liberar(job_id, body)
