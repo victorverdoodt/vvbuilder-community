@@ -189,7 +189,8 @@ def extra_do_passo(job: dict, ticket: dict, key: str, step: str, extra: dict, ro
         if step == "fix" and forte:
             model = {"model": forte}
     if rota:
-        model = {"agent": rota["agent"], "model": rota.get("model"), **({"conta": rota["conta"]} if rota.get("conta") else {})}
+        # O esforço da rota (roteador, W4) vai em job.esforco, como o da frente; o override passa por cima.
+        model = {"agent": rota["agent"], "model": rota.get("model"), **{k: rota[k] for k in ("conta", "esforco") if rota.get(k)}}
     # A escolha da pessoa nesta frente (o seletor do chat, override.py) vale por cima da regra, menos no Revisor.
     model = override.aplicar(model, ticket, step, job.get("agent"))
     # Passo de agente: o teto de gasto e o botão de parar decidem se ele sai para a fila (budget.py). Passo que já está

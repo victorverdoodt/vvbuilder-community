@@ -30,6 +30,8 @@ ERRO = 4
 ARQUIVO = 10
 FOLGA = {"repeticoes": 2, "erros": 2, "edicoes_arquivo": 3}
 BASE = {"repeticoes": REPETE, "erros": ERRO, "edicoes_arquivo": ARQUIVO}
+# No modo gancho (ganchos.py, guarda_gancho): quantas notas a guarda entrega pelo PreToolUse numa execução.
+GANCHO_VEZES = 2
 
 EDICAO = {"Edit", "Write", "MultiEdit", "NotebookEdit", "edit", "write", "patch", "replace", "write_file"}
 SHELL_ESCRITA = (re.compile(r"\bsed\s+-i\S*\s+(?:(?:-e\s+)?(?:'[^']*'|\"[^\"]*\"|\S+)\s+)+?([\w./@-]+\.\w+)\s*$"),
@@ -107,9 +109,12 @@ def _descreve(chamada: str) -> str:
 class Guarda:
     """O portão de uma execução: check() é o stop do util.run."""
 
-    def __init__(self, stream, envelope: dict | None) -> None:
+    def __init__(self, stream, envelope: dict | None, arquivo: str | None = None) -> None:
         self.stream = stream
         self.limites = limites(envelope)
+        # Modo gancho: a nota vai para o arquivo que o PreToolUse lê (ganchos.guarda), e a CLI não para.
+        self.arquivo = arquivo
+        self.entregas = 0
         self.motivo: str | None = None
         self.nota: str | None = None
         self._vistos = -1
@@ -129,9 +134,29 @@ class Guarda:
             feito = f"editou `{m['_arquivo'][-120:]}` {m['edicoes_arquivo']} vezes"
         else:
             return None
+        if self.arquivo:
+            return self._ao_gancho(feito, m)
         self.motivo = f"espiral: o agente {feito}"
         self.nota = nota(feito)
         return self.motivo
+
+    def _ao_gancho(self, feito: str, m: dict) -> None:
+        """Grava a nota para o gancho negar a próxima chamada, e sobe o portão acima do que já foi medido (a mesma espiral
+        não dispara de novo a cada evento). Depois de GANCHO_VEZES notas, só o teto de turnos."""
+        if self.entregas >= GANCHO_VEZES:
+            return None
+        self.entregas += 1
+        self.limites = {k: max(v, int(m[k]) + FOLGA[k]) for k, v in self.limites.items()}
+        with open(self.arquivo, "w") as f:  # type: ignore[arg-type]
+            json.dump({"motivo": f"espiral: o agente {feito}", "nota": nota_gancho(feito)}, f)
+        return None
+
+
+def nota_gancho(feito: str) -> str:
+    """O motivo da recusa da ferramenta no modo gancho: o mesmo pedido da nota, dentro do turno."""
+    return ("A esteira recusou esta chamada porque você " + feito + " sem avançar. Antes da próxima ação, releia o que "
+            "já tentou e mude a abordagem: outro comando, outro arquivo, ou ler o código em volta do erro. Se não há como "
+            "avançar, termine e explique o que impede.")
 
 
 def nota(feito: str) -> str:
