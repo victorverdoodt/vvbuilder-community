@@ -84,6 +84,19 @@ class Prontidao(unittest.TestCase):
         self.assertTrue(texto.startswith("Prontidão do ambiente antes dos cenários"))
         self.assertIn("ACME_SENHA", texto)
 
+    def test_conector_do_proprio_vvbuilder_nao_bloqueia(self):
+        # Segundo aceite da central: o doctor sondou o conector do VVBuilder (a máquina da pessoa) e o Fixer leu um bloqueio.
+        so_dele = ("Workspace vvpost: 2 conectores\n\n✗ vvbuilder\n    ✓ http://127.0.0.1:4010 2 ms\n    ✗ http://127.0.0.1:8096\n"
+                   "  ✗ http://127.0.0.1:8096 não responde: conexão recusada (usado por vvbuilder)\n      suba a API local antes de rodar os cenários")
+        with mock.patch.object(steps, "run", return_value=(2, so_dele)):
+            self.assertEqual(passo_gates.prontidao("/r", "vvpost", "vvbuilder", 8080, "/s.json", lambda _: None), "")
+        com_outro = so_dele + "\n  ✗ o segredo {{ACME_SENHA}} não tem valor em \"vvbuilder\"; usado por acme"
+        with mock.patch.object(steps, "run", return_value=(2, com_outro)):
+            texto = passo_gates.prontidao("/r", "vvpost", "vvbuilder", 8080, "/s.json", lambda _: None)
+        self.assertIn("ACME_SENHA", texto)
+        self.assertNotIn("8096", texto)
+        self.assertIn("4010", texto)
+
     def test_pronto_ou_cli_antigo_nao_muda_nada(self):
         for code, saida in [(0, "Workspace vvpost: 1 conectores\nPronto para rodar."), (2, "vvpost: comando desconhecido: doctor")]:
             with mock.patch.object(steps, "run", return_value=(code, saida)):

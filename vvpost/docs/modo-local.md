@@ -74,6 +74,8 @@ não gerou (`segredos_vvpost.py`). A leitura acontece fora do sandbox: o token n
 o arquivo de segredos do `vvpost run`, que é apagado no fim. Os valores entram na máscara do log da aplicação, e o log
 do passo diz só os nomes lidos e os que ficaram sem valor. Sem o token, ou com o engine desligado, os cenários rodam
 só com o que a rodada gera, e o `vvpost doctor` aponta o que ficou faltando.
+O que o doctor diz só do conector do próprio VVBuilder (o `vvbuilder`, que o plugin do VVPost põe no workspace e que
+do sandbox não abre) fica fora do relatório dos gates; `VVBUILDER_GATE_IGNORAR` no worker soma outros, por vírgula.
 
 Segredo que o ambiente pede e o cofre não tem vira uma pergunta no chat do job, em vez de cenário falhando: o worker
 posta para a pessoa os nomes que faltam (nunca valores) e espera até 15 minutos. No VVPost, a conversa do job aparece como

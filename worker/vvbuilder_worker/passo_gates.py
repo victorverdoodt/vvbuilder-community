@@ -619,7 +619,47 @@ def prontidao(repo: str, ws_rel: str, env_id: str, port: int, secrets: str, log:
         return ""
     if code != 2 or not out.lstrip().startswith("Workspace "):
         return ""
+    out = sem_conectores_proprios(out)
+    if not re.search(r"^  ✗ ", out, re.M):
+        return ""
     return f"Prontidão do ambiente antes dos cenários (vvpost doctor):\n{out.strip()}"
+
+
+# O conector do próprio VVBuilder, que o plugin do VVPost põe no workspace para o app falar com o orquestrador: os
+# cenários não o usam, e do sandbox ele não abre (127.0.0.1:8096 é a máquina da pessoa). No segundo teste de aceite da
+# central, o doctor o acusou e o Fixer leu um bloqueio que não existia. VVBUILDER_GATE_IGNORAR soma outros, por vírgula.
+CONECTORES_PROPRIOS = {"vvbuilder"}
+_USADO_POR = re.compile(r"(?:usado por|used by) ([\w.\-]+(?:, [\w.\-]+)*)\)?\s*$")
+
+
+def _ignorados() -> set[str]:
+    extra = {c.strip() for c in os.environ.get("VVBUILDER_GATE_IGNORAR", "").split(",") if c.strip()}
+    return CONECTORES_PROPRIOS | extra
+
+
+def sem_conectores_proprios(out: str) -> str:
+    """Tira do relatório do doctor os achados que só citam conectores do próprio VVBuilder (e a dica e a sondagem deles)."""
+    ignorar = _ignorados()
+    linhas = out.splitlines()
+    fora: set[int] = set()
+    origens: set[str] = set()
+    for i, linha in enumerate(linhas):
+        if not linha.startswith("  ") or linha.startswith("    ") or linha.strip()[:1] not in ("✗", "!", "·"):
+            continue
+        m = _USADO_POR.search(linha)
+        if not m or not {c.strip() for c in m.group(1).split(",")} <= ignorar:
+            continue
+        fora.add(i)
+        origem = re.match(r"^\s*\S+ (\S+) (?:não responde|isn't responding)", linha)
+        if origem:
+            origens.add(origem.group(1))
+        # A dica do achado vem logo abaixo, mais recuada.
+        if i + 1 < len(linhas) and linhas[i + 1].startswith("      "):
+            fora.add(i + 1)
+    for i, linha in enumerate(linhas):
+        if linha.startswith("    ") and not linha.startswith("      ") and any(re.match(rf"^\s+\S+ {re.escape(o)}(\s|$)", linha) for o in origens):
+            fora.add(i)
+    return "\n".join(l for i, l in enumerate(linhas) if i not in fora)
 
 
 def contract_local(repo: str, ws_rel: str, env_id: str, port: int, values: dict[str, str], log: steps.Log) -> dict:
