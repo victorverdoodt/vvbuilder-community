@@ -134,6 +134,38 @@ testes instáveis (`GET /api/agendas/modelos` traz os dois, que nunca pulam um t
 
 As rotas: `GET`/`POST /api/agendas`, `PATCH`/`DELETE /api/agendas/{id}`. Apagar a agenda mantém os jobs que ela criou.
 
+### Webhook de "espera você"
+
+Quando a execução precisa de você, o orquestrador chama um webhook seu com o link para ela
+(`orchestrator/app/webhook_espera.py`). É genérico: serve ao Discord, ao Slack, ao ntfy (aviso no celular), ao
+Telegram, a um bot próprio ou a qualquer serviço que receba um webhook. A configuração fica no banco
+(`PUT /api/webhook-espera`), sem reiniciar nada:
+
+```json
+{"url": "https://ntfy.sh/vvbuilder-<algo-aleatorio>", "metodo": "POST", "cabecalhos": {"Title": "VVBuilder"},
+ "corpo": "{{texto}} {{link}}", "link": "http://192.168.0.5:8090"}
+```
+
+- **url** e **cabecalhos** ficam cifrados com a `VVBUILDER_SECRET_KEY` (às vezes levam o token, como o do bot do
+  Telegram); a leitura devolve só o servidor e os nomes dos cabeçalhos. Gravar sem eles mantém os de antes.
+- **corpo** é um modelo com `{{titulo}}`, `{{texto}}`, `{{link}}`, `{{job}}` e `{{tipo}}`; cada valor entra escapado
+  para uma string JSON, então o modelo JSON segue válido (Telegram:
+  `{"chat_id": 123, "text": "{{titulo}}\n{{texto}}\n{{link}}"}`). Sem modelo, o corpo é JSON com `evento`
+  (`espera_voce`), `tipo`, `job`, `titulo`, `texto` e `link`, mais `content` e `text`, que o Discord e o Slack leem. O
+  `Content-Type` é `application/json`, a não ser que os cabeçalhos digam outro.
+- **link** é o endereço do painel que o celular alcança (padrão: `VVBUILDER_PUBLIC_URL`); no modo local o `localhost`
+  não abre fora da máquina, então ali vai o IP dela na rede ou o endereço de um túnel. **ligado** desliga sem apagar.
+
+O que dispara: a pergunta do Planner (`awaiting_answer`; cada pergunta nova é outro disparo), a entrega esperando a
+revisão (`awaiting_approval`; de novo depois de um pedido de mudança), o deploy em produção esperando o ok
+(`awaiting_production`) e o alerta do job parado que chamou o dono (teto, cota, nota, worker fora). Uma vez por espera:
+o líder confere de 20 em 20 s, e reiniciar ou ter outra réplica não repete. A execução com uma pessoa no terminal
+(Assumir) não dispara, e a espera que já existia quando o webhook foi ligado só fica gravada. O texto leva o número, o
+título e o que a execução precisa, nunca a pergunta, o diff nem o que o agente escreveu.
+
+`GET /api/webhook-espera` mostra a configuração e os últimos 20 disparos, com o erro de entrega;
+`POST /api/webhook-espera/teste` dispara um aviso de teste; `DELETE /api/webhook-espera` apaga.
+
 ### Vigia local do worker
 
 O orquestrador não alcança a máquina do worker. Quando um job para sem worker no ar, ou com um passo em estado

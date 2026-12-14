@@ -1,0 +1,10 @@
+openbackend 1 testar_webhook_espera
+
+flow vvbuilder.testar_webhook_espera "Testar Webhook Espera" description="Dispara um aviso de teste agora: 409 sem webhook ligado, 502 com o que o destino respondeu." extends=vvbuilder order=254
+  node request "Request" type=request request={"method":"POST","url":"/api/webhook-espera/teste"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="POST /api/webhook-espera/teste" hash=f8ae9e8f7518b4d4 operationId=testar_webhook_espera
+  scenario sem_webhook "Sem webhook configurado: 409 com o que fazer"
+    assert target=status operator=equals expected=409
+    assert target=body.detail operator=exists

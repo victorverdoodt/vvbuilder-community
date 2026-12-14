@@ -1,0 +1,21 @@
+openbackend 1 gravar_webhook_espera
+
+flow vvbuilder.gravar_webhook_espera "Gravar Webhook Espera" description="Grava o webhook de espera; sem url ou sem cabecalhos, mantém os de antes. Ligar conta a espera de agora em diante." extends=vvbuilder order=252
+  node request "Request" type=request
+    request method=PUT url=/api/webhook-espera
+      body cabecalhos={} corpo=string ligado=true link=string metodo=POST url=string
+      bodySchema: WebhookInput
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="PUT /api/webhook-espera" hash=e7c04d7672ee1647 operationId=gravar_webhook_espera
+  scenario url_invalida "Url sem http nem https: 400 com o motivo"
+    overrides
+      body url=nada
+    assert target=status operator=equals expected=400
+    assert target=body.detail operator=exists
+  scenario metodo_invalido "Método fora de POST e PUT: 422"
+    overrides
+      body metodo=GET url=https://exemplo.invalid/hook
+    assert target=status operator=equals expected=422

@@ -1,0 +1,10 @@
+openbackend 1 apagar_webhook_espera
+
+flow vvbuilder.apagar_webhook_espera "Apagar Webhook Espera" description="Apaga o webhook de espera; o histórico de disparos fica." extends=vvbuilder order=253
+  node request "Request" type=request request={"method":"DELETE","url":"/api/webhook-espera"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="DELETE /api/webhook-espera" hash=1ac738111b6a3e0d operationId=apagar_webhook_espera
+  scenario sem_webhook "Apagar sem webhook configurado não é erro"
+    assert target=status operator=equals expected=200
+    assert target=body.ok operator=equals expected=true

@@ -1,0 +1,10 @@
+openbackend 1 WebhookInput
+
+schema title=WebhookInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"49bc88a14ba114b7"}
+  properties
+    cabecalhos anyOf=[{"additionalProperties":{"type":"string"},"type":"object"},{"type":"null"}] title=Cabecalhos
+    corpo anyOf=[{"maxLength":8000,"type":"string"},{"type":"null"}] title=Corpo
+    ligado default=true title=Ligado type=boolean
+    link anyOf=[{"maxLength":500,"type":"string"},{"type":"null"}] title=Link
+    metodo default=POST pattern=^(POST|PUT)$ title=Metodo type=string
+    url anyOf=[{"maxLength":2000,"type":"string"},{"type":"null"}] title=Url
