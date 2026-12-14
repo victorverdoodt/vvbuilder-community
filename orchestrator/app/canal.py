@@ -453,7 +453,39 @@ def escrever(job_id: int, m: MensagemInput) -> dict:
                    "aberta" if tipo in ("pergunta", "achado", "tarefa") and original is None else None)
     if original is not None and original["tipo"] in ("pergunta", "achado", "tarefa"):
         db.q("UPDATE canal_mensagens SET estado = %s WHERE id = %s", m.estado or "respondida", original["id"])
+    entre_frentes(job["id"], int(linha["id"]), m, tipo, m.responde_a)
     return {"id": int(linha["id"])}
+
+
+FRENTE = re.compile(r"^job:(\d+)$")
+ESPELHO_FRENTE = re.compile(r"^job:(\d+):(\d+)$")
+
+
+def _copia_da_esteira(m: dict) -> bool:
+    """A passagem e a nota que a esteira copiou (o prompt já as leva); a mensagem de outra frente entra."""
+    return bool(m.get("espelho")) and not ESPELHO_FRENTE.match(m["espelho"])
+
+
+def entre_frentes(job_id: int, msg_id: int, m: MensagemInput, tipo: str, responde_a: int | None) -> None:
+    """Uma frente fala com outra pelo número (plano chat central, fatia 5): para "job:<n>" copia a mensagem no canal da
+    execução n, de "job:<origem>:<papel>", aberta se é pergunta; a resposta lá a essa cópia volta à origem como resposta
+    à mensagem original e a fecha. É registro de agente dos dois lados, nunca ordem da pessoa."""
+    de = f"job:{job_id}:{papel(m.passo)}"
+    alvo = FRENTE.match(m.para or "")
+    if alvo and int(alvo.group(1)) != job_id and db.one("SELECT 1 FROM jobs WHERE id = %s", int(alvo.group(1))):
+        postar(int(alvo.group(1)), None, de, tipo, m.texto, list(m.anexos), estado="aberta" if tipo in ("pergunta", "achado") else None,
+               espelho=f"job:{job_id}:{msg_id}")
+    if responde_a is None:
+        return
+    copia = db.one("SELECT espelho FROM canal_mensagens WHERE id = %s AND job_id = %s", responde_a, job_id)
+    volta = ESPELHO_FRENTE.match((copia or {}).get("espelho") or "")
+    if not volta:
+        return
+    origem, original = int(volta.group(1)), int(volta.group(2))
+    db.one("""INSERT INTO canal_mensagens (job_id, passo, de, para, tipo, texto, anexos, responde_a, espelho)
+              VALUES (%s, NULL, %s, 'todos', 'resposta', %s, %s, %s, %s) RETURNING id""",
+           origem, de, m.texto[:TEXTO_MAX], list(m.anexos), original, f"job:{job_id}:{msg_id}")
+    db.q("UPDATE canal_mensagens SET estado = %s WHERE id = %s AND job_id = %s AND estado = 'aberta'", m.estado or "respondida", original, origem)
 
 
 def bloco(job_id: int, passo: str) -> str:
@@ -466,7 +498,7 @@ def bloco(job_id: int, passo: str) -> str:
     todas = mensagens(job_id)
     estado_de = {m["id"]: m["estado"] for m in todas}
     # A cópia da passagem e da nota (espelho) não entra: o pedido já as leva pelo bloco delas.
-    ms = [m for m in todas if m["de"] != meu and not m.get("espelho") and (
+    ms = [m for m in todas if m["de"] != meu and not _copia_da_esteira(m) and (
         (m["estado"] == "aberta" and m["para"] in (meu, "todos")) or desde is None or m["criado_em"] > desde)]
     if not ms:
         return ""

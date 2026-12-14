@@ -20,3 +20,33 @@ class Caixa(unittest.TestCase):
                     mock.patch.object(canal, "nota_da_pessoa"):
                 canal.pessoa_postar(3, canal.PessoaInput(texto="use Postgres", responde_a=5, por=por))
             self.assertEqual(q.call_args.args[1:], (de, 7), por)
+
+
+class EntreFrentes(unittest.TestCase):
+    """Uma frente fala com outra pelo número (job:<n>): a cópia vai ao canal de lá e a resposta volta à origem."""
+
+    def test_pergunta_para_outra_frente_vira_copia_aberta_la(self):
+        with mock.patch.object(canal.db, "one", return_value={"?column?": 1}), mock.patch.object(canal, "postar") as postar:
+            canal.entre_frentes(12, 45, canal.MensagemInput(passo="code", texto="qual o nome da tabela?", para="job:13", tipo="pergunta"), "pergunta", None)
+        args, kw = postar.call_args
+        self.assertEqual(args[:5], (13, None, "job:12:coder", "pergunta", "qual o nome da tabela?"))
+        self.assertEqual((kw["estado"], kw["espelho"]), ("aberta", "job:12:45"))
+
+    def test_nao_copia_para_si_nem_para_frente_que_nao_existe(self):
+        with mock.patch.object(canal.db, "one", return_value=None), mock.patch.object(canal, "postar") as postar:
+            canal.entre_frentes(12, 45, canal.MensagemInput(texto="x", para="job:12"), "texto", None)
+            canal.entre_frentes(12, 45, canal.MensagemInput(texto="x", para="job:99"), "texto", None)
+        postar.assert_not_called()
+
+    def test_resposta_a_copia_volta_a_origem_e_fecha_a_pergunta(self):
+        uns = [{"espelho": "job:12:45"}, {"id": 80}]
+        with mock.patch.object(canal.db, "one", side_effect=lambda *a: uns.pop(0)) as one, mock.patch.object(canal.db, "q") as q:
+            canal.entre_frentes(13, 70, canal.MensagemInput(passo="plan", texto="pedidos", responde_a=66), "resposta", 66)
+        insert = one.call_args_list[1].args
+        self.assertEqual(insert[1:], (12, "job:13:planner", "pedidos", [], 45, "job:13:70"))
+        self.assertEqual(q.call_args.args[1:], ("respondida", 45, 12))
+
+    def test_a_copia_de_outra_frente_entra_no_prompt_e_a_da_esteira_nao(self):
+        self.assertFalse(canal._copia_da_esteira({"espelho": "job:12:45"}))
+        self.assertTrue(canal._copia_da_esteira({"espelho": "passagem"}))
+        self.assertFalse(canal._copia_da_esteira({"espelho": None}))
