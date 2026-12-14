@@ -18,7 +18,10 @@ O orquestrador não entrega mais turnos que isso somando as máquinas, e cada wo
 as vagas da faixa `conversa` (`worker/vvbuilder_worker/vagas_conversa.py`): subir abre vagas na hora, baixar deixa as
 de sobra paradas (a que está num turno termina). Antes do primeiro heartbeat valem as do `WORKER_LANES`
 (`conversa*3=conversa`). As vagas além da primeira só pegam um turno quando a CPU e a memória comportam, como nas outras
-faixas.
+faixas. Com a CLI no login da própria máquina (o plano pessoal, sem chave), valem também as duas vagas por conta
+desse login (`login_cli.PARALELO`): o terceiro turno espera um dos outros terminar, e o log do worker diz que ele espera
+a vaga. A conversa que espera a pessoa aprovar uma ferramenta não conta: o pedido aberto cede a vaga até a decisão, e a
+CLI só segue quando pega uma de novo.
 
 **Anexos.** A pessoa manda imagem (PNG, JPEG, GIF), vídeo (MP4, WebM), log ou texto (`.txt`, `.log`, `.md`, `.json`,
 `.csv`, `.yaml`, `.xml`, `.sql`, `.har`) junto da mensagem, até 10 por mensagem (`orchestrator/app/conversa_anexos.py`):

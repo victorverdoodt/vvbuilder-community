@@ -69,7 +69,8 @@ não passa pelo portão:
   cópia não serviria, porque a renovação giraria o token na cópia e derrubaria a sua sessão;
 - o worker nunca lê o arquivo de login, e as variáveis de chave e de endereço do portão saem do ambiente da CLI;
 - o sandbox alcança só os hosts do fornecedor daquele agente, além dos de sempre;
-- no máximo 2 passos do mesmo agente ao mesmo tempo (`login_cli.PARALELO`), porque o plano pessoal tem limite de uso.
+- no máximo 2 passos do mesmo agente ao mesmo tempo (`login_cli.PARALELO`), porque o plano pessoal tem limite de uso; a
+  conversa que espera a pessoa aprovar uma ferramenta cede a vaga até a decisão (ver a conversa).
 
 Vale só no worker da sua máquina, com a sua assinatura. Nunca ligue num worker que atende outras pessoas.
 

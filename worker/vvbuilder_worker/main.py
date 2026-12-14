@@ -243,14 +243,14 @@ def execute(task: dict) -> None:
         chaves: dict[str, str] = {}
         avisos: list[str] = anexos_do_canal(task, log, antes=True)
         inner: dict = {}
-        # O agente no login da própria CLI (login_cli.py) é a assinatura pessoal: poucos passos dele ao mesmo tempo.
-        # A conta que o roteador escolheu (cli:modelo@conta): a pasta de login dela e as vagas dela.
+        # O agente no login da própria CLI (login_cli.py) é a assinatura pessoal: poucos passos dele por vez.
+        # A conta que o roteador escolheu (cli:modelo@conta): a pasta de login e as vagas dela.
         login_cli.definir_conta(conta_passo := login_cli.conta_da_tarefa(task), login_cli.cliente_da_tarefa(task))
         # A chave do passo no cofre (agent_keys.py): a da conta da rota, a do cliente do job e a sem escopo, nesta ordem.
         cliente_passo = task.get("client") if isinstance(task.get("client"), dict) else {}
         gateway.definir_escopo(int(task["job"]["id"]), conta_passo, cliente_passo.get("name"), bool(cliente_passo.get("so_chave_propria")))
         vaga = login_cli.vaga((task.get("reviewer") or {}).get("agent") or task["job"]["agent"] if step == "critique"
-                             else task["job"]["agent"], conta_passo) if step in preparo.PASSOS_AGENTE else contextlib.nullcontext()
+                             else task["job"]["agent"], conta_passo, task["job"]["id"]) if step in preparo.PASSOS_AGENTE else contextlib.nullcontext()
         if sandbox.isolated(step):
             inner = steps.prepare_for_sandbox(task)
             # O índice do código do commit do job (codigo.py), numa thread: o passo não espera por ele.

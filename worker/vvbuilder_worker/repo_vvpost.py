@@ -11,6 +11,7 @@ import fcntl
 import os
 import subprocess
 import tempfile
+import time
 import urllib.parse
 from typing import Callable
 
@@ -19,6 +20,9 @@ from . import midia, steps
 # O último bundle aplicado fica dentro do bare: a próxima vez pede só os que vieram depois.
 MARCA = "vvpost-bundle"
 SEM_MANUTENCAO = (("gc.auto", "0"), ("maintenance.auto", "false"), ("receive.autogc", "false"))
+# O primeiro envio do repositório: o VVPost manda os commits logo depois de pedir (o plugin devolve o sync junto da
+# conversa ou da execução), e o turno da conversa começava antes e falhava com "ainda não mandou". Espera até isto.
+ESPERA_PRIMEIRO_S = 90
 
 
 def e_vvpost(cfg: dict | None) -> bool:
@@ -54,6 +58,12 @@ def sincronizar(task: dict, api: Callable, api_bytes: Callable, log: Callable[[s
             steps.git(["config", chave, valor], caminho)
         feito = _aplicado(caminho)
         novos = (api("GET", f"/repos/{cfg['name']}/bundles?after={feito}") or {}).get("bundles") or []
+        fim = time.monotonic() + ESPERA_PRIMEIRO_S
+        if not novos and not feito:
+            log(f"[vvpost] {cfg['name']}: esperando o VVPost mandar o repositório (até {ESPERA_PRIMEIRO_S} s)")
+        while not novos and not feito and time.monotonic() < fim:
+            time.sleep(2)
+            novos = (api("GET", f"/repos/{cfg['name']}/bundles?after={feito}") or {}).get("bundles") or []
         if not novos and not feito:
             raise RuntimeError(f"o VVPost ainda não mandou o repositório {cfg['name']}: abra a página do VVBuilder no VVPost, "
                                "com o workspace do repositório aberto, e use Enviar o repositório")

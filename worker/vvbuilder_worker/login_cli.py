@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import json
 import os
 import re
 import threading
@@ -347,15 +348,98 @@ def capacidade(agent_id: str) -> dict:
             **({"pasta": False} if os.path.isabs(home()) and os.path.isdir(home()) and not existe else {})}
 
 
+class _Segura:
+    """A vaga que um passo segura, e os pedidos de aprovação dele que esperam a pessoa (ceder, retomar)."""
+
+    def __init__(self, sem: threading.BoundedSemaphore) -> None:
+        self.sem = sem
+        self.trava = threading.Lock()
+        self.esperando: set[int] = set()
+        self.fim = False
+
+
+# A vaga de cada job com passo rodando no login (vaga(job=...)): o portão a cede enquanto a conversa espera a pessoa.
+_seguras: dict[int, _Segura] = {}
+
+
 @contextlib.contextmanager
-def vaga(agent_id: str, conta: str | None = None) -> Iterator[None]:
+def vaga(agent_id: str, conta: str | None = None, job: int | None = None) -> Iterator[None]:
     """Segura o passo enquanto já há PARALELO passos desse agente rodando na mesma conta (o limite do plano pessoal é de
-    cada conta)."""
+    cada conta). Com o job, a vaga fica cedida enquanto um pedido de aprovação dele espera a pessoa (ceder)."""
     if not ligado(agent_id) or usa_chave(agent_id) or _env_direto(agent_id) is not None:
         yield
         return
     chave = f"{agent_id}@{conta}" if conta and conta in contas() else agent_id
     with _vagas_lock:
         sem = _vagas.setdefault(chave, threading.BoundedSemaphore(PARALELO))
-    with sem:
+    if not sem.acquire(blocking=False):
+        print(f"[worker] {chave}: {PARALELO} passo(s) já rodam no login desta conta (o plano pessoal); "
+              + (f"o job #{job} espera uma vaga" if job is not None else "o passo espera uma vaga"), flush=True)
+        sem.acquire()
+    segura = _Segura(sem)
+    if job is not None:
+        job = int(job)
+        with _vagas_lock:
+            _seguras[job] = segura
+    try:
         yield
+    finally:
+        if job is not None:
+            with _vagas_lock:
+                if _seguras.get(job) is segura:
+                    del _seguras[job]
+        with segura.trava:
+            segura.fim = True
+            if not segura.esperando:
+                sem.release()
+
+
+def ceder(job: int, pedido: int) -> bool:
+    """O pedido de aprovação do job espera a pessoa (permissao.py): a CLI fica parada, sem gastar o plano, e a vaga vai
+    para outro passo até a resposta (até 30 min). Sem isso, duas conversas esperando a pessoa travavam todo passo do
+    mesmo login. Devolve se cedeu agora."""
+    with _vagas_lock:
+        segura = _seguras.get(job)
+    if segura is None:
+        return False
+    with segura.trava:
+        if segura.fim or pedido in segura.esperando:
+            return False
+        segura.esperando.add(pedido)
+        if len(segura.esperando) > 1:
+            return False
+        segura.sem.release()
+        return True
+
+
+def retomar(job: int, pedido: int) -> None:
+    """A pessoa decidiu o pedido: sem outro pedido esperando, o passo pega uma vaga de novo antes de a CLI seguir (e
+    espera a vez, se o login estiver cheio)."""
+    with _vagas_lock:
+        segura = _seguras.get(job)
+    if segura is None:
+        return
+    with segura.trava:
+        if pedido not in segura.esperando:
+            return
+        segura.esperando.discard(pedido)
+        if not segura.esperando and not segura.fim:
+            segura.sem.acquire()
+
+
+def vaga_da_permissao(job: int, rota: str, resposta: tuple[int, bytes, str]) -> tuple[int, bytes, str]:
+    """No repasse do portão (main.canal_do_portao): o pedido de aprovação aberto cede a vaga (ceder) até a pessoa decidir;
+    com a decisão, o passo a pega de volta antes de a resposta chegar à CLI (retomar)."""
+    status, corpo, _ = resposta
+    if not rota.startswith("permissoes") or status >= 300:
+        return resposta
+    try:
+        r = json.loads(corpo or b"{}")
+    except ValueError:
+        return resposta
+    if isinstance(r, dict) and isinstance(r.get("id"), int):
+        if r.get("estado") == "aberta":
+            ceder(job, r["id"])
+        else:
+            retomar(job, r["id"])
+    return resposta

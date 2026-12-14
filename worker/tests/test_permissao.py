@@ -81,6 +81,9 @@ class Pedido(unittest.TestCase):
         self.assertEqual(permissao.resumo("Edit", {"file_path": "a.py", "old_string": "x", "new_string": "y"}), "a.py\ny")
         self.assertEqual(permissao.resumo("MultiEdit", {"file_path": "a.py", "edits": [{"new_string": "1"}, {"new_string": "2"}]}), "a.py\n1\n---\n2")
         self.assertEqual(len(permissao.resumo("Write", {"file_path": "a", "content": "x" * 9000})), permissao.ENTRADA_MAX)
+        # O caminho do sandbox some: a pessoa lê o arquivo relativo à pasta do turno (o cwd do gancho).
+        self.assertEqual(permissao.resumo("Write", {"file_path": "/data/work/job-15/repo/NOTAS.md", "content": "ola"}, "/data/work/job-15/repo"), "NOTAS.md\nola")
+        self.assertEqual(permissao.resumo("Write", {"file_path": "/etc/x", "content": "y"}, "/data/work/job-15/repo"), "/etc/x\ny")
 
     def test_gancho_do_claude_code(self):
         p = Portao("negada")
@@ -97,6 +100,58 @@ class Pedido(unittest.TestCase):
         for rota in ("permissoes", "permissoes/7", "permissoes/7?espera=25"):
             self.assertTrue(gateway.CANAL_ROTA.match(rota), rota)
         self.assertFalse(gateway.CANAL_ROTA.match("permissoes/x"))
+
+    def test_pedido_aberto_cede_a_vaga_do_login_e_a_decisao_retoma(self):
+        """Pelo portão de verdade (gateway._canal): enquanto o pedido espera a pessoa, a vaga única do login fica com outro
+        passo; com a decisão, a CLI só segue quando a vaga volta, e no fim sobra exatamente uma vaga."""
+        import socket
+        from vvbuilder_worker import login_cli
+        decidida, pedidos = threading.Event(), []
+
+        def canal(job, metodo, rota, corpo):
+            pedidos.append((job, metodo, rota))
+            if metodo == "POST":
+                return 201, b'{"id": 4, "estado": "aberta"}', "application/json"
+            if not decidida.wait(0.2):
+                return 200, b'{"id": 4, "estado": "aberta"}', "application/json"
+            return 200, b'{"id": 4, "estado": "aprovada", "motivo": ""}', "application/json"
+
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            porta = s.getsockname()[1]
+        gateway._server = None
+        gateway.start(porta)
+        base = f"http://127.0.0.1:{porta}/canal/{gateway.issue(7)}"
+        ambiente = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")}
+        with mock.patch.object(gateway, "canal", canal), mock.patch.object(login_cli, "PARALELO", 1),                 mock.patch.dict(os.environ, {**ambiente, "WORKER_LOGIN_CLI": "claude-code"}, clear=True),                 mock.patch.object(permissao, "ESPERA_S", 1):
+            login_cli._vagas.clear()
+            resultado, ordem = [], []
+
+            def conversa():
+                with login_cli.vaga("claude-code", job=7):
+                    resultado.append(permissao.pedir("Bash", "ls", base))
+                    ordem.append("conversa segue")
+
+            t = threading.Thread(target=conversa)
+            t.start()
+            for _ in range(100):
+                if pedidos:
+                    break
+                threading.Event().wait(0.05)
+            with login_cli.vaga("claude-code", job=8):  # não trava: a conversa esperando a pessoa cedeu a vaga
+                ordem.append("outro roda")
+                decidida.set()
+                t.join(0.5)
+                self.assertTrue(t.is_alive())  # decidida, a conversa espera a vaga voltar
+            t.join(10)
+            self.assertEqual(ordem, ["outro roda", "conversa segue"])
+            self.assertTrue(resultado[0][0])
+            sem = login_cli._vagas["claude-code"]
+            self.assertTrue(sem.acquire(blocking=False))
+            self.assertFalse(sem.acquire(blocking=False))
+            sem.release()
+            login_cli._vagas.clear()
+        gateway.revoke(7)
 
 
 class Adaptadores(unittest.TestCase):
