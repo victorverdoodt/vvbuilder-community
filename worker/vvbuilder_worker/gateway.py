@@ -542,7 +542,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(413 if length > CANAL_MAX else 503, {"erro": "arquivo grande demais" if length > CANAL_MAX else "o canal não está ligado neste worker"})
             return
         try:
-            status, corpo, tipo = canal(job, self.command, rota, self.rfile.read(length) if length else b"")
+            # O pedido de aprovação aberto cede a vaga do login até a pessoa decidir (login_cli.vaga_da_permissao).
+            status, corpo, tipo = login_cli.vaga_da_permissao(job, rota, canal(job, self.command, rota, self.rfile.read(length) if length else b""))
         except Exception as e:  # noqa: BLE001 - o MCP recebe o erro e segue
             self._json(502, {"erro": f"o canal falhou: {e}"})
             return

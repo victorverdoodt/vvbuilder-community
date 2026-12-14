@@ -105,6 +105,60 @@ class Login(unittest.TestCase):
         with login_cli.vaga("opencode"):  # fora do login: sem vaga nenhuma
             pass
 
+    def test_conversa_esperando_a_pessoa_cede_a_vaga(self):
+        """Com a vaga única do login, a conversa que espera a pessoa aprovar uma ferramenta deixa outro passo rodar; com a
+        decisão, ela pega a vaga de novo só quando o outro termina, e o fim do passo não devolve vaga a mais."""
+        with mock.patch.object(login_cli, "PARALELO", 1):
+            login_cli._vagas.clear()
+            ordem, cedida, decidida, outro_dentro, outro_pode_sair = [], threading.Event(), threading.Event(), threading.Event(), threading.Event()
+
+            def conversa():
+                with login_cli.vaga("claude-code", job=8):
+                    self.assertTrue(login_cli.ceder(8, 1))
+                    self.assertFalse(login_cli.ceder(8, 1))  # o mesmo pedido de novo (o GET que repete) não cede duas vezes
+                    cedida.set()
+                    decidida.wait(5)
+                    login_cli.retomar(8, 1)
+                    ordem.append("conversa segue")
+
+            def outro():
+                cedida.wait(5)
+                with login_cli.vaga("claude-code", job=9):
+                    ordem.append("outro roda")
+                    outro_dentro.set()
+                    outro_pode_sair.wait(5)
+                    ordem.append("outro sai")
+
+            ts = [threading.Thread(target=conversa), threading.Thread(target=outro)]
+            for t in ts:
+                t.start()
+            self.assertTrue(outro_dentro.wait(5), "o outro passo esperou a pessoa decidir a conversa")
+            decidida.set()
+            time.sleep(0.1)
+            self.assertEqual(ordem, ["outro roda"])  # a conversa decidida espera a vaga voltar
+            outro_pode_sair.set()
+            for t in ts:
+                t.join(5)
+            self.assertEqual(ordem, ["outro roda", "outro sai", "conversa segue"])
+            sem = login_cli._vagas["claude-code"]
+            self.assertTrue(sem.acquire(blocking=False))  # sobrou exatamente uma vaga
+            self.assertFalse(sem.acquire(blocking=False))
+            sem.release()
+            self.assertEqual(login_cli._seguras, {})
+            login_cli._vagas.clear()
+
+    def test_passo_que_termina_esperando_nao_devolve_a_vaga_duas_vezes(self):
+        with mock.patch.object(login_cli, "PARALELO", 1):
+            login_cli._vagas.clear()
+            with login_cli.vaga("claude-code", job=3):
+                login_cli.ceder(3, 5)  # o turno acaba (prazo, cancelamento) com o pedido aberto
+            login_cli.retomar(3, 5)  # a decisão que chega depois não pega vaga nenhuma
+            sem = login_cli._vagas["claude-code"]
+            self.assertTrue(sem.acquire(blocking=False))
+            sem.release()
+            self.assertFalse(login_cli.ceder(99, 1))  # job sem passo no login: nada a ceder
+            login_cli._vagas.clear()
+
 
 class PrepararHomeTest(unittest.TestCase):
     def test_cria_o_claude_json_minimo_so_com_o_claude_no_login(self):
