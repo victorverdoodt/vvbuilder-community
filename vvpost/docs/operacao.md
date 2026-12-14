@@ -451,6 +451,17 @@ tetos e as reservadas. A regra que a pessoa disser no chat da central ("no máxi
 ver") é gravada e aplicada do lado do VVPost, que só aperta estes tetos. Vem da pesquisa sobre o Claude Code de 14/12
 (C1, C5 e C6).
 
+## Brief da frente da central (central_brief.py)
+
+A execução que a central abre (`POST /api/jobs` com `origem: "central"`) só nasce com as quatro partes do brief no
+pedido: objetivo, pronto quando, área de arquivos e o que não tocar, cada uma num rótulo no começo da linha (`##
+Objetivo`, `Pronto quando:`, `- **Área de arquivos**: ...`). Falta alguma: 422 com o modelo, porque a frente não herda a
+conversa da central. A área fica em `jobs.ticket.area`, e o pedido ganha no fim a lista das frentes da central ainda
+abertas no mesmo repositório (id, título, estado e área, tirada na largada), para a conversa direta entre frentes
+(`canal_postar` com `para: "job:<n>"`) e para não pôr duas no mesmo arquivo: a área que cobre a de uma irmã vira aviso
+no pedido e na resposta (`irmas`, `sobreposicoes`). Vem da pesquisa sobre o Claude Code de 14/12 (C10). O que o painel e
+a CLI abrem não muda.
+
 ## Caixa da central (central_caixa.py)
 
 O agente de uma frente pergunta à central o que está fora da tarefa (decisão de produto, outro projeto, configuração)
