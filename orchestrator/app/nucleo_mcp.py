@@ -45,7 +45,7 @@ EXPLORA_DIAS = 7
 # O que o núcleo nunca tira de um passo: o MCP do VVPost é a porta do agente para o contrato e a documentação, e o visao
 # é o olho do Revisor na conferência visual. O visao só é chamado no item de critério visual, então parece ocioso no
 # repositório; fora dele o Revisor aprova sem ver (DW3, 08/11: jobs 470 e 471 com visual_vistos 0 desde 00:10Z).
-# O oraculo só liga no projeto que o declara (worker ext_oraculo.py) e é chamado no item de engenharia reversa: medido em 22
+# O oraculo só liga no projeto que o declara (ext_oraculo.py da ferramenta re) e é chamado no item de engenharia reversa: medido em 22
 # execuções de um dia, parecia ocioso e saiu do DW3 de 07/11 22:06 a 09/11 09:29; nesse tempo o agente procurou o
 # Ghidra à mão e a leitura do C gerado no build-cache subiu de 14 para 84 por job.
 FIXOS = frozenset({"vvpost", "visao", "oraculo"})

@@ -22,7 +22,7 @@ leitura em /preparo/<nome> nos passos: o projeto do Ghidra já analisado, a buil
 cache de compilação (o do preparo, confiável, e um dos agentes); `ccache: {"basedir": "/build-cache"}` liga com outro
 CCACHE_BASEDIR, o mesmo no preparo, nos agentes e nos gates; `"debug": true` grava o que entrou na chave de cada
 compilação dos dois lados (preparo.py). As extensões (extensoes.py) trazem as seções delas: `oraculo` liga o serviço
-do oráculo de projeto (ext_oraculo.py): o Ghidra do preparo e o emulador, que os agentes consultam pelo MCP oraculo.
+do oráculo de projeto (ext_oraculo.py, da ferramenta re): o Ghidra do preparo e o emulador, que os agentes consultam pelo MCP oraculo.
 
 `contract.secrets` leva valores para os segredos dos cenários do VVPost (ex.: a senha do login). `forma` declara o teto
 de tamanho por arquivo e o mapa das áreas (forma.py), conferidos antes dos testes. `gates_gravam` lista os arquivos
@@ -89,7 +89,7 @@ class Manifest:
     ccache_basedir: str | None = None
     # ccache.debug: o CCACHE_DEBUG no preparo e nos gates, para comparar o que entrou na chave de cada lado (preparo.py).
     ccache_debug: bool = False
-    # extras: as seções das extensões (extensoes.secoes), já validadas por elas: {"oraculo": {...}} (ext_oraculo.py).
+    # extras: as seções das extensões (extensoes.secoes), já validadas por elas: {"oraculo": {...}} (ext_oraculo.py da ferramenta re).
     extras: dict = field(default_factory=dict)
     # smoke: a evidência barata antes da suíte (esteira nova smoke_antes): {"step", "evidencia" (glob dos JSONs que ele
     # grava), "campo" e "falha_se" (os valores do campo que mandam o item ao Fixer, padrão nao_alcancado), "parado_s" e

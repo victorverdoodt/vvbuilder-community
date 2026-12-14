@@ -1,7 +1,6 @@
 """O ponto de extensão do worker (extensoes.py): os passos registrados, e o kit da imagem que traz o próprio código, que o
 motor usa sem importá-lo."""
 
-import importlib
 import json
 import os
 import sys
@@ -9,7 +8,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from vvbuilder_worker import extensoes, ext_oraculo, gateway, manifest, mcps, steps
+from vvbuilder_worker import extensoes, gateway, manifest, mcps, steps
 
 EXTENSAO = '''
 from vvbuilder_worker import extensoes
@@ -62,7 +61,7 @@ class Kit(unittest.TestCase):
             json.dump({"id": "eco", "extensao": {"python": "python", "modulo": "vvbuilder_kit_eco"}}, f)
         with open(os.path.join(self.pasta, "eco", "python", "vvbuilder_kit_eco", "__init__.py"), "w") as f:
             f.write(EXTENSAO)
-        # Um registro limpo: o oráculo (de dentro) e o kit de teste; o VVCloud não está nesta imagem.
+        # Um registro limpo: só o kit de teste (o VVCloud não está nesta imagem).
         self.salvo = {k: getattr(extensoes, k) for k in ("catalogo", "secoes", "rotas", "ambiente", "antes_do_passo",
                                                         "mcps_do_passo", "depois_do_passo", "estados", "carregadas", "avisos")}
         for k, v in self.salvo.items():
@@ -70,9 +69,7 @@ class Kit(unittest.TestCase):
         self.addCleanup(self._restaurar)
         extensoes._tentou = False
         sys.modules.pop("vvbuilder_kit_eco", None)
-        with mock.patch.object(extensoes, "DE_DENTRO", ("vvbuilder_worker.ext_oraculo",)):
-            importlib.reload(ext_oraculo)
-            extensoes._tentou = False
+        with mock.patch.object(extensoes, "DE_DENTRO", ()):
             extensoes.carregar(self.pasta)
 
     def _restaurar(self):
@@ -81,9 +78,8 @@ class Kit(unittest.TestCase):
         extensoes._tentou = True
         sys.modules.pop("vvbuilder_kit_eco", None)
 
-    def test_carrega_o_kit_e_o_de_dentro(self):
+    def test_carrega_o_kit(self):
         self.assertIn("vvbuilder_kit_eco", extensoes.carregadas)
-        self.assertIn("ext_oraculo", extensoes.carregadas)
         self.assertEqual(extensoes.avisos, [])
 
     def test_secao_do_vvbuilder_json(self):
@@ -110,7 +106,6 @@ class Kit(unittest.TestCase):
     def test_rota_e_variavel_do_portao(self):
         env = gateway.sandbox_env(77, "http://gw:8399")
         self.assertTrue(env["VVBUILDER_ECO_URL"].startswith("http://gw:8399/eco/vvb-"))
-        self.assertTrue(env["VVBUILDER_ORACULO_URL"].startswith("http://gw:8399/oraculo/vvb-"))
         self.assertIn("eco", extensoes.rotas_do_portao())
 
     def test_kit_quebrado_fica_de_fora(self):

@@ -45,7 +45,7 @@ para um projeto de validação, para a comparação ficar limpa.
                      o Planner reescreve a tabela; o Auditor confere a fonte declarada (grafo_criterio.py).
     explorador       o MCP oraculo ganha a ferramenta explorar no plano, no código e na correção: até 8 sequências de
                      botões (tocar ou segurar por N quadros) a partir do mesmo save state, cada uma comparada com a rodada
-                     sem entrada, e a tabela entrada -> bytes da RAM e tela que mudaram (worker oraculo_explorar.py).
+                     sem entrada, e a tabela entrada -> bytes da RAM e tela que mudaram (o emulador do kit de PS1).
     memoria_itens    cada item que entra grava a prova (o critério, os arquivos de teste, ferramenta e evidência do diff, o
                      mapeamento da auditoria e o resumo do Revisor); o plano e o discover do item novo recebem as provas
                      mais parecidas do projeto (provas.py, GET /api/projetos/{id}/provas).

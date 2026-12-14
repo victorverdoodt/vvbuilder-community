@@ -414,12 +414,11 @@ O mesmo registro recebe o que uma ferramenta ou um kit acrescenta ao worker: um 
 para a linha no começo do prompt e `repassar` para as variáveis que ele lê), uma seção do `vvbuilder.json` (`secoes`,
 que a valida; o valor chega ao passo em `extras` do preparo), uma rota do portão `/<prefixo>/<token do job>/...`
 (`rotas`, com a variável do sandbox em `ambiente`) e os ganchos do passo (`antes_do_passo`, `mcps_do_passo`,
-`depois_do_passo`, `ao_esquecer`, `ao_recolher`, `estados`). O oráculo de projeto é a primeira a usá-los
-(`ext_oraculo.py`). O serviço do projeto (`servico_projeto.py`, o contêiner de vida longa por projeto) não sabe o que
+`depois_do_passo`, `ao_esquecer`, `ao_recolher`, `estados`). O oráculo de projeto da ferramenta re (plugin
+`vvpost-ferramenta-re`, um kit com extensão) é a primeira a usá-los. O serviço do projeto (`servico_projeto.py`, o contêiner de vida longa por projeto) não sabe o que
 roda nele: a extensão registra a configuração (`servico_config`), os módulos que o servidor importa
 (`servico_modulos`, cada um com `ROTAS` e `estado()`; `servico_projeto_srv.py` confere a chave e passa a rota), as
-rotas que o portão repassa com o que o job exige (`servico_rotas`) e o que recria o contêiner (`servico_versao`). As
-rotas do oráculo estão em `oraculo_servico.py`. Um kit da imagem
+rotas que o portão repassa com o que o job exige (`servico_rotas`) e o que recria o contêiner (`servico_versao`). Um kit da imagem
 traz o código dele declarando no `kit.json` `"extensao": {"python": "python", "modulo": "vvbuilder_kit_x"}`: o worker
 põe `/opt/vvbuilder-kits/<id>/python` no caminho e importa o módulo uma vez. O kit cuja extensão não abre fica de
 fora, com o aviso no log, e o worker segue.

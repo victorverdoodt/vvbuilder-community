@@ -86,9 +86,9 @@ class Worker(unittest.TestCase):
             self.assertNotEqual(v1, servico_projeto.versao({"eco": {}}, "repo"))
 
     def test_pythonpath_com_as_pastas_dos_kits(self):
-        with mock.patch.object(extensoes, "servico_modulos", [("vvbuilder_worker.oraculo_servico", None), ("vvre.rotas", "/opt/vvbuilder-kits/re/python")]):
+        with mock.patch.object(extensoes, "servico_modulos", [("vvre.oraculo_servico", "/opt/vvbuilder-kits/re/python"), ("vvre.rotas", "/opt/vvbuilder-kits/re/python")]):
             nomes, pastas = servico_projeto.modulos()
-        self.assertEqual(nomes, ["vvbuilder_worker.oraculo_servico", "vvre.rotas"])
+        self.assertEqual(nomes, ["vvre.oraculo_servico", "vvre.rotas"])
         self.assertEqual(pastas[1:], ["/opt/vvbuilder-kits/re/python"])
 
 

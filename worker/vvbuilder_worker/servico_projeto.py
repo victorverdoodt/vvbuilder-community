@@ -1,7 +1,7 @@
 """O serviço do projeto, do lado do worker: um contêiner de vida longa por projeto, nesta máquina, que as extensões usam
 para o que é caro abrir em cada job, e onde ficam os MCPs que o núcleo põe lá (um para N jobs).
 
-O caso que o criou é o oráculo do DW3 (ext_oraculo.py): cada job de item pesado subia um sandbox de 8 GB para abrir o
+O caso que o criou é o oráculo do DW3 (ext_oraculo.py da ferramenta re, plugin vvpost-ferramenta-re): cada job de item pesado subia um sandbox de 8 GB para abrir o
 Ghidra e o emulador sozinho. Com o serviço, as perguntas vão a um contêiner só, por projeto. O motor não sabe o que roda
 lá dentro: cada extensão registra (extensoes.py)
 
@@ -93,7 +93,9 @@ def modulos() -> tuple[list[str], list[str]]:
     extensoes.carregar()
     nomes = [m for m, _ in extensoes.servico_modulos]
     pastas = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]
-    pastas += [p for _, p in extensoes.servico_modulos if p and p not in pastas]
+    for _, p in extensoes.servico_modulos:
+        if p and p not in pastas:
+            pastas.append(p)
     return nomes, pastas
 
 

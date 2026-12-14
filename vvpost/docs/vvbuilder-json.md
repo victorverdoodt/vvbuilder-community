@@ -175,59 +175,33 @@ leitura: o grupo de teste copia para uma pasta gravável, ou aponta a build para
 
 ### Oráculo de projeto: o Ghidra e o jogo fora do sandbox do agente
 
-Com o preparo do Ghidra pronto, o repositório liga o oráculo no `vvbuilder.json` da principal
-(`worker/vvbuilder_worker/ext_oraculo.py`):
+O oráculo não mora no motor: é a ferramenta **re** (o plugin oficial `vvpost-ferramenta-re`, no catálogo do VVPost), que
+traz o Ghidra e registra a seção `oraculo` do `vvbuilder.json`, as rotas `ghidra` e `recomp` no serviço do projeto e o
+MCP `oraculo`. O emulador (`rodar_jogo`, `explorar`) vem de um kit que a estende, como o de PlayStation 1. Com a
+ferramenta na imagem, o repositório liga o oráculo no `vvbuilder.json` da principal:
 
 ```json
 "oraculo": {
   "ghidra": { "preparo": "ghidra", "pasta": "", "projeto": "DW3", "programa": "SLUS_012.91" },
-  "emulador": { "bios": "SCPH1001.BIN", "iso": "dw3.cue" }
+  "recomp": { "preparo": "build-recomp", "gerado": "src/*/generated" }
 }
 ```
 
-No primeiro passo de agente de um item de projeto, o worker sobe um contêiner por projeto, nesta máquina
-(o serviço do projeto, `servico_projeto.py`, com as rotas de `oraculo_servico.py` e a imagem do worker). Ele fica numa rede interna só dele e do portão, sem rota para fora. Tem:
+O que o motor faz é o **serviço do projeto** (`servico_projeto.py`): no primeiro passo de agente de um item de
+projeto, o worker sobe um contêiner por projeto, nesta máquina, com a imagem do worker e os módulos que as extensões
+registraram. Ele fica numa rede interna só dele e do portão, sem rota para fora. Tem:
 
-- o preparo, a ROM e a BIOS só leitura;
-- o caderno do projeto, onde estão os save states dos itens;
+- o preparo e a entrada só leitura;
+- o caderno do projeto;
 - uma chave que só o worker conhece.
 
-O contêiner cai depois de `oraculo.OCIOSO_MIN` (30) minutos sem pedido, na drenagem sem passo rodando, ou é
-recriado quando a configuração, a geração do preparo do Ghidra ou a imagem mudam. Memória e CPU:
-`oraculo.MEMORIA` (4g) e `oraculo.CPUS` (2). Vale só no modo docker. `VVBUILDER_ORACULO=0` desliga.
-
-O agente usa o MCP `oraculo`, que entra sozinho no passo, para qualquer modelo, mesmo fora do modo de investigação.
-Ele tem três ferramentas:
-
-- `ghidra(modo, alvo, n)`: `decompilar`, `desmontar`, `xrefs` e `simbolos`, no `analyzeHeadless` com uma cópia do
-  projeto, `-readOnly -noanalysis` e o script `ghidra/VVOraculo.java`. `ORACULO_GHIDRAS` (2, no serviço do oráculo) limita quantos
-  rodam juntos e `ORACULO_GHIDRA_MAXMEM` (2G) dá a memória.
-
-  Com overlays: o preparo do repositório pode importar cada overlay numa pasta do projeto (uma por slot), na base
-  dele, e deixar um `overlays.json` no projeto (`{"overlays": [{"programa", "pasta", "base", "tamanho"}]}`). Assim, um
-  endereço que cai num slot também é respondido pelos overlays que o cobrem, numa rodada do `analyzeHeadless` por
-  pasta, e cada resposta vem com o nome do programa. O `simbolos` procura em todos os slots, e `programa`
-  (`CARDGAME.PRO`) pede um só. No DW3, os agentes procuravam rotinas do CARDGAME e do FIGHTSTG no executável
-  principal e voltavam sem nada.
-- `recomp(alvo, segmento)`: o C gerado de uma recompilação estática (`oraculo_recomp.py`), quando o repositório liga
-  `"recomp": {"preparo": "build-recomp", "gerado": "src/generated"}` (o glob da pasta, dentro do preparo). Devolve a
-  função `f_<SEG>_<ENDEREÇO>` de cada segmento que a tem, com quem a chama (direto e por `dw3_call`) e o que ela
-  chama. O índice é montado uma vez por geração do preparo.
-- `rodar_jogo(state, quadros, lua, ler, capturar, salvar)`: um PCSX-Redux sem tela por pedido, a partir de um save
-  state do caderno do item. Roda o Lua do agente (que pode definir `vvQuadro(n)`) e, no último quadro:
-  - devolve as regiões da RAM pedidas (até 64 KB);
-  - grava a tela como PNG na pasta do job;
-  - com `salvar`, grava um save state novo no caderno do item.
-
-  `ORACULO_EMULADORES` (2) limita quantos emuladores rodam juntos. A rodada termina antes de o cliente MCP
-  da CLI desistir (60 s no OpenCode): `ORACULO_RODAR_TIMEOUT` (50 s) por tempo de parede, e o MCP espera
-  57 s. Sem um Vsync novo por `oraculo_servico.VSYNC_PARADO_S` (10 s) depois do primeiro, a rodada para na hora com
-  "o jogo parou de emitir Vsync depois de N de Q quadros" (é o jogo, não o oráculo). O pedido largado pelo cliente
-  também mata o emulador e solta a vaga.
+O contêiner cai depois de `servico_projeto.OCIOSO_MIN` (30) minutos sem pedido, na drenagem sem passo rodando, ou é
+recriado quando a configuração, o que a extensão diz (a geração do preparo do Ghidra) ou a imagem mudam. Memória e CPU:
+`servico_projeto.MEMORIA` (4g) e `servico_projeto.CPUS` (2). Vale só no modo docker. `VVBUILDER_ORACULO=0` desliga.
 
 O pedido vai do MCP ao portão (`/oraculo/<token do job>/<rota>`). O portão confere o token, e o worker põe o item do
-job, nunca o que o agente mandou: um job só lê e grava os save states do próprio item. Nenhum pedido muda o estado de
-outro, então agentes em paralelo não se atrapalham. O save state nunca sai do oráculo nem do caderno.
+job, nunca o que o agente mandou: um job só lê e grava o caderno do próprio item. Nenhum pedido muda o estado de outro,
+então agentes em paralelo não se atrapalham. As ferramentas e os limites de cada uma estão no README do plugin.
 
 Com o Ghidra e o emulador fora, o sandbox do Coder pode encolher, mas os gates, que provam o código com o emulador
 deles, não. Para isso, combine `VVBUILDER_PASSOS_DA_MEMORIA=gates,evidence,oracle` (orquestrador e worker: a memória do
