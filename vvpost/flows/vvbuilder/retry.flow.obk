@@ -5,10 +5,10 @@ flow vvbuilder.retry "Retry" extends=vvbuilder order=126
     O Retomar do painel: é a pessoa, então também reabre o disjuntor da cadeia do job (parada.py). A central do VVPost
     não é a pessoa: tem teto de tentativas (central.py) e não reabre disjuntor nenhum.
   node request "Request" type=request
-    request method=POST url=/api/jobs/{job_id}/retry body={"by":"painel","mais_fixes":0}
+    request method=POST url=/api/jobs/{job_id}/retry body={"by":"painel","mais_fixes":0,"nota":""}
       bodySchema: any json{"anyOf":[{"$ref":"schema:RetryInput"},{"type":"null"}],"title":"Body"}
   example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
     schema: any
   example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
     schema: HTTPValidationError
-  source operation="POST /api/jobs/{job_id}/retry" hash=5a390f31a9a8629a operationId=retry
+  source operation="POST /api/jobs/{job_id}/retry" hash=1694e59aa7721c93 operationId=retry

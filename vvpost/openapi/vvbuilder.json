@@ -3418,6 +3418,12 @@
             "minimum": 0.0,
             "title": "Mais Fixes",
             "type": "integer"
+          },
+          "nota": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Nota",
+            "type": "string"
           }
         },
         "title": "RetryInput",
