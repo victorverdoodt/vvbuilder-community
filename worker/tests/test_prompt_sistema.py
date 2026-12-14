@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 from tests.test_config_do_cliente import rodar
-from vvbuilder_worker import adaptadores, agents, steps
+from vvbuilder_worker import adaptadores, agents, observe, steps
 
 TEXTO = "Você é o agente de código da Acme."
 
@@ -24,7 +24,8 @@ def com_sistema(agent_id, modo):
 
     def arquivo(c, cli):
         path = original(c, cli)
-        lidos[path] = open(path, encoding="utf-8").read()
+        with open(path, encoding="utf-8") as f:
+            lidos[path] = f.read()
         return path
 
     token = agents.SISTEMA.set({"modo": modo, "texto": TEXTO})
@@ -38,6 +39,11 @@ def com_sistema(agent_id, modo):
 
 
 class PromptSistema(unittest.TestCase):
+    def setUp(self):
+        # Um teste anterior da suíte (o do laço do worker) deixa o observador do passo ligado nesta thread, e o registro
+        # da execução esperaria pelo orquestrador que não existe aqui.
+        observe.use_observer(None)
+
     def test_claude_code_substitui_ou_anexa_pelo_arquivo(self):
         for modo, flag in (("substituir", "--system-prompt-file"), ("anexar", "--append-system-prompt-file")):
             seen = com_sistema("claude-code", modo)
