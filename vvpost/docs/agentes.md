@@ -98,17 +98,21 @@ O arquivo de regras do repositório chega a todas: o Claude Code lê o `CLAUDE.m
 o Codex lê o `AGENTS.md` e, sem ele, o `CLAUDE.md` (`project_doc_fallback_filenames`), o Gemini lê `AGENTS.md`,
 `CLAUDE.md` e `GEMINI.md` (`context.fileName`) e o OpenCode lê o `AGENTS.md` ou, sem ele, o `CLAUDE.md` (`instructions`).
 
-Só as instruções vêm do repositório: o resto da configuração é a que o worker passa (`adaptadores.py`). O repositório é
-do cliente, e um `.mcp.json`, um gancho ou um plugin dele subiria servidores e comandos dentro do sandbox e mudaria o
-prefixo de todo passo. Cada CLI fica assim:
+Do repositório vêm só as instruções: o `.mcp.json`, os ganchos, os plugins e as configurações dele não entram
+(`adaptadores.py`). O repositório é do cliente, e o que ele configura subiria servidores e comandos dentro do sandbox e
+mudaria o prefixo de todo passo. A configuração da pessoa vai inteira: a da conta da CLI (no modo login, a pasta dela,
+como `~/.claude` ou a de uma conta de `WORKER_LOGIN_CONTAS`) e a de uma pasta própria, que vale também com chave de API.
 
-| CLI | Como roda | O que fica de fora |
-| --- | --- | --- |
-| Claude Code | `--setting-sources ""`, `--strict-mcp-config` e `--add-dir <repo>` com `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` | `.mcp.json`, `.claude/settings*.json` (ganchos, env, plugins), skills, agentes e comandos do repositório e o `settings.json` da conta |
-| Codex | `--ignore-user-config`, `--ignore-rules`, `--disable hooks` | `.codex/config.toml` do repositório (o modo sem aprovação confia a pasta pelo `config.toml` da conta) e os ganchos |
-| Gemini | `--skip-trust` com `GEMINI_CLI_TRUSTED_FOLDERS_PATH` vazio do worker, `--allowed-mcp-server-names` e `hooksConfig.enabled: false` | `.gemini/settings.json` e `.env` do repositório, mesmo que a conta confie na pasta, e os ganchos |
-| OpenCode | `OPENCODE_DISABLE_PROJECT_CONFIG=1`, configuração em `OPENCODE_CONFIG` | `opencode.json` e `.opencode/` do repositório (plugins em JS, MCP, agentes) |
-| Copilot (ACP) | Pasta nunca confiada pelo worker | `.mcp.json`, `.github/mcp.json` e `.github/hooks` só carregam em pasta confiada |
+| CLI | Repositório de fora | Conta da pessoa | Pasta própria (`WORKER_CONFIG_CLI/<cli>`) |
+| --- | --- | --- | --- |
+| Claude Code | `--setting-sources user`: sem `.mcp.json` nem `.claude/`; o `CLAUDE.md` (com `@imports` e `.claude/rules`) pelo `--add-dir` com `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` | `settings.json`, skills, agentes, plugins, ganchos e MCPs da conta | `claude-code/` vira plugin (`--plugin-dir`): `skills/`, `agents/`, `commands/`, `hooks/hooks.json`, `.mcp.json` |
+| Codex | `--ignore-user-config` e `--ignore-rules`: o modo sem aprovação confia a pasta e carregaria o `.codex/config.toml` do repositório | o `config.toml` da conta vai como `-c`, sem a tabela `projects` | `codex/config.toml`, por cima do da conta |
+| Gemini | `--skip-trust` com `GEMINI_CLI_TRUSTED_FOLDERS_PATH` vazio do worker: sem `.gemini/settings.json` nem `.env` | o `settings.json` da conta, com ganchos e MCPs (`--allowed-mcp-server-names` traz os dela e os do worker) | os `mcpServers` de `gemini/settings.json` (saem quando saem da pasta) |
+| OpenCode | `OPENCODE_DISABLE_PROJECT_CONFIG=1`: sem `opencode.json` nem `.opencode/`; o `AGENTS.md` (ou o `CLAUDE.md`) pelo `instructions` | a configuração global do HOME | `opencode/` é a pasta de configuração (`OPENCODE_CONFIG_DIR`): `opencode.json`, `plugin/`, `agent/`... |
+| Copilot (ACP) | a pasta do job nunca é confiada: `.mcp.json`, `.github/mcp.json` e `.github/hooks` não carregam | a configuração da conta (`COPILOT_HOME`) | ainda não |
+
+A pasta própria é `WORKER_CONFIG_CLI=<pasta>` na máquina do worker (`config_cli.py`), montada só para leitura no
+sandbox em `/vvbuilder-config-cli`, com uma subpasta por CLI.
 
 O teste `worker/tests/test_config_do_cliente.py` confere o comando de cada uma e, onde o Claude Code e o Codex estão
 instalados, roda a CLI de verdade contra uma API falsa com um repositório que traz MCP e ganchos.
