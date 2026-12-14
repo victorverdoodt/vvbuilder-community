@@ -61,8 +61,21 @@ class RepoDoVvpost(unittest.TestCase):
         return self.servidor[int(caminho.rsplit("/", 1)[1])][1]
 
     def test_sem_nada_do_vvpost_o_passo_para_com_o_caminho(self):
-        with self.assertRaisesRegex(RuntimeError, "ainda não mandou o repositório projeto"):
+        with mock.patch.object(repo_vvpost, "ESPERA_PRIMEIRO_S", 0),                 self.assertRaisesRegex(RuntimeError, "ainda não mandou o repositório projeto"):
             repo_vvpost.sincronizar(self.task, self.api, self.api_bytes, lambda _: None)
+
+    def test_o_primeiro_envio_que_chega_logo_depois_vale(self):
+        """O VVPost manda os commits logo depois de abrir a conversa: o turno espera o primeiro bundle em vez de falhar."""
+        api, voltas = self.api, []
+
+        def chega_na_segunda(metodo, caminho, corpo=None):
+            voltas.append(caminho)
+            if len(voltas) == 2:
+                self.publicar()
+            return api(metodo, caminho, corpo)
+        with mock.patch.object(repo_vvpost.time, "sleep"):
+            self.assertEqual(repo_vvpost.sincronizar(self.task, chega_na_segunda, self.api_bytes, lambda _: None), 1)
+        self.assertEqual(len(voltas), 2)
 
     def test_bundles_na_ordem_uma_vez_so_e_a_branch_volta_so_com_o_job(self):
         logs = []
