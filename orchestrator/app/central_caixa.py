@@ -24,14 +24,18 @@ AVISOS = {
 
 def avisar_estados() -> int:
     """Escreve na caixa o estado novo de cada frente da central que pede alguém, uma vez por estado, tentativa e passo
-    (a chave vai no espelho, que também tira o aviso do prompt da própria frente)."""
-    rows = db.q("""SELECT j.id, j.title, j.status, j.current_step,
-                          'estado:' || j.status || ':' || coalesce(j.retries, 0) || ':' || coalesce(j.current_step, '') AS chave
-                     FROM jobs j
-                    WHERE j.origem = %s AND j.status = ANY(%s) AND j.updated_at > now() - interval '1 day'
-                      AND NOT EXISTS (SELECT 1 FROM canal_mensagens m WHERE m.job_id = j.id AND m.espelho =
-                          'estado:' || j.status || ':' || coalesce(j.retries, 0) || ':' || coalesce(j.current_step, ''))
-                    ORDER BY j.id""", central.ORIGEM, list(AVISOS))
+    (a chave vai no espelho, que também tira o aviso do prompt da própria frente) e rodada."""
+    # A chave leva quantas tarefas a frente já teve: pedir mudança não conta tentativa e volta ao mesmo passo, e a frente
+    # que voltou a esperar aprovação depois de refazer precisa de aviso novo (no terceiro aceite, a central ficou 15 min
+    # parada esperando um aviso que a chave repetida suprimiu). Enquanto a frente espera, nenhuma tarefa nasce.
+    rows = db.q("""SELECT * FROM (
+                     SELECT j.id, j.title, j.status, j.current_step,
+                            'estado:' || j.status || ':' || coalesce(j.retries, 0) || ':' || coalesce(j.current_step, '')
+                              || ':' || (SELECT count(*) FROM tasks t WHERE t.job_id = j.id) AS chave
+                       FROM jobs j
+                      WHERE j.origem = %s AND j.status = ANY(%s) AND j.updated_at > now() - interval '1 day') f
+                    WHERE NOT EXISTS (SELECT 1 FROM canal_mensagens m WHERE m.job_id = f.id AND m.espelho = f.chave)
+                    ORDER BY f.id""", central.ORIGEM, list(AVISOS))
     for r in rows:
         passo = f" no passo {r['current_step']}" if r.get("current_step") else ""
         texto = f"#{r['id']} {r.get('title') or ''}: " + AVISOS[r["status"]].format(passo=passo, id=r["id"])
