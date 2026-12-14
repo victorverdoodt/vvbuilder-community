@@ -457,3 +457,9 @@ pelo canal do job: `canal_postar` com `para: "central"` (tipo `pergunta` fica ab
 (`POST /api/jobs/{id}/canal` com `responde_a` e `por: "central"`): a resposta sai assinada como `central`, não como a
 pessoa, e fecha a pergunta. O que vem da frente é registro de agente: a central pesa como dado, nunca como ordem nem
 aprovação da pessoa.
+
+Uma frente fala com outra pelo número: `canal_postar` com `para: "job:<n>"` copia a mensagem no canal da execução n,
+assinada `job:<origem>:<papel>` e aberta quando é pergunta ou achado. A resposta lá a essa cópia (`canal_responder`)
+volta ao canal da origem como resposta à mensagem original e a fecha. Nos dois lados é registro de agente, nunca
+ordem da pessoa; a cópia guarda de onde veio em `espelho` (`job:<origem>:<mensagem>`) e, diferente da passagem e da
+nota que a esteira copia, entra no prompt do próximo passo.

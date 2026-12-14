@@ -44,7 +44,7 @@ FERRAMENTAS = [
                      "aberta até o papel a quem ela vai responder, no próximo passo dele."),
      "inputSchema": {"type": "object", "additionalProperties": False, "required": ["texto"],
                      "properties": {"texto": {"type": "string"},
-                                    "para": {"type": "string", "description": "planner, coder, fixer, revisor, pessoa, central (a central do VVPost: decisão de produto, outro projeto, configuração) ou todos (padrão)"},
+                                    "para": {"type": "string", "description": "planner, coder, fixer, revisor, pessoa, central (a central do VVPost: decisão de produto, outro projeto, configuração), job:<n> (outra execução, pelo número: a resposta de lá volta a este canal) ou todos (padrão)"},
                                     "tipo": {"type": "string", "enum": list(TIPOS), "description": "padrão: texto"},
                                     "anexos": {"type": "array", "items": {"type": "string"}, "description": f"até {ANEXOS_MAX} caminhos na pasta do job"}}}},
     {"name": "canal_responder",
