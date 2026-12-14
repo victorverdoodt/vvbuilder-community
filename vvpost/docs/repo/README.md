@@ -48,8 +48,10 @@ O README do plugin, no repositório `vvpost-plugins` (`official/vvpost-vvbuilder
 
 ## CLIs, contas e kits
 
-A imagem do worker não traz CLI: cada uma entra por um **kit** (`kits/cli-*`, um `kit.json` e um Dockerfile de duas
-linhas), e o worker lê dos manifestos quais CLIs existem. Uma CLI nova é só um kit, sem mexer no worker. O manifesto
+A imagem do worker não traz CLI: cada uma é um **plugin do catálogo do VVPost** (`vvpost-vvbuilder-claude-code`,
+`-codex`, `-gemini`, `-opencode` e `-copilot`). Instale as que você usa em **Extensões** e a próxima subida monta o
+**kit** delas por cima do worker (`kits/cli-*`: um `kit.json` e um Dockerfile de duas linhas); o worker lê dos
+manifestos quais CLIs existem. Uma CLI nova é só um plugin com um kit, sem mexer no worker. O manifesto
 declara as formas de entrar da CLI (assinatura, token longo, chave de API, gateway, Bedrock, Vertex, Foundry, BYOK,
 provedores do OpenCode): por **login**, com uma pasta por conta montada no job; por **chave**, trocada pelo portão sem o
 agente ver; ou **direto**, com os hosts liberados só para aquele job.
