@@ -84,7 +84,8 @@ class PromptSistema(unittest.TestCase):
 
     def test_sem_sistema_nada_muda(self):
         cmd = rodar("claude-code")["cmd"]
-        self.assertFalse(any("system-prompt" in a for a in cmd))
+        # O --exclude-dynamic-system-prompt-sections (W5) vai sempre; trocar ou anexar o prompt, não.
+        self.assertFalse(any(a in ("--system-prompt-file", "--append-system-prompt-file", "--system-prompt") for a in cmd))
         self.assertFalse(any(a.startswith(("model_instructions_file", "developer_instructions")) for a in rodar("codex")["cmd"]))
         self.assertNotIn("GEMINI_SYSTEM_MD", rodar("gemini")["env"])
 
