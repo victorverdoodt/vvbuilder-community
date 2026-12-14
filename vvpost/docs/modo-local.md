@@ -49,7 +49,7 @@ O painel abre em http://localhost:8090 (`VVBUILDER_PORT` no `.env` para outra po
 
 O worker do modo local é construído com `ENTERPRISE=nao` (o estágio do módulo Enterprise fica vazio e o
 `VVPOST_ENTERPRISE_MODULE` vai vazio) e roda com `TENANT_ENABLED=false`. O sandbox liga a rede de cada job ao próprio
-contêiner do worker (`VVBUILDER_SANDBOX_ATTACH=vvbuilder-local-worker-1`, o portão pelo nome `worker`), já que não há o
+contêiner do worker (`VVBUILDER_SANDBOX_ATTACH=<projeto>-worker-1`, com o projeto do Compose: `vvbuilder-local` ou o de cada instalação do plugin, o portão pelo nome `worker`), já que não há o
 `tenant-net`. Os nomes seguem o `name: vvbuilder-local` do arquivo: o modo local não divide volumes nem imagens
 (`vvbuilder-worker:local`) com uma instalação completa na mesma máquina, mas usa as mesmas portas, então só um dos dois
 fica de pé por vez.

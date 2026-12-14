@@ -37,8 +37,9 @@ class ModoLocal(unittest.TestCase):
 
     def test_sandbox_com_os_nomes_do_projeto(self):
         projeto = re.search(r"^name: (\S+)$", COMPOSE, re.M).group(1)
-        self.assertEqual(variavel("VVBUILDER_SANDBOX_ATTACH"), f"{projeto}-worker-1")
-        self.assertEqual(variavel("VVBUILDER_SANDBOX_VOLUME"), f"{projeto}_worker-data")
+        # O nome do projeto do Compose (-p, ou o name: daqui): a pilha de cada instalação do plugin tem o seu.
+        self.assertEqual(variavel("VVBUILDER_SANDBOX_ATTACH"), "${COMPOSE_PROJECT_NAME:-" + projeto + "}-worker-1")
+        self.assertEqual(variavel("VVBUILDER_SANDBOX_VOLUME"), "${COMPOSE_PROJECT_NAME:-" + projeto + "}_worker-data")
         self.assertEqual(variavel("VVBUILDER_SANDBOX_GATEWAY_HOST"), "worker")
         self.assertIn("worker-data:/data", COMPOSE)
         self.assertEqual(variavel("VVBUILDER_SANDBOX_IMAGE"), variavel("VVBUILDER_WORKER_IMAGE"))
