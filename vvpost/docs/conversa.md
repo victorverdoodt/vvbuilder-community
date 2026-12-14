@@ -9,6 +9,10 @@ Revisor rodam dentro da conversa sob pedido (ver o Revisor).
 **Várias conversas ao mesmo tempo.** Cada conversa tem a pasta do job dela, inclusive no mesmo repositório, e a faixa
 `conversa` do worker tem três vagas (`WORKER_LANES`, `conversa*3=conversa`): até três turnos respondem juntos na mesma
 máquina, e as vagas além da primeira só pegam um turno quando a CPU e a memória comportam, como nas outras faixas.
+Com a CLI no login da própria máquina (o plano pessoal, sem chave), valem também as duas vagas por conta desse login
+(`login_cli.PARALELO`): o terceiro turno espera um dos outros terminar, e o log do worker diz que ele espera a vaga. A
+conversa que espera a pessoa aprovar uma ferramenta não conta: o pedido aberto cede a vaga até a decisão, e a CLI só
+segue quando pega uma de novo.
 
 **Anexos.** A pessoa manda imagem (PNG, JPEG, GIF), vídeo (MP4, WebM), log ou texto (`.txt`, `.log`, `.md`, `.json`,
 `.csv`, `.yaml`, `.xml`, `.sql`, `.har`) junto da mensagem, até 10 por mensagem (`orchestrator/app/conversa_anexos.py`):
