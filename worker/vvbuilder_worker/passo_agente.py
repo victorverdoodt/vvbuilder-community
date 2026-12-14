@@ -119,7 +119,7 @@ def _revisar(agent: str, who: dict, task: dict, prompt: str, repo: str, log: ste
         limits = {**(limits or {}), "max_turns": min(int((limits or {}).get("max_turns") or teto), teto)}
     # O Revisor também consulta o oráculo do projeto (rodar o jogo para ver a tela que o item diz mudar); o leve só lê o diff.
     code, out = steps.run_agent(agent, notas_gerente.com_notas(prompt, task), repo, None, log, timeout=timeout, model=who.get("model"), limits=limits,
-                          externos=None if leve else steps.mcp_externos(task),
+                          effort=who.get("esforco"), externos=None if leve else steps.mcp_externos(task),
                           step=steps.tools_step(task, "critique-leve" if leve else "critique"), envelope=steps.envelope_step(task),
                           schema=esquemas.de(schema), **({"continuar": False} if leve else {}))
     # O Revisor não muda o código: volta ao que estava no índice (a mudança do implementador).

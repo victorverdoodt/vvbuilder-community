@@ -33,6 +33,11 @@ passo, fix-3 é fix) um modo de escolha:
                   cada provedor; sem leitura, conta como USO_SEM_LEITURA)
 Nos modos fixo e cota o Revisor usa a lista da etapa no lugar dos candidatos do Revisor e não prefere outra CLI: a pessoa
 escolheu. A recusa do provedor no meio do passo continua trocando de candidato dentro da lista.
+
+Esforço (W4 dos aprendizados do Claude Code): o candidato pode levar o esforço no fim, "cli:modelo@conta#esforço"
+(low, medium, high, xhigh, max), e "esforco" nas regras dá o padrão por etapa ou por nível ({"plan": "high", "simples":
+"low"}): o do candidato vale primeiro, depois o da etapa, depois o do nível. Vai ao worker em job.esforco, que vira o
+--effort do Claude Code e o model_reasoning_effort do Codex; as outras CLIs ignoram. O override da frente passa por cima.
 """
 
 from __future__ import annotations
@@ -69,6 +74,7 @@ MODOS = ("dificuldade", "fixo", "cota")
 ETAPA_DO_PAPEL = {"planner": "plan", "coder": "code", "fixer": "fix", "revisor": "critique"}
 # O uso de um provedor sem leitura do plano, no modo cota: no meio, nem na frente de quem tem folga, nem atrás do cheio.
 USO_SEM_LEITURA = 50.0
+ESFORCOS = ("low", "medium", "high", "xhigh", "max")
 NIVEL_DO_PASSO = {"plan": "media", "critique": "media", "analyze": "complexa", "conversa": "media"}
 # Provedor do modelo do OpenCode ("deepseek/deepseek-flash") e a chave que o worker precisa ter.
 CHAVE_DO_PROVEDOR = {"deepseek": "DEEPSEEK_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY",
@@ -112,10 +118,15 @@ def validar(cfg) -> dict:
         return {}
     if not isinstance(cfg, dict):
         raise ValueError("roteador: {niveis: {simples, media, complexa, maxima}, teto}.")
-    extra = set(cfg) - {"niveis", "teto", "revisor", "etapas", "regras", "grupos"}
+    extra = set(cfg) - {"niveis", "teto", "revisor", "etapas", "regras", "grupos", "esforco"}
     if extra:
-        raise ValueError(f"roteador: chave desconhecida {', '.join(sorted(extra))} (valem niveis, teto, revisor, etapas, regras e grupos).")
+        raise ValueError(f"roteador: chave desconhecida {', '.join(sorted(extra))} (valem niveis, teto, revisor, etapas, regras, grupos e esforco).")
     out: dict = {}
+    if "esforco" in cfg:
+        es = cfg["esforco"]
+        if not isinstance(es, dict) or set(es) - set(ETAPAS) - set(NIVEIS) or any(v not in ESFORCOS for v in es.values()):
+            raise ValueError(f"roteador.esforco: {{etapa ou nível: esforço}}, esforço um de {', '.join(ESFORCOS)}.")
+        out["esforco"] = dict(es)
     if "teto" in cfg:
         if cfg["teto"] not in NIVEIS:
             raise ValueError(f"roteador.teto: um de {', '.join(NIVEIS)}.")
@@ -219,6 +230,7 @@ def config(repo: str | None, job_id: int | None = None) -> dict:
 
     niveis = {k: list(v) for k, v in NIVEIS_PADRAO.items()}
     etapas: dict = {}
+    esforco: dict = {}
     teto = "maxima"
     revisor = list(REVISOR_PADRAO)
     camadas = [db.settings().get("roteador") or {}]
@@ -241,19 +253,34 @@ def config(repo: str | None, job_id: int | None = None) -> dict:
             revisor = list(c["revisor"])
         if isinstance(c.get("etapas"), dict):
             etapas.update(c["etapas"])
-    return {"niveis": niveis, "teto": teto, "revisor": revisor, "etapas": etapas, "grupos": grupos,
+        if isinstance(c.get("esforco"), dict):
+            esforco.update(c["esforco"])
+    return {"niveis": niveis, "teto": teto, "revisor": revisor, "etapas": etapas, "grupos": grupos, "esforco": esforco,
             "regras": [*lista_regras, *regras.do_antigo(etapas)]}
 
 
 # A conta no fim do candidato (cli:modelo@conta ou cli@conta): a conta a mais da CLI num worker (login_cli.py do worker,
 # WORKER_LOGIN_CONTAS). Sem ela, a conta padrão da CLI.
 CONTA = re.compile(r"^(.+?)@([a-z][a-z0-9._-]{0,39})$")
+# O esforço no fim do candidato (cli:modelo@conta#esforço), antes da conta.
+ESFORCO = re.compile(r"^(.+?)#(low|medium|high|xhigh|max)$")
+
+
+def sem_esforco(texto: str) -> tuple[str, str | None]:
+    """("cli:modelo@conta", esforço) de "cli:modelo@conta#esforço"; sem esforço, (texto, None)."""
+    m = ESFORCO.match(texto.strip())
+    return (m.group(1), m.group(2)) if m else (texto.strip(), None)
+
+
+def esforco_de(texto: str) -> str | None:
+    return sem_esforco(texto)[1]
 
 
 def separar(texto: str) -> tuple[str, str | None]:
-    """("cli:modelo", conta) de "cli:modelo@conta"; sem conta, (texto, None)."""
-    m = CONTA.match(texto.strip())
-    return (m.group(1), m.group(2)) if m and CANDIDATO.match(m.group(1)) else (texto.strip(), None)
+    """("cli:modelo", conta) de "cli:modelo@conta" (e do mesmo com "#esforço" no fim); sem conta, (texto, None)."""
+    texto = sem_esforco(texto)[0]
+    m = CONTA.match(texto)
+    return (m.group(1), m.group(2)) if m and CANDIDATO.match(m.group(1)) else (texto, None)
 
 
 def valido(texto: str) -> bool:
@@ -534,7 +561,9 @@ def escolher(job: dict, nivel: str, motivo: str, evitar: set | None = None, outr
                     if limite := sorted({perto[g] for c in antes if (g := limites.portao(cotas.provedor(*c))) in perto
                                          and cotas.provedor(*c) not in sem}):
                         m += "; limite do plano: " + "; ".join(limite)
+                    esf = esforco_de(texto) or cfg.get("esforco", {}).get(etapa or "") or cfg.get("esforco", {}).get(n if n in NIVEIS else nivel)
                     return {"agent": cli, "model": model, "nivel": n, "motivo": m, **({"conta": conta_} if conta_ else {}),
+                            **({"esforco": esf} if esf else {}),
                             **({"modo": modo, "etapa": etapa} if modo != "dificuldade" and tem_lista else {}),
                             **({"regra": regra.get("nome") or "sem nome"} if regra is not None and modo == "dificuldade" else {})}
     tentados = ", ".join(f"{c}:{m}" if m else c for c, m in evitar | exatos)
@@ -549,7 +578,8 @@ def registrar(job_id: int, key: str, rota: dict) -> None:
     rota = {**rota, "em": time.time()}
     db.q("""UPDATE jobs SET result = jsonb_set(coalesce(result, '{}'), '{rotas}', coalesce(result->'rotas', '{}') || %s),
             updated_at = now() WHERE id = %s""", db.j({key: rota}), job_id)
-    quem = rota["agent"] + (f" com {rota['model']}" if rota.get("model") else "") + (f" na conta {rota['conta']}" if rota.get("conta") else "")
+    quem = rota["agent"] + (f" com {rota['model']}" if rota.get("model") else "") + (f" na conta {rota['conta']}" if rota.get("conta") else "") \
+        + (f", esforço {rota['esforco']}" if rota.get("esforco") else "")
     como = rota["motivo"] if rota.get("nivel") in ("etapa", "regra") else f"nível {rota['nivel']}: {rota['motivo']}"
     db.event(job_id, "info", f"{key}: o roteador escolheu {quem} ({como})", key)
 
