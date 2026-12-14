@@ -6540,7 +6540,7 @@
     },
     "/api/conversas/anexos": {
       "post": {
-        "description": "Sobe um arquivo (imagem, vídeo, log ou texto) para ir junto de uma mensagem da conversa; devolve o sha256.",
+        "description": "Sobe um arquivo (imagem, vídeo, log ou texto; em base64 com base64=true) para ir junto de uma mensagem da conversa; devolve o sha256.",
         "operationId": "subir_anexo_conversa",
         "parameters": [
           {
@@ -6550,6 +6550,16 @@
             "schema": {
               "title": "Nome",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "base64",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Base64",
+              "type": "boolean"
             }
           }
         ],

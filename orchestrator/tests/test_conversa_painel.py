@@ -174,6 +174,12 @@ class Conversa(unittest.TestCase):
         with mock.patch.object(canal, "gravar"):
             png = asyncio.run(conversa_anexos.subir_anexo_conversa(Corpo(b"\x89PNG\r\n\x1a\nimg"), nome="tela.png"))
             log = asyncio.run(conversa_anexos.subir_anexo_conversa(Corpo(b"erro na linha 3"), nome="app.log"))
+            # O plugin do VVPost só manda texto: o mesmo arquivo em base64 dá o mesmo sha256.
+            import base64
+            em_texto = asyncio.run(conversa_anexos.subir_anexo_conversa(Corpo(base64.b64encode(b"erro na linha 3")), nome="app.log", base64=True))
+            self.assertEqual(em_texto["sha256"], log["sha256"])
+            with self.assertRaises(HTTPException):
+                asyncio.run(conversa_anexos.subir_anexo_conversa(Corpo(b"n%o"), nome="app.log", base64=True))
             with self.assertRaises(HTTPException):
                 asyncio.run(conversa_anexos.subir_anexo_conversa(Corpo(b"\x00\x01rom"), nome="jogo.bin"))
         with self.despacho({"resposta": "Vi a tela.", "session": "s1"}, {"resposta": "Vi o log.", "session": "s1"}):

@@ -10,11 +10,14 @@ Na pasta, os arquivos ficam em .vvbuilder-anexos/turno-N/<nome>, fora do git (o 
 no diff da conversa, no checkpoint nem no Virar job. O worker baixa os de todos os turnos que faltam na máquina, então
 a conversa que muda de máquina continua com eles.
 
-    POST /api/conversas/anexos?nome=...   sobe um arquivo (o corpo é o arquivo); devolve o sha256, que vai em "anexos" no
-                                          POST /api/conversas (a primeira mensagem) ou no .../mensagens
+    POST /api/conversas/anexos?nome=...   sobe um arquivo (o corpo é o arquivo; com base64=true, o arquivo em base64, para
+                                          quem só manda texto, como os plugins do VVPost); devolve o sha256, que vai em
+                                          "anexos" no POST /api/conversas (a primeira mensagem) ou no .../mensagens
 """
 
 from __future__ import annotations
+
+import binascii
 
 from fastapi import APIRouter, HTTPException, Request
 
@@ -83,9 +86,14 @@ def bloco(anexos: list[dict]) -> str:
 
 
 @router.post("/api/conversas/anexos", status_code=201)
-async def subir_anexo_conversa(request: Request, nome: str):
-    """Sobe um arquivo (imagem, vídeo, log ou texto) para ir junto de uma mensagem da conversa; devolve o sha256."""
+async def subir_anexo_conversa(request: Request, nome: str, base64: bool = False):
+    """Sobe um arquivo (imagem, vídeo, log ou texto; em base64 com base64=true) para ir junto de uma mensagem da conversa; devolve o sha256."""
     conteudo = await request.body()
+    if base64:
+        try:
+            conteudo = binascii.a2b_base64(conteudo.strip(), strict_mode=True)
+        except (binascii.Error, ValueError):
+            raise HTTPException(400, "O arquivo em base64 não decodifica.")
     if not conteudo:
         raise HTTPException(400, "O arquivo está vazio.")
     tipo = canal.mime(nome, conteudo[:16]) or ""

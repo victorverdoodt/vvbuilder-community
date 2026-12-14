@@ -19,6 +19,7 @@ curl -fsS -X POST -H 'Content-Type: application/json' http://localhost:8090/api/
   -d '{"texto": "O botão some nesta tela", "anexos": ["<sha256>"]}'
 ```
 
+Quem só manda texto (o plugin do VVPost, que anexa pelo clipe do balão) sobe o arquivo em base64 com `base64=true`.
 Os bytes ficam com os anexos do canal do job (o bucket do VVCloud ou o volume do orquestrador), e uma nota da pessoa no
 canal da conversa cita os mesmos sha256, o que vale a retenção de 90 dias. O worker baixa os anexos antes do turno e
 os põe em `.vvbuilder-anexos/turno-N/<nome>` na pasta da conversa, fora do Git: não entram no diff, no checkpoint nem
