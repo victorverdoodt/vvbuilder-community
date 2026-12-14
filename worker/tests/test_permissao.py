@@ -81,6 +81,9 @@ class Pedido(unittest.TestCase):
         self.assertEqual(permissao.resumo("Edit", {"file_path": "a.py", "old_string": "x", "new_string": "y"}), "a.py\ny")
         self.assertEqual(permissao.resumo("MultiEdit", {"file_path": "a.py", "edits": [{"new_string": "1"}, {"new_string": "2"}]}), "a.py\n1\n---\n2")
         self.assertEqual(len(permissao.resumo("Write", {"file_path": "a", "content": "x" * 9000})), permissao.ENTRADA_MAX)
+        # O caminho do sandbox some: a pessoa lê o arquivo relativo à pasta do turno (o cwd do gancho).
+        self.assertEqual(permissao.resumo("Write", {"file_path": "/data/work/job-15/repo/NOTAS.md", "content": "ola"}, "/data/work/job-15/repo"), "NOTAS.md\nola")
+        self.assertEqual(permissao.resumo("Write", {"file_path": "/etc/x", "content": "y"}, "/data/work/job-15/repo"), "/etc/x\ny")
 
     def test_gancho_do_claude_code(self):
         p = Portao("negada")

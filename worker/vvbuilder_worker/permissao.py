@@ -54,13 +54,17 @@ def claude_settings() -> str:
     return json.dumps({"hooks": {"PreToolUse": [{"matcher": MUDAM, "hooks": [{"type": "command", "command": comando, "timeout": PRAZO_S + 60}]}]}})
 
 
-def resumo(ferramenta: str, entrada: object) -> str:
-    """O que a pessoa lê para decidir: o comando, o arquivo e o trecho, ou a entrada inteira, até ENTRADA_MAX."""
+def resumo(ferramenta: str, entrada: object, pasta: str = "") -> str:
+    """O que a pessoa lê para decidir: o comando, o arquivo e o trecho, ou a entrada inteira, até ENTRADA_MAX. O arquivo
+    dentro da pasta do turno (o cwd do gancho) aparece relativo a ela, sem o caminho do sandbox."""
     if isinstance(entrada, dict):
         if ferramenta == "Bash" and entrada.get("command"):
             texto = str(entrada["command"])
         elif entrada.get("file_path") or entrada.get("notebook_path"):
-            alvo = entrada.get("file_path") or entrada.get("notebook_path")
+            alvo = str(entrada.get("file_path") or entrada.get("notebook_path"))
+            raiz = pasta.rstrip("/") + "/" if pasta else ""
+            if raiz != "/" and raiz and alvo.startswith(raiz):
+                alvo = alvo[len(raiz):]
             trecho = entrada.get("new_string") or entrada.get("content") or entrada.get("new_source") or ""
             if entrada.get("edits"):
                 trecho = "\n---\n".join(str(e.get("new_string") or "") for e in entrada["edits"] if isinstance(e, dict))
@@ -105,7 +109,7 @@ def main() -> int:
     try:
         pedido = json.loads(sys.stdin.read() or "{}")
         ferramenta = str(pedido.get("tool_name") or "?")
-        ok, motivo = pedir(ferramenta, resumo(ferramenta, pedido.get("tool_input")))
+        ok, motivo = pedir(ferramenta, resumo(ferramenta, pedido.get("tool_input"), str(pedido.get("cwd") or "")))
     except Exception as e:  # noqa: BLE001 - na dúvida, nega
         ok, motivo = False, f"o gancho de aprovação falhou: {e}"
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow" if ok else "deny",
