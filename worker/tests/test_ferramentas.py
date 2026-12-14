@@ -84,6 +84,23 @@ class Mcp(unittest.TestCase):
                 self.assertNotIn("--enxuto", steps.mcp_server(task, d, lambda _: None)["args"])
 
 
+    def test_papel_de_worker_so_com_mcp_que_conhece_o_profile(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "vvpost"))
+            mcp = os.path.join(d, "mcp.js")
+            task = {"step": "code", "job": {"id": 1, "repo": "r"}}
+            with mock.patch.object(steps, "project_of", return_value={"key": "p"}), mock.patch.object(steps, "tenant", return_value=None), \
+                    mock.patch.object(steps, "MCP", mcp), mock.patch.dict(steps._mcp_tools, clear=True):
+                with open(mcp, "w") as f:
+                    f.write("  --profile <papel>     O perfil do agente, pelo papel")
+                args = steps.mcp_server(task, d, lambda _: None)["args"]
+                self.assertEqual(args[args.index("--profile") + 1], "worker")
+                steps._mcp_tools.clear()
+                with open(mcp, "w") as f:
+                    f.write("  --tools <lista>  ...")
+                self.assertNotIn("--profile", steps.mcp_server(task, d, lambda _: None)["args"])
+
+
 class FerramentasDoSpec(unittest.TestCase):
     """Teste do projeto do zero (09/12): o passo spec e o Coder rodam como code e não tinham backend_contract, vvpost_cli,
     save_docs_project nem create_project; nem o segredo do ambiente do job para os cenários."""

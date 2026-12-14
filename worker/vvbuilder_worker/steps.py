@@ -124,6 +124,10 @@ def mcp_server(task: dict, repo: str, log: Log) -> dict | None:
     if not os.path.isdir(ws):
         return None
     args = [MCP, "--workspace", ws, "--repo", repo, "--allow-env", project.get("environment", "vvbuilder")]
+    # O papel de worker (vvpost-community #385/#388): instruções só da tarefa, edit_project e sync_code enxutos, e a quem
+    # perguntar o que falta (a central, pelo canal). Só com o mcp.js que conhece a flag.
+    if mcp_conhece("--profile <papel>"):
+        args += ["--profile", "worker"]
     # Só as ferramentas do VVPost que o papel do passo usa (ferramentas.py), quando o mcp.js conhece o --tools.
     if mecanismos.ligado(task, "ferramentas") and mcp_has_tools() and (perfil := ferramentas.mcp_tools(task.get("step"), mcp_tem_ferramenta)):
         args += ["--tools", perfil]
