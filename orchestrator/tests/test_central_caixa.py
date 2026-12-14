@@ -16,7 +16,8 @@ class Caixa(unittest.TestCase):
 
     def test_estado_novo_da_frente_da_central_vira_aviso_uma_vez(self):
         linhas = [{"id": 12, "title": "API de reservas", "status": "gates_failed", "current_step": "gates", "chave": "estado:gates_failed:0:gates"}]
-        with mock.patch.object(central_caixa.db, "q", side_effect=[linhas, None]) as q:
+        with mock.patch.object(central_caixa.db, "q", side_effect=[linhas, None]) as q, \
+                mock.patch.object(central_caixa, "avisar_paradas", return_value=0):
             self.assertEqual(central_caixa.avisar_estados(), 1)
         select, insert = q.call_args_list
         self.assertIn("j.origem = %s", select.args[0])
@@ -30,6 +31,51 @@ class Caixa(unittest.TestCase):
         self.assertEqual((job, passo, chave), (12, "gates", "estado:gates_failed:0:gates"))
         self.assertTrue(texto.startswith("#12 API de reservas: parou com gates falhando no passo gates."))
         self.assertIn("vvbuilder_job { id: 12, eventos: true }", texto)
+
+    def test_fim_da_frente_vem_com_o_resumo(self):
+        """C4: a frente que terminou avisa sozinha, com o score e a entrega, e a central não precisa consultar."""
+        texto = central_caixa.aviso({"id": 7, "title": "Agenda", "status": "delivered", "score": 92, "pr_url": None,
+                                     "branch": "vvbuilder/job-7"})
+        self.assertEqual(texto, "#7 Agenda: terminou e entregou (score 92, vvbuilder/job-7). Junte a entrega quando ela chegar "
+                                "(vvbuilder/principal) e siga o plano")
+        self.assertIn("delivered", central_caixa.AVISOS)
+        self.assertIn("cancelled", central_caixa.AVISOS)
+
+    def test_falha_vem_com_a_classe_e_o_ultimo_erro(self):
+        r = {"id": 8, "title": "Salas", "status": "failed", "current_step": "code", "erro": "worker  caiu\n no meio"}
+        self.assertTrue(central_caixa.aviso(r).endswith("Classe da falha: esteira. Último erro: worker caiu no meio"))
+        infra = central_caixa.aviso({**r, "falha_infra": "docker fora"})
+        self.assertIn("Classe da falha: infraestrutura. Último erro: docker fora", infra)
+        teto = central_caixa.aviso({"id": 9, "title": "x", "status": "budget_exceeded"})
+        self.assertTrue(teto.endswith("Classe da falha: teto"))
+
+    def test_frente_parada_ganha_conferencias_com_espera_dobrada(self):
+        """C4: 30 min, mais 1 h, mais 2 h sem evento; no máximo três, e cada degrau uma vez só."""
+        def rodar(minutos, ja=False):
+            linhas = [{"id": 5, "title": "API", "current_step": "code", "ultimo": 77, "minutos": minutos}]
+            with mock.patch.object(central_caixa.db, "q", side_effect=[linhas, None]) as q, \
+                    mock.patch.object(central_caixa.db, "one", return_value={"?column?": 1} if ja else None):
+                n = central_caixa.avisar_paradas()
+            return n, q.call_args_list
+
+        n, chamadas = rodar(20)
+        self.assertEqual((n, len(chamadas)), (0, 1))
+        self.assertIn("j.origem = %s", chamadas[0].args[0])
+        self.assertEqual(chamadas[0].args[2], ["running", "queued"])
+        n, chamadas = rodar(45)
+        self.assertEqual(n, 1)
+        job, passo, texto, chave = chamadas[1].args[1:]
+        self.assertEqual((job, passo, chave), (5, "code", "parada:77:1"))
+        self.assertIn("conferência 1 de 3", texto)
+        self.assertIn("não consulte de novo", texto)
+        n, chamadas = rodar(100)
+        self.assertEqual(chamadas[1].args[4], "parada:77:2")
+        n, chamadas = rodar(600)
+        self.assertEqual(chamadas[1].args[4], "parada:77:3")
+        self.assertIn("última conferência automática", chamadas[1].args[3])
+        # O degrau já avisado não sai de novo.
+        n, chamadas = rodar(600, ja=True)
+        self.assertEqual((n, len(chamadas)), (0, 1))
 
     def test_a_caixa_avisa_os_estados_antes_de_ler(self):
         with mock.patch.object(central_caixa, "avisar_estados") as avisar, mock.patch.object(central_caixa.db, "q", return_value=[]):
