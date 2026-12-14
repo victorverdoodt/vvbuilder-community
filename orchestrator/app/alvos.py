@@ -76,6 +76,7 @@ ENGENHARIA = {
     "conversa_verificar.py": "TRECHO_MAX ACHADOS_MAX",
     "conversa_anexos.py": "POR_MENSAGEM",
     "conversa_permissoes.py": "PRAZO_S ESPERA_S ENTRADA_MAX",
+    "api_cliente.py": "CONVERSAS_TETO",
     "cotas.py": "COTA_AVISO_H",
     "decisoes.py": "TICK_S",
     "decisoes_ao_vivo.py": "TICK_S PING_S FEED",

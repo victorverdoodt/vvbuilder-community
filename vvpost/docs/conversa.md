@@ -6,13 +6,22 @@ sempre, e cada turno continua a sessão da CLI do anterior. No modo leitura o qu
 turno; no modo edição fica na pasta da conversa. Nada vira commit: o código sai pelo **Virar job**, e os gates e o
 Revisor rodam dentro da conversa sob pedido (ver o Revisor).
 
-**Várias conversas ao mesmo tempo.** Cada conversa tem a pasta do job dela, inclusive no mesmo repositório, e a faixa
-`conversa` do worker tem três vagas (`WORKER_LANES`, `conversa*3=conversa`): até três turnos respondem juntos na mesma
-máquina, e as vagas além da primeira só pegam um turno quando a CPU e a memória comportam, como nas outras faixas.
-Com a CLI no login da própria máquina (o plano pessoal, sem chave), valem também as duas vagas por conta desse login
-(`login_cli.PARALELO`): o terceiro turno espera um dos outros terminar, e o log do worker diz que ele espera a vaga. A
-conversa que espera a pessoa aprovar uma ferramenta não conta: o pedido aberto cede a vaga até a decisão, e a CLI só
-segue quando pega uma de novo.
+**Várias conversas ao mesmo tempo.** Cada conversa tem a pasta do job dela, inclusive no mesmo repositório. Quantos
+turnos respondem juntos é a regra `conversas_em_paralelo` do painel (padrão 3, de 1 a 20), que vale no próximo turno sem
+reiniciar nada:
+
+```bash
+curl -fsS -X PUT -H 'Content-Type: application/json' http://localhost:8090/api/settings -d '{"conversas_em_paralelo": 5}'
+```
+
+O orquestrador não entrega mais turnos que isso somando as máquinas, e cada worker recebe o número no heartbeat e ajusta
+as vagas da faixa `conversa` (`worker/vvbuilder_worker/vagas_conversa.py`): subir abre vagas na hora, baixar deixa as
+de sobra paradas (a que está num turno termina). Antes do primeiro heartbeat valem as do `WORKER_LANES`
+(`conversa*3=conversa`). As vagas além da primeira só pegam um turno quando a CPU e a memória comportam, como nas outras
+faixas. Com a CLI no login da própria máquina (o plano pessoal, sem chave), valem também as duas vagas por conta
+desse login (`login_cli.PARALELO`): o terceiro turno espera um dos outros terminar, e o log do worker diz que ele espera
+a vaga. A conversa que espera a pessoa aprovar uma ferramenta não conta: o pedido aberto cede a vaga até a decisão, e a
+CLI só segue quando pega uma de novo.
 
 **Anexos.** A pessoa manda imagem (PNG, JPEG, GIF), vídeo (MP4, WebM), log ou texto (`.txt`, `.log`, `.md`, `.json`,
 `.csv`, `.yaml`, `.xml`, `.sql`, `.har`) junto da mensagem, até 10 por mensagem (`orchestrator/app/conversa_anexos.py`):

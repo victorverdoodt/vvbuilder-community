@@ -268,7 +268,10 @@ DEFAULT_SETTINGS = {"default_agent": "simulado", "max_fixes": 2, "require_approv
                     # tentativas automáticas por job e tipo de parada antes de chamar o dono, e os minutos entre elas.
                     # Sem worker no ar: minutos esperando o sinal e pedidos de reinício ao vigia local antes de chamar o dono.
                     "alerta_sem_evento_min": 30, "alerta_tentativas_max": 2, "alerta_espaco_min": 10,
-                    "alerta_worker_espera_min": 5, "alerta_worker_reinicios_max": 2}
+                    "alerta_worker_espera_min": 5, "alerta_worker_reinicios_max": 2,
+                    # Turnos da conversa do painel respondendo ao mesmo tempo, somando as máquinas (api_worker.claim) e
+                    # as vagas da faixa conversa de cada worker (vagas_conversa.py, pelo heartbeat).
+                    "conversas_em_paralelo": 3}
 
 
 def settings() -> dict:

@@ -315,6 +315,10 @@ def list_tickets():
                    LEFT JOIN jobs j ON j.id = t.job_id ORDER BY t.id DESC LIMIT 200""")
 
 
+# O teto das conversas em paralelo (o worker segue o mesmo em vagas_conversa.TETO).
+CONVERSAS_TETO = 20
+
+
 class SettingsInput(BaseModel):
     default_agent: str | None = None
     max_fixes: int | None = Field(default=None, ge=0, le=5)
@@ -343,6 +347,8 @@ class SettingsInput(BaseModel):
     # Sem worker no ar (recuperacao_worker.py): minutos esperando o sinal voltar e pedidos de reinício ao vigia local.
     alerta_worker_espera_min: int | None = Field(default=None, ge=0, le=1440)
     alerta_worker_reinicios_max: int | None = Field(default=None, ge=0, le=5)
+    # Conversas do painel respondendo ao mesmo tempo (no total e por máquina); vale no próximo turno, sem reiniciar.
+    conversas_em_paralelo: int | None = Field(default=None, ge=1, le=CONVERSAS_TETO)
 
 
 @router.get("/api/settings")

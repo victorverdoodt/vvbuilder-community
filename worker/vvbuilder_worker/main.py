@@ -2,13 +2,12 @@
 
 Registra as CLIs de agente prontas nesta máquina, pega os passos, transmite a saída e devolve o resultado.
 
-Os passos andam em faixas (WORKER_LANES), cada uma um passo por vez: por padrão uma para os agentes (plano,
-código, correção, análise, revisão), uma para os turnos da conversa do painel (três vagas: várias conversas ao mesmo
-tempo) e outra para o resto (gates, entrega, deploy, documentação), para um agente demorado não segurar um deploy nem a resposta de uma conversa. "WORKER_LANES=*" volta ao worker de um passo por vez.
+Os passos andam em faixas (WORKER_LANES), cada uma um passo por vez: agentes (plano, código, correção, análise,
+revisão), conversa (os turnos da conversa do painel, com as vagas que o painel pede: vagas_conversa.py) e operação
+(gates, entrega, deploy, documentação). "WORKER_LANES=*" volta ao worker de um passo por vez.
 
-Uma faixa pode ter vagas: "agentes*3=plan,code,..." roda até três passos dela juntos (de jobs diferentes; um job anda um
-passo por vez). A primeira vaga pega passo como sempre; as outras só pedem um quando a CPU e a memória da máquina
-aguentam (carga.py). A carga, os passos rodando e as vagas esperando vão no heartbeat para o painel.
+"agentes*3=plan,code,..." dá três vagas à faixa (jobs diferentes; um job anda um passo por vez). As vagas além da
+primeira só pedem passo quando a CPU e a memória aguentam (carga.py); a carga e as vagas vão no heartbeat.
 """
 
 from __future__ import annotations
@@ -27,7 +26,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import agent_keys, agente_remoto, ajuste, audio, autenticacao, clis, cache_gates, canal, carga, codigo, conexao, disco, drenagem, gateway, limites, login_cli, machine, mcps, notas_gerente, observe, oraculo, passo_conversa, ponte, preparo, repo_vvpost, rodada, sandbox, segredos_vvpost, steps, visao
+from . import agent_keys, agente_remoto, ajuste, vagas_conversa, audio, autenticacao, clis, cache_gates, canal, carga, codigo, conexao, disco, drenagem, gateway, limites, login_cli, machine, mcps, notas_gerente, observe, oraculo, passo_conversa, ponte, preparo, repo_vvpost, rodada, sandbox, segredos_vvpost, steps, visao
 from .agents import capabilities
 from .util import Cancelled, HttpError, Pausado, TaskLog, arquivo_de_pausa, http_json, onde_falhou, use_cloud, use_job, use_retomada, watch_cancel, watch_pause
 
@@ -185,6 +184,7 @@ def heartbeat_loop(state: dict) -> None:
                 agent_keys.repassar(res["repassar"], lambda dest, var, sealed: api(
                     "POST", f"/agent-keys/{urllib.parse.quote(dest)}/{urllib.parse.quote(var)}", {"de": NAME, "sealed": sealed}),
                     service_log)
+            vagas_conversa.definir(res.get("conversas_em_paralelo"), service_log)
             if res.get("handoffs"):
                 machine.give(res["handoffs"], lambda name, sealed: api("POST", f"/handoff/{urllib.parse.quote(name)}", {"sealed": sealed}))
         except OSError as e:
@@ -557,7 +557,7 @@ def espera_sem_passo(vazios: int) -> float:
     return min(1.5 + 0.5 * (vazios - 1), 3.0)
 
 
-def lane_loop(name: str, steps: list[str] | None, requeue: bool, extra: bool = False) -> None:
+def lane_loop(name: str, steps: list[str] | None, requeue: bool, extra: bool = False, vaga: int = 0) -> None:
     body = {"name": NAME, "steps": steps, "requeue": requeue}
     memoria = memoria_da_faixa(steps)
     esperando = False
@@ -576,6 +576,9 @@ def lane_loop(name: str, steps: list[str] | None, requeue: bool, extra: bool = F
                                                     if sem_disco else "volta a pegar passos: o disco tem folga de novo"))
         if sem_disco:
             time.sleep(30)
+            continue
+        if vagas_conversa.sobra(name, vaga):  # além do número do painel (vagas_conversa.py)
+            time.sleep(3)
             continue
         pedido = body
         if extra:
@@ -704,8 +707,8 @@ def main() -> int:
         return 0
     service_log(f"{NAME}: faixas " + "; ".join(n + (f" ×{v}" if v > 1 else "") + " (" + ", ".join(s or []) + ")" for n, s, v in plan))
     for name, lane_steps, vagas in plan:
-        for k in range(vagas):
-            threading.Thread(target=lane_loop, args=(name, lane_steps, False, k > 0), daemon=True, name=f"faixa-{name}-{k + 1}").start()
+        vagas_conversa.abrir_faixa(name, vagas, lambda k, n=name, s=lane_steps: threading.Thread(
+            target=lane_loop, args=(n, s, False, k > 0, k), daemon=True, name=f"faixa-{n}-{k + 1}").start())
     while True:
         time.sleep(3600)
 
