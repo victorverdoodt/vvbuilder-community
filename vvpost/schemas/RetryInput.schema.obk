@@ -1,6 +1,7 @@
 openbackend 1 RetryInput
 
-schema title=RetryInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"4ae437b181332744"}
+schema title=RetryInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"bd01c4b9d597159c"}
   properties
     by default=painel maxLength=120 title=By type=string
     mais_fixes default=0 maximum=10 minimum=0 title="Mais Fixes" type=integer
+    nota default="" maxLength=4000 title=Nota type=string

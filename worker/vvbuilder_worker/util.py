@@ -75,7 +75,21 @@ def watch_cancel(event: threading.Event | None) -> None:
 
 def cancelled() -> bool:
     event = getattr(_current, "cancel", None)
-    return bool(event and event.is_set())
+    return bool(event and event.is_set()) or bool(_cancel_arquivo and os.path.exists(_cancel_arquivo))
+
+
+# Dentro do sandbox, o cancelamento chega por arquivo (o worker grava, o passo lê), como a pausa: o passo para a CLI e
+# registra a execução (o custo) antes de o contêiner morrer. Um só passo por processo, então vale para todas as threads.
+_cancel_arquivo: str | None = None
+
+
+def arquivo_de_cancelamento(job_id: int) -> str:
+    return f"{os.environ.get('WORKER_DATA', '/data')}/work/job-{job_id}/CANCELAR"
+
+
+def watch_cancel_arquivo(path: str | None) -> None:
+    global _cancel_arquivo
+    _cancel_arquivo = path
 
 
 class Pausado(Exception):

@@ -12,7 +12,8 @@ import subprocess
 import time
 from typing import Any, Callable
 
-from . import cache_gates, cmake_velho, entrada, forma, gravados_gates, manifest, paralelo, screenshots, segredos_vvpost, steps, trem, vagas
+from .falha_infra import BINARIO_DA_IMAGEM, CRLF_SHEBANG, INFRA, InfraFailed, imagem_quebrada, infra_failure  # noqa: F401
+from . import ambiente_gate, cache_gates, cmake_velho, entrada, forma, gravados_gates, manifest, paralelo, screenshots, segredos_vvpost, steps, trem, vagas
 
 
 # ---------------------------------------------------------------- gates
@@ -493,66 +494,6 @@ def testes_por_grupo(repo: str, spec: manifest.Manifest, ctx: manifest.Context, 
             **steps.saida_gate(repo, "tests", "\n\n".join(saidas[n] for n in ordem if n in saidas))}
 
 
-# O gate falhou por causa do ambiente do worker, não do código do job: pasta só leitura, navegador do Playwright que não
-# instala ou não existe, disco cheio. O Fixer não tem o que corrigir no repositório (job #184 gastou duas correções
-# com "EROFS: read-only file system, mkdir '/opt/pw-browsers/__dirlock'").
-INFRA = re.compile(r"\bEROFS\b|read-only file system|Failed to install browsers|Executable doesn't exist at|"
-                   r"\bENOSPC\b|no space left on device", re.I)
-
-
-class InfraFailed(RuntimeError):
-    """O passo para com "infraestrutura: ...": o job falha (retomável no painel) em vez de chamar o Fixer."""
-
-
-# A imagem do worker quebrada (DW3, 05/11: a imagem construída no Windows saiu com CRLF, e os gates-10 do 421 caíram com
-# "/usr/bin/env: 'python3\r'" e sem /usr/local/bin/pcsx-redux; o Fixer não mudou nada e o fix_exige_diff mandou replanejar).
-# Só conta quando o repositório não explica: nenhum arquivo versionado com shebang em CRLF, nenhum caminho da imagem no repo.
-CRLF_SHEBANG = re.compile(r"/usr/bin/env: '?[\w.+-]+\r'?|bad interpreter: [^\n]*\r|\^M: bad interpreter")
-BINARIO_DA_IMAGEM = re.compile(r"No such file or directory:? '?(/usr/(?:local/)?(?:s?bin|lib)/[\w.+/-]+|/opt/[\w.+/-]+)")
-
-
-def _crlf_no_repo(repo: str | None) -> bool:
-    """Algum arquivo do repositório (versionado ou novo) começa com shebang em CRLF: o erro é do código, não da imagem."""
-    if not repo:
-        return False
-    try:
-        r = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=repo,
-                           capture_output=True, timeout=60)
-    except (OSError, subprocess.SubprocessError):
-        return True  # sem conferir, fica com o Fixer, como antes
-    if r.returncode != 0:
-        return True
-    for nome in r.stdout.decode("utf-8", "replace").split("\0"):
-        try:
-            with open(os.path.join(repo, nome), "rb") as f:
-                inicio = f.read(300)
-        except OSError:
-            continue
-        if inicio.startswith(b"#!") and inicio.split(b"\n", 1)[0].endswith(b"\r"):
-            return True
-    return False
-
-
-def imagem_quebrada(line: str, repo: str | None) -> bool:
-    """A linha mostra a imagem do worker quebrada: shebang em CRLF que o repositório não tem, ou um binário da imagem
-    (/usr/local/bin, /opt...) que falta."""
-    if CRLF_SHEBANG.search(line):
-        return not _crlf_no_repo(repo)
-    return bool(BINARIO_DA_IMAGEM.search(line))
-
-
-def infra_failure(gates: dict[str, Any], repo: str | None = None) -> str | None:
-    """O gate que falhou pelo ambiente e a linha que mostra isso, ou None."""
-    for name, g in gates.items():
-        if g.get("ok"):
-            continue
-        # Por "\n", não splitlines: o "\r" do shebang em CRLF faz parte da linha que mostra a imagem quebrada.
-        for line in reversed(str(g.get("output") or "").split("\n")):
-            if steps.INFRA.search(line) or imagem_quebrada(line, repo):
-                return f"{name}: {line.strip()[:300]!r}" if "\r" in line else f"{name}: {line.strip()[:300]}"
-    return None
-
-
 def finish_gates(task: dict, gates: dict[str, Any]) -> dict:
     ok = all(g["ok"] for g in gates.values())
     try:
@@ -587,6 +528,8 @@ def contract_against_app(task: dict, project: dict, repo: str, ws_rel: str, env_
     log(f"[gates] subindo a aplicação ({' '.join(spec.app.command)}) na porta {port}")
     app = subprocess.Popen(ctx.command(spec.app), cwd=repo, env={**steps.child_env(), **ctx.env(spec.app)},
                            stdout=app_log, stderr=subprocess.STDOUT, text=True)
+    if contratos:
+        env_id = ambiente_gate.escolher(os.path.join(repo, ws_rel), env_id, log)
     secrets_values = {k: ctx.render(v) for k, v in spec.contract_secrets.items()}
     secrets_values = segredos_vvpost.juntar(task, os.path.join(repo, ws_rel), env_id, secrets_values, ctx.secret_values, log)
     try:
@@ -604,6 +547,7 @@ def contract_against_app(task: dict, project: dict, repo: str, ws_rel: str, env_
             contract = steps.contract_on_runner(task, project, repo, ws_rel, env_id, port, log, secrets_values)
         else:
             contract = steps.contract_local(repo, ws_rel, env_id, port, secrets_values, log)
+        contract["porta"] = port  # a recusa noutra porta é do ambiente (falha_infra.ambiente_dos_cenarios)
         return contract, screenshots.capture(repo, f"http://127.0.0.1:{port}", log, upload)
     finally:
         app.terminate()
@@ -632,7 +576,9 @@ def contract_on_runner(task: dict, project: dict, repo: str, ws_rel: str, env_id
     host = os.environ.get("WORKER_PUBLIC_HOST") or socket.gethostname()
     if env_file in files:
         variables = files[env_file]["variables"]
-        variables["BASE_URL"] = {"type": "string", "value": f"http://{host}:{port}"}
+        for nome in ambiente_gate.variaveis_de_url(os.path.join(repo, ws_rel)):
+            if nome in variables or nome == ambiente_gate.PADRAO:
+                variables[nome] = {"type": "string", "value": f"http://{host}:{port}"}
         # Segredos gerados nesta rodada (a senha do admin de um banco descartável) não estão no broker:
         # vão como valor da execução e morrem com a aplicação. Os do broker continuam vindo de lá.
         for name, value in (generated or {}).items():
@@ -667,7 +613,7 @@ def prontidao(repo: str, ws_rel: str, env_id: str, port: int, secrets: str, log:
     sem valor, variável que falta, API que não abre conexão). Devolve o relatório só quando há bloqueio; um CLI antigo,
     sem o comando, não muda nada."""
     try:
-        code, out = steps.run(["node", steps.CLI, "doctor", "--workspace", ws_rel, "--env", env_id, "--var", f"BASE_URL=http://127.0.0.1:{port}",
+        code, out = steps.run(["node", steps.CLI, "doctor", "--workspace", ws_rel, "--env", env_id, *ambiente_gate.argumentos(os.path.join(repo, ws_rel), port),
                                "--secrets", secrets], repo, log, timeout=60)
     except (OSError, ValueError):
         return ""
@@ -683,7 +629,7 @@ def contract_local(repo: str, ws_rel: str, env_id: str, port: int, values: dict[
     os.chmod(secrets, 0o600)
     report = os.path.join(repo, "..", "contract-report.json")
     pronto = prontidao(repo, ws_rel, env_id, port, secrets, log)
-    code, out = steps.run(["node", steps.CLI, "run", "--workspace", ws_rel, "--env", env_id, "--var", f"BASE_URL=http://127.0.0.1:{port}",
+    code, out = steps.run(["node", steps.CLI, "run", "--workspace", ws_rel, "--env", env_id, *ambiente_gate.argumentos(os.path.join(repo, ws_rel), port),
                      "--secrets", secrets, "--json", report, "--no-color"], repo, log, timeout=600)
     os.remove(secrets)
     if code != 0 and pronto:
