@@ -405,7 +405,7 @@ def validar_agentes(a) -> dict:
     if a is None:
         return {}
     if not isinstance(a, dict):
-        raise esteira.Invalido("agentes: um objeto nome → {cli, modelo, persona, comunicacao, escopo, entrega}.")
+        raise esteira.Invalido("agentes: um objeto nome → {cli, modelo, persona, comunicacao, escopo, entrega, prompt_sistema, sistema}.")
     out = {}
     for nome, v in a.items():
         onde = f"agentes.{nome}"
@@ -413,7 +413,7 @@ def validar_agentes(a) -> dict:
             raise esteira.Invalido(f"{onde}: nome em minúsculas, números e hífen, diferente do nome de uma CLI.")
         if not isinstance(v, dict):
             raise esteira.Invalido(f"{onde}: {{cli, modelo, persona}}.")
-        esteira._so(v, onde, ("cli", "modelo", "persona", "niveis", "teto", "etapas", "regras", "grupos", *esteira.MANDATO))
+        esteira._so(v, onde, ("cli", "modelo", "persona", "niveis", "teto", "etapas", "regras", "grupos", "prompt_sistema", "sistema", *esteira.MANDATO))
         if not esteira.e_cli(v.get("cli")):
             raise esteira.Invalido(f"{onde}.cli: uma de {', '.join(esteira.CLIS)} ou acp-<nome>.")
         p = {"nome": nome, "cli": v["cli"]}
@@ -441,6 +441,22 @@ def validar_agentes(a) -> dict:
                 if not isinstance(v[k], str) or not v[k].strip() or len(v[k]) > esteira.MANDATO_MAX:
                     raise esteira.Invalido(f"{onde}.{k}: texto de até {esteira.MANDATO_MAX} caracteres.")
                 p[k] = v[k].strip()
+        # O prompt de sistema da CLI (aprendizados do Claude Code, C3): anexar põe o texto e o mandato no prompt de
+        # sistema, por cima do da CLI; substituir troca o da CLI inteiro, e então o texto é obrigatório (o mandato sozinho
+        # tiraria a orientação de código da CLI sem pôr outra). Sem prompt_sistema, o mandato vai no começo do pedido.
+        modo = v.get("prompt_sistema")
+        if modo is not None and modo not in esteira.PROMPT_SISTEMA:
+            raise esteira.Invalido(f"{onde}.prompt_sistema: {' ou '.join(esteira.PROMPT_SISTEMA)}.")
+        if v.get("sistema") is not None:
+            if modo is None:
+                raise esteira.Invalido(f"{onde}.sistema: diga como ele entra, com prompt_sistema ({' ou '.join(esteira.PROMPT_SISTEMA)}).")
+            if not isinstance(v["sistema"], str) or not v["sistema"].strip() or len(v["sistema"]) > esteira.SISTEMA_MAX:
+                raise esteira.Invalido(f"{onde}.sistema: texto de até {esteira.SISTEMA_MAX} caracteres.")
+            p["sistema"] = v["sistema"].strip()
+        if modo == "substituir" and not p.get("sistema"):
+            raise esteira.Invalido(f"{onde}.sistema: com prompt_sistema: substituir, o texto que fica no lugar do prompt da CLI.")
+        if modo:
+            p["prompt_sistema"] = modo
         out[nome] = p
     return out
 

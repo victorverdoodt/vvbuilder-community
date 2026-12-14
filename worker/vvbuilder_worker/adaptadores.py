@@ -61,6 +61,29 @@ class Contexto:
     ultimo: list
     max_turns: int
     effort: str | None = None
+    # O prompt de sistema do agente da esteira ({modo: anexar|substituir, texto}, agents.SISTEMA).
+    sistema: dict | None = None
+
+
+def sistema_de(c: Contexto) -> dict | None:
+    """O prompt de sistema do passo, só quando é o dicionário que agents.sistema_do_passo conferiu."""
+    return c.sistema if isinstance(c.sistema, dict) else None
+
+
+def sistema_arquivo(c: Contexto, cli: str) -> str:
+    """O texto do prompt de sistema num arquivo do worker, fora do repositório (ao lado da pasta do job)."""
+    path = os.path.abspath(os.path.join(c.repo_dir, "..", f"sistema.{cli}.md"))
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(sistema_de(c)["texto"] + "\n")  # type: ignore[index]
+    return path
+
+
+def sistema_no_pedido(c: Contexto, cli: str) -> str:
+    """A CLI sem jeito de mexer no prompt de sistema daquele modo: o texto vai no começo do pedido, e o log diz."""
+    if not sistema_de(c):
+        return c.prompt
+    c.log(f"[worker] {cli} não tem como {sistema_de(c)['modo']} o prompt de sistema: o texto do agente vai no começo do pedido")
+    return f"{sistema_de(c)['texto']}\n\n---\n\n{c.prompt}"
 
 
 def claude_code(c: Contexto) -> tuple[int, str, str]:
@@ -78,6 +101,8 @@ def claude_code(c: Contexto) -> tuple[int, str, str]:
         cmd += ["--effort", c.effort]
     if c.resume:
         cmd += ["--resume", c.resume]
+    if sistema_de(c):  # substituir troca o prompt de código do Claude Code; anexar soma ao fim dele
+        cmd += ["--system-prompt-file" if sistema_de(c)["modo"] == "substituir" else "--append-system-prompt-file", sistema_arquivo(c, "claude-code")]
     if permissao.ativa():  # a conversa que aprova cada ferramenta: o gancho pergunta à pessoa antes do que muda algo
         cmd += ["--settings", permissao.claude_settings()]
     if tools := ferramentas.claude_tools(c.step, bool(c.servers)):
@@ -116,6 +141,9 @@ def codex(c: Contexto) -> tuple[int, str, str]:
         cmd += ["-c", f'model_reasoning_effort="{"xhigh" if c.effort == "max" else c.effort}"']
     # O Codex lê só o AGENTS.md; o CLAUDE.md vale quando ele falta (repositórios que só têm o CLAUDE.md).
     cmd += ["-c", 'project_doc_fallback_filenames=["CLAUDE.md"]']
+    if sistema_de(c):  # substituir: as instruções de base do Codex; anexar: as instruções de desenvolvedor, por cima delas
+        cmd += ["-c", f"model_instructions_file={json.dumps(sistema_arquivo(c, 'codex'))}" if sistema_de(c)["modo"] == "substituir"
+                else f"developer_instructions={json.dumps(sistema_de(c)['texto'])}"]
     if c.schema:
         cmd += ["--output-schema", esquemas.arquivo(c.schema, c.repo_dir, c.step or "resposta")]
     for name, server in c.servers.items():
@@ -171,11 +199,14 @@ def gemini(c: Contexto) -> tuple[int, str, str]:
     confianca = os.path.abspath(os.path.join(c.repo_dir, "..", "gemini.confianca.json"))
     with open(confianca, "w") as f:
         f.write("{}")
-    cmd = [c.binario, "-p", c.prompt, "--yolo", "--skip-trust", "--output-format", "stream-json", *(["-m", c.model] if c.model else []),
+    # GEMINI_SYSTEM_MD troca o prompt de sistema inteiro; o Gemini não tem como anexar, e o anexar vai no pedido.
+    env_sistema = {"GEMINI_SYSTEM_MD": sistema_arquivo(c, "gemini")} if sistema_de(c) and sistema_de(c)["modo"] == "substituir" else {}
+    prompt = c.prompt if env_sistema else sistema_no_pedido(c, "o Gemini")
+    cmd = [c.binario, "-p", prompt, "--yolo", "--skip-trust", "--output-format", "stream-json", *(["-m", c.model] if c.model else []),
            *(["--resume", c.resume] if c.resume else [])]
     if gemini_servers:  # os do worker e os da pessoa, nunca um do repositório (a lista vazia o Gemini recusa)
         cmd += ["--allowed-mcp-server-names", *sorted(gemini_servers)]
-    code, tail = c.rodar(cmd, c.repo_dir, c.log, env={"GEMINI_CLI_TRUSTED_FOLDERS_PATH": confianca}, timeout=c.timeout, prefix="[gemini] ",
+    code, tail = c.rodar(cmd, c.repo_dir, c.log, env={"GEMINI_CLI_TRUSTED_FOLDERS_PATH": confianca, **env_sistema}, timeout=c.timeout, prefix="[gemini] ",
                          on_line=c.stream.feed, stop=c.guard)
     return code, c.stream.text(), tail
 
@@ -196,6 +227,10 @@ def opencode(c: Contexto) -> tuple[int, str, str]:
         if os.path.isfile(arq := os.path.join(c.repo_dir, nome)):
             config["instructions"] = [os.path.abspath(arq)]
             break
+    if sistema_de(c) and sistema_de(c)["modo"] == "anexar":  # mais um arquivo de instruções, depois das do repositório
+        config["instructions"] = [*config.get("instructions", []), sistema_arquivo(c, "opencode")]
+    elif sistema_de(c):  # o prompt do agente build (o do opencode run) no lugar do prompt do provedor
+        config["agent"] = {"build": {"prompt": sistema_de(c)["texto"]}}
     if c.servers:
         config["mcp"] = {name: {"type": "local", "command": [server["command"], *server["args"]], "environment": server.get("env") or {}, "enabled": True}
                          for name, server in c.servers.items()}
@@ -214,7 +249,8 @@ def opencode(c: Contexto) -> tuple[int, str, str]:
 
 
 def acp_(c: Contexto) -> tuple[int, str, str]:
-    code, tail = c.rodar(acp.comando(c.agent_id, c.prompt, c.repo_dir, c.model, c.resume, c.servers, aprovar=permissao.ativa()), c.repo_dir, c.log, timeout=c.timeout, prefix=f"[{c.agent_id}] ",
+    # O ACP não leva prompt de sistema: o texto do agente vai no começo do pedido.
+    code, tail = c.rodar(acp.comando(c.agent_id, sistema_no_pedido(c, c.agent_id), c.repo_dir, c.model, c.resume, c.servers, aprovar=permissao.ativa()), c.repo_dir, c.log, timeout=c.timeout, prefix=f"[{c.agent_id}] ",
                        on_line=c.stream.feed, stop=c.guard)
     return code, c.stream.text(), tail
 

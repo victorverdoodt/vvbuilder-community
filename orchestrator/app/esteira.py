@@ -102,6 +102,9 @@ PAPEL = {"plan": "desenvolver", "code": "desenvolver", "fix": "desenvolver", "an
 # O mandato do agente, além da persona: cada um vira uma seção no começo fixo do prompt (o que vem antes do pedido).
 MANDATO = {"comunicacao": "Como falar com quem pediu", "escopo": "O que é e o que não é seu", "entrega": "Como entregar"}
 MANDATO_MAX = 1500
+# Como o texto do agente entra no prompt de sistema da CLI (agentes.<nome>.prompt_sistema): por cima do da CLI ou no lugar.
+PROMPT_SISTEMA = ("anexar", "substituir")
+SISTEMA_MAX = 20000
 
 
 class Invalido(Exception):
@@ -144,7 +147,8 @@ def agente_padrao(repo: str | None, s: dict | None = None) -> str:
 
 
 def perfil(repo: str | None, papel: str) -> dict | None:
-    """O agente declarado na esteira para o papel (desenvolver ou analisar): {nome, cli, modelo, persona}."""
+    """O agente declarado na esteira para o papel (desenvolver ou analisar): {nome, cli, modelo, persona, prompt_sistema,
+    sistema}."""
     row = db.one("SELECT esteira FROM repos WHERE name = %s", repo) if repo else None
     return (((row or {}).get("esteira") or {}).get("agentes") or {}).get(papel)
 
@@ -158,7 +162,13 @@ def aplicar_perfil(job: dict, step: str, extra: dict) -> tuple[dict, dict]:
         return {}, extra
     extra = dict(extra)
     abertura = mandato(p)
-    if abertura and isinstance(extra.get("prompt"), str):
+    if p.get("prompt_sistema") in PROMPT_SISTEMA:
+        # O texto e o mandato vão ao prompt de sistema da CLI (o worker aplica do jeito de cada uma, adaptadores.py), e o
+        # pedido fica só com o trabalho.
+        texto = "\n\n".join(t for t in (p.get("sistema"), abertura) if t)
+        if texto:
+            extra["sistema"] = {"modo": p["prompt_sistema"], "texto": texto}
+    elif abertura and isinstance(extra.get("prompt"), str):
         extra["prompt"] = f"{abertura}\n\n---\n\n{extra['prompt']}"
     return ({"model": p["modelo"]} if p.get("modelo") else {}), extra
 

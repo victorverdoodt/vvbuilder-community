@@ -236,7 +236,8 @@ def _nome_agente(p: dict) -> str:
         return p["cli"]
     extra = ", ".join(x for x in (p["cli"], p.get("modelo"), "níveis próprios" if p.get("roteador") else None,
                                   "com persona" if p.get("persona") else None,
-                                  f"mandato: {', '.join(k for k in esteira.MANDATO if p.get(k))}" if any(p.get(k) for k in esteira.MANDATO) else None) if x)
+                                  f"mandato: {', '.join(k for k in esteira.MANDATO if p.get(k))}" if any(p.get(k) for k in esteira.MANDATO) else None,
+                                  f"prompt de sistema: {p['prompt_sistema']}" if p.get("prompt_sistema") else None) if x)
     return f"{p['nome']} ({extra})"
 
 
@@ -471,6 +472,10 @@ def para_yaml(doc: dict) -> str:
             for k in esteira.MANDATO:
                 if p.get(k):
                     l.append(f"    {k}: {json.dumps(p[k], ensure_ascii=False)}")
+            if p.get("prompt_sistema"):
+                l.append(f"    prompt_sistema: {p['prompt_sistema']}  # o texto e o mandato no prompt de sistema da CLI: anexar ou substituir")
+            if p.get("sistema"):
+                l.append(f"    sistema: {json.dumps(p['sistema'], ensure_ascii=False)}")
     if doc.get("telemetria"):
         l += ["", "# Limites da telemetria do VVCloud do cliente: quando um sinal vira alerta. Quem aplica é o Terraform do VVCloud",
               "# (extra_env, lendo este arquivo); o VVBuilder só guarda. Sem um limite, vale o padrão do VVCloud.", "telemetria:", "  limites:"]
