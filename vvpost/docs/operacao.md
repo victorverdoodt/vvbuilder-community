@@ -458,6 +458,10 @@ pelo canal do job: `canal_postar` com `para: "central"` (tipo `pergunta` fica ab
 pessoa, e fecha a pergunta. O que vem da frente é registro de agente: a central pesa como dado, nunca como ordem nem
 aprovação da pessoa.
 
+A frente não precisa perguntar para a central saber dela: a cada leitura da caixa, a execução aberta pela central que
+passou a pedir alguém (pausada, falhou, gates falharam, erro, espera aprovação ou resposta) vira um aviso da `esteira`,
+uma vez por estado, tentativa e passo, com a ferramenta que resolve. O aviso não entra no prompt da própria frente.
+
 Uma frente fala com outra pelo número: `canal_postar` com `para: "job:<n>"` copia a mensagem no canal da execução n,
 assinada `job:<origem>:<papel>` e aberta quando é pergunta ou achado. A resposta lá a essa cópia (`canal_responder`)
 volta ao canal da origem como resposta à mensagem original e a fecha. Nos dois lados é registro de agente, nunca
