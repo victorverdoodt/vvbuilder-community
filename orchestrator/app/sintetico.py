@@ -46,10 +46,10 @@ CUSTO_USD = {"plan": {"barato": 0.03, "forte": 0.10}, "code": {"barato": 0.15, "
              "dividir": {"barato": 0.06, "forte": 0.15}, "mapa": {"barato": 0.05, "forte": 0.12}, "evidencia": {"barato": 0.02, "forte": 0.05},
              "auditoria": {"barato": 0.05, "forte": 0.30}, "descobrir": {"barato": 0.06, "forte": 0.18},
              "explorar": {"barato": 0.02, "forte": 0.05}, "memoria": {"barato": 0.01, "forte": 0.03},
-             "gate_turno": {"barato": 0.10, "forte": 0.30}}
+             "gate_turno": {"barato": 0.10, "forte": 0.30}, "conselho": {"barato": 0.03, "forte": 0.12}}
 DURACAO_MIN = {"plan": 4.0, "code": 10.0, "fix": 8.0, "critique": 4.0, "medir": 4.0, "replanejar": 4.0, "conferir": 3.0,
                "infra": 3.0, "dividir": 4.0, "gates_fixo": 2.0, "mapa": 6.0, "evidencia": 2.0, "auditoria": 5.0, "descobrir": 5.0,
-               "explorar": 3.0, "memoria": 1.0, "gate_turno": 6.0}
+               "explorar": 3.0, "memoria": 1.0, "gate_turno": 6.0, "conselho": 1.0}
 R_MODELO = {"barato": 0.9, "forte": 1.0}          # fator na chance de acerto do Coder e do Fixer
 PI_REVISOR = {"barato": 0.2, "forte": 0.02}       # aprovação errada (DeepSeek 6 no DW3, Sonnet 0)
 PI_FALSO_BLOQ = {"barato": 0.10, "forte": 0.03}   # bloqueante falso que gasta uma rodada
@@ -98,6 +98,14 @@ P_MEMORIA_SERVE = 0.3          # a prova parecida de um item anterior do projeto
 P_GATE_TURNO_VE = 0.7          # os grupos ligados aos arquivos mudados pegam a falha que os gates pegariam (o resto só a
                                # suíte inteira vê, ou precisa do que os gates preenchem)
 GATE_TURNO_MAX = 3             # os bloqueios do gancho por execução (ganchos.TETO_STOP)
+# Planner e Coder na mesma sessão (W6): na tarefa fácil e média, o plano sai no modelo do Coder, sem a passagem; o plano
+# barato ajuda menos que o do Planner forte. A Anthropic diz que a divisão por tipo de trabalho perde contexto em cada
+# passagem; o prior deixa o braço decidir.
+PLANO_JUNTO_AJUDA = 0.8        # a fração do plan_ajuda que o plano na sessão do Coder mantém
+PLANO_JUNTO_LEITURA = 0.85     # e o código que segue na mesma sessão relê menos (o plano já leu os arquivos)
+# Executor barato com conselheiro forte (W7, o advisor do Claude Code): o Fixer fica no modelo do Coder e consulta o
+# forte nos pontos de decisão, com a conversa inteira em cache.
+R_CONSELHEIRO = 0.97           # entre o barato (0,9) e o forte (1,0) na chance de acerto da rodada
 # Os parâmetros do modelo de tokens (sintetico_tokens.py) que reproduzem as medianas de CUSTO_USD; calibrar() os troca
 # pelos ajustados nas execuções reais.
 PARAM_TOKENS = sintetico_tokens.prior(CUSTO_USD)
@@ -181,6 +189,8 @@ class Receita:
     memoria: bool = False            # memoria_itens
     nota_viva: bool = False          # nota_viva
     gate_turno: bool = False         # gate_stop: o Coder corrige a falha dos testes ligados na mesma sessão, antes dos gates
+    plano_junto: bool = False        # W6: na tarefa fácil e média, o plano na sessão do Coder, no modelo dele
+    conselheiro: bool = False        # W7: o Fixer barato consulta um modelo forte em cada rodada, sem trocar de modelo
     # O US$ de cada passo sai do modelo de tokens e cache (sintetico_tokens.py) em vez do lognormal direto; desligado, o
     # resultado é o de antes, byte a byte.
     tokens: bool = False
@@ -337,7 +347,10 @@ def simular_tarefa(t: Tarefa, receita: Receita, politica: Politica, semente: int
     # O modelo e o plano.
     m_code, m_rev = MODELOS[decidir("modelo", {"tipo_observado": tipo.id if tipo.visual or tipo.id == "Z1" else "?",
                                                 "visual": tipo.visual})]
-    if receita.plan:
+    junto = receita.plan and receita.plano_junto and t.dificuldade != "dificil"
+    if junto:
+        passo("plan", m_code)
+    elif receita.plan:
         passo("plan", "forte")
         if receita.criterio_plano:
             # a tabela do critério alonga o plano; o custo extra entra como um passo próprio, para a trilha mostrar
@@ -358,8 +371,9 @@ def simular_tarefa(t: Tarefa, receita: Receita, politica: Politica, semente: int
         verdade["mediu"] = True
         if tipo.teste_errado and eps("mapa") < P_MAPA_ACERTA_CRITERIO:
             verdade["nota"] = True
-    q_code = _clip(tipo.q_code * dif * R_MODELO[m_code] * ((1 + tipo.plan_ajuda) if receita.plan else 1.0))
-    passo("code", m_code)
+    ajuda = tipo.plan_ajuda * (PLANO_JUNTO_AJUDA if junto else 1.0)
+    q_code = _clip(tipo.q_code * dif * R_MODELO[m_code] * ((1 + ajuda) if receita.plan else 1.0))
+    passo("code", m_code, minutos=DURACAO_MIN["code"] * PLANO_JUNTO_LEITURA if junto else None)
     correto = eps("code") < q_code
     if receita.gate_turno:
         # o gancho Stop roda os grupos ligados e devolve a falha: a correção sai no turno do Coder, com o cache quente,
@@ -447,11 +461,14 @@ def simular_tarefa(t: Tarefa, receita: Receita, politica: Politica, semente: int
             m_fix = "forte" if receita.escalar and seguidas >= ESCALAR_APOS else m_code
             q_sessao = rodada_fix()
             passo("fix", m_fix)
+            conselho = receita.conselheiro and m_fix == "barato"
+            if conselho:
+                passo("conselho", "forte")
             if receita.explorador and (tipo.precisa_medir and not verdade["mediu"] or eps("explorar_toa", n_fixes) < P_EXPLORAR_A_TOA):
                 passo("explorar", m_fix)
                 if tipo.precisa_medir and eps("explorar", n_fixes) < P_EXPLORAR_MEDE:
                     verdade["mediu"] = True
-            q = q_fix * dif * R_MODELO[m_fix] * rho ** (n_fixes - 1) * q_sessao
+            q = q_fix * dif * (R_CONSELHEIRO if conselho else R_MODELO[m_fix]) * rho ** (n_fixes - 1) * q_sessao
             if tipo.precisa_medir and not verdade["mediu"]:
                 q *= tipo.g_medir
             if tipo.teste_errado and not verdade["nota"]:

@@ -117,6 +117,15 @@ sandbox em `/vvbuilder-config-cli`, com uma subpasta por CLI.
 O teste `worker/tests/test_config_do_cliente.py` confere o comando de cada uma e, onde o Claude Code e o Codex estão
 instalados, roda a CLI de verdade contra uma API falsa com um repositório que traz MCP e ganchos.
 
+**O mesmo prefixo entre máquinas e jobs.** O Claude Code roda com `--exclude-dynamic-system-prompt-sections`: a pasta,
+o ambiente e o git status saem do prompt de sistema e vão na primeira mensagem, e o prefixo em cache do provedor vale para
+os passos iguais em qualquer worker (com o prompt de sistema trocado pelo agente da esteira, a CLI ignora a opção). Na
+fila, a largada é escalonada (`orchestrator/app/largada.py`): quando vários passos de agente com o mesmo repositório,
+passo, CLI e modelo entram juntos (a central abrindo frentes do mesmo papel, os itens de um projeto), o primeiro sai e os
+outros esperam ele ter 5 s, para lerem o prefixo que ele gravou; depois saem todos. Passo com um igual mais velho nos
+últimos 5 minutos (o cache quente) sai na hora, e a conversa nunca espera. É o que o Claude Code faz num leque de
+subagentes (W5 dos aprendizados do Claude Code).
+
 ### As CLIs são plugins
 
 O motor não conhece CLI nenhuma pelo nome: conhece os **adaptadores**, o protocolo de cada família

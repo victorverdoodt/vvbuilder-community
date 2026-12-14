@@ -52,6 +52,8 @@ CATALOGO: dict[str, sn.Receita] = {r.nome: r for r in (
     replace(sn.HOJE, nome="memoria_itens", memoria=True),
     replace(sn.HOJE, nome="nota_viva", nota_viva=True),
     replace(sn.HOJE, nome="gate_no_turno", gate_turno=True),
+    replace(sn.HOJE, nome="plano_no_coder", plano_junto=True),
+    replace(sn.HOJE, nome="fixer_com_conselheiro", conselheiro=True),
     replace(sn.HOJE, nome="medir_e_evidencia", mapa_fluxo=True, evidencia_antes=True, compactar=True),
     replace(sn.HOJE, nome="tudo", mapa_fluxo=True, evidencia_antes=True, revisor_junto=True, compactar=True,
             verificar_bloqueantes=True, c_hoje=4),

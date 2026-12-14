@@ -88,13 +88,29 @@ class Tabela(unittest.TestCase):
         lote = sn.tarefas("uniforme", 80, 0)  # com o marco (Z9), que o gate_uma_passada pede
         hoje = [sn.simular_tarefa(t, sn.HOJE, sn.regra, 0)["valor"] for t in lote]
         for nome in ("auditor_da_prova", "criterio_no_plano", "escalar_modelo", "descobrir", "fatos_projeto", "fix_exige_diff",
-                     "gate_uma_passada", "explorador", "memoria_itens", "nota_viva"):
+                     "gate_uma_passada", "explorador", "memoria_itens", "nota_viva", "gate_no_turno", "plano_no_coder",
+                     "fixer_com_conselheiro"):
             rec = sr.CATALOGO[nome]
             outro = [sn.simular_tarefa(t, rec, sn.regra, 0)["valor"] for t in lote]
             self.assertNotEqual(outro, hoje, nome)
         self.assertEqual(hoje, [sn.simular_tarefa(t, sn.HOJE, sn.regra, 0)["valor"] for t in lote])
         passos = {p["passo"] for t in lote for p in sn.simular_tarefa(t, sr.CATALOGO["descobrir"], sn.regra, 0)["passos"]}
         self.assertIn("descobrir", passos)
+
+    def test_aprendizados_do_claude_code(self):
+        lote = sn.tarefas("uniforme", 80, 0)
+        rodar = lambda nome: [sn.simular_tarefa(t, sr.CATALOGO[nome], sn.regra, 0) for t in lote]  # noqa: E731
+        # W2: a correção no turno do Coder aparece como passo próprio, antes dos gates.
+        self.assertTrue(any(p["passo"] == "gate_turno" for r in rodar("gate_no_turno") for p in r["passos"]))
+        # W6: na tarefa difícil o Planner segue à parte; nas outras, o plano é um passo do modelo do Coder.
+        for t, r in zip(lote, rodar("plano_no_coder")):
+            self.assertEqual(r["passos"][0]["passo"], "plan")
+        # W7: o Fixer barato consulta o forte a cada rodada.
+        com = rodar("fixer_com_conselheiro")
+        self.assertTrue(any(p["passo"] == "conselho" for r in com for p in r["passos"]))
+        for r in com:
+            fixes = sum(p["passo"] == "fix" for p in r["passos"])
+            self.assertLessEqual(sum(p["passo"] == "conselho" for p in r["passos"]), fixes)
 
     def test_catalogo_proprio_e_cli(self):
         pequeno = {"hoje": sn.HOJE, "x": replace(sn.HOJE, nome="x", compactar=True)}

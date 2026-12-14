@@ -413,6 +413,12 @@ em repositório|gates|grupo, a chave mais específica do tempo limite.
   `python3 -m app.sintetico_receitas [--politica] [--mistura]`. No DW3, `compactar` é a única receita que não regride
   em nada; `mapa_fluxo` e `medir_e_evidencia` zeram a perda de quem exige medir antes, mas custam um passo a quem não
   precisa (Z4, Z7): é por isso que a forma da esteira tem de ser por tipo (+0,86 por tarefa no DW3 ao escolher por tipo).
+  Três receitas vêm dos aprendizados do Claude Code (14/12), com priors até o braço real: `gate_no_turno` (W2, o
+  mecanismo `gate_stop`: a falha dos testes ligados corrigida no turno do Coder), `plano_no_coder` (W6: na tarefa fácil e
+  média, o plano na sessão do Coder, no modelo dele, sem a passagem) e `fixer_com_conselheiro` (W7: o Fixer barato
+  consulta um modelo forte a cada rodada, o advisor). Com os priors de 14/12, na mistura `dw3` o `gate_no_turno` ganha
+  0,11 por tarefa e perde no Z5, o `plano_no_coder` empata (+0,04, sem regressão) e o conselheiro perde (−0,43: a consulta
+  custa mais do que o acerto a mais paga); na `uniforme`, o `gate_no_turno` é a melhor receita isolada (+0,21).
 - **Os trajetos** (`sintetico_trajetos.py`): a forma da esteira (as receitas) e o que cada passo recebe (os mecanismos
   do orquestrador token-eficiente) como uma escolha só, porque uma esteira mal montada gasta mais token que qualquer
   prompt inchado. Cada trajeto vem de um padrão publicado, com a fonte: contexto mínimo (as sete leis do token),
