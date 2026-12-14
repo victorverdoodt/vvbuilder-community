@@ -1,8 +1,8 @@
 # VVBuilder Community
 
-Uma esteira de entrega para CLIs de agente (Claude Code, Codex, Gemini CLI, OpenCode). Uma issue vira PR passando por
-plano, código, gates do VVPost com auto-correção, evidências, revisão independente, score de confiança e aprovação
-humana. Tudo roda na sua máquina, com o [VVPost Community](https://github.com/victorverdoodt/vvpost-community) para os
+Uma esteira de entrega para CLIs de agente (Claude Code, Codex, Gemini CLI, OpenCode, Copilot). Uma issue vira PR
+passando por plano, especificação, código, gates do VVPost com auto-correção, evidências, revisão independente, score de
+confiança e aprovação humana. Tudo roda na sua máquina, com o [VVPost Community](https://github.com/victorverdoodt/vvpost-community) para os
 contratos e a documentação.
 
 Este é o motor aberto do VVBuilder (Apache 2.0). A operação em nuvem do VVBuilder (máquinas pareadas, tenant do VVPost
@@ -10,11 +10,12 @@ Enterprise e entrega contínua no VVCloud) é uma extensão por cima deste motor
 
 ## O fluxo
 
-Planner → Coder → **Gates** ⇄ Fixer → Evidências → **Revisor** → Score → Revisão humana → Entrega (PR)
+Planner → Spec → Coder → **Gates** ⇄ Fixer → Evidências → **Revisor** → Score → Revisão humana → Entrega (PR)
 
 | Passo | Onde roda | O que faz |
 | --- | --- | --- |
 | Planner | sandbox do job | Lê o repositório e o contrato no VVPost e escreve o plano, sem mudar arquivos. Pergunta quando falta uma decisão de produto; fecha como "nada a fazer" quando não há mudança. |
+| Spec | sandbox do job | Grava no workspace do VVPost a proposta, os requisitos, o contrato e os cenários, ainda falhando. Mudança só de tela, texto ou refatoração segue direto do plano. |
 | Coder | sandbox do job | Implementa o código, os testes e o contrato no VVPost, e roda os gates antes de terminar. |
 | Gates | sandbox do job | `vvpost validate --lint`, a forma do código, os testes do projeto e os cenários do contrato contra a aplicação rodando, pelo CLI do VVPost. |
 | Fixer | sandbox do job | Recebe as falhas dos gates e corrige, até N rodadas, sem enfraquecer os testes. |
@@ -26,21 +27,57 @@ Planner → Coder → **Gates** ⇄ Fixer → Evidências → **Revisor** → Sc
 
 O sandbox do job é um contêiner só daquele job, sem chaves e sem internet: a saída passa pelo portão do worker.
 
+## No VVPost
+
+O plugin oficial **VVBuilder** do VVPost (em Extensões e Plugins) é a forma mais curta de usar o motor: sobe a pilha na
+sua máquina e põe a esteira dentro do app.
+
+- **Balão**: uma conversa por execução, com o que espera você primeiro, o canal em que Planner, Coder, Revisor e Fixer
+  conversam ao vivo e a pergunta do Planner com um botão por opção.
+- **Revisar no painel Git**: os commits e o diff lado a lado contra a principal, com notas presas à linha que chegam ao
+  Fixer; **Assumir no terminal** e **Trazer a branch**.
+- **Explorador, barra de status e botão direito**: o que espera você, o que roda e as entregas, e **Pedir ao VVBuilder**
+  num arquivo, conector, endpoint, cenário ou fluxo. Os cenários dos gates entram no Histórico do VVPost.
+- **Console**: Início, Execuções, Ao vivo, Projetos, Achados, Esteira, Etapas, **Uso e custo** (a mesma aba do painel),
+  **Contas e regras** e **Instalação** (Docker ou Rancher Desktop, CLIs com o login da máquina e os kits do worker).
+- **Avisos**: um webhook seu (Discord, Slack, ntfy, Telegram ou outro) quando a execução espera você.
+- **CLI e MCP**: `vvpost vvbuilder status | pedir | responder | aprovar | contas | cota | simular ...` no terminal e as
+  mesmas ações como ferramentas `vvbuilder_*` no MCP do VVPost, com a credencial no VVPost.
+
+O README do plugin, no repositório `vvpost-plugins` (`official/vvpost-vvbuilder`), tem cada tela e a versão que ela pede.
+
+## CLIs, contas e kits
+
+A imagem do worker não traz CLI: cada uma entra por um **kit** (`kits/cli-*`, um `kit.json` e um Dockerfile de duas
+linhas), e o worker lê dos manifestos quais CLIs existem. Uma CLI nova é só um kit, sem mexer no worker. O manifesto
+declara as formas de entrar da CLI (assinatura, token longo, chave de API, gateway, Bedrock, Vertex, Foundry, BYOK,
+provedores do OpenCode): por **login**, com uma pasta por conta montada no job; por **chave**, trocada pelo portão sem o
+agente ver; ou **direto**, com os hosts liberados só para aquele job.
+
+No painel, **Contas** mostra um cartão por conta, agrupado pela CLI, com a forma de entrar, as janelas do plano e o que
+falta; **Nova conta** é um assistente que segue as formas que a CLI aceita. **Cotas** dizem até quanto a esteira usa de
+cada conta ("60%" deixa o resto da janela para você), e **Regras** escolhem o modelo por etapa, nível, repositório ou
+cliente, com **Simular** antes de salvar.
+
+Os kits também trazem o ferramental de um tipo de trabalho que a imagem não tem (um render de vídeo, um emulador),
+montado por cima do worker e oferecido ao agente pelo MCP `kit`. Detalhes em [Agentes](vvpost/docs/agentes.md).
+
 ## Subir na sua máquina
 
 Pré-requisito: Docker (ou Rancher Desktop no modo dockerd). As imagens do orquestrador e do worker saem prontas no
 `ghcr.io` a cada versão.
 
-O caminho mais curto é pelo VVPost: instale o plugin **VVBuilder** e clique em **Subir** na página dele. O VVPost acha o
-Docker, gera o `.env`, sobe o Compose da versão que o plugin fixa e cria o conector, sem clonar este repositório.
+O caminho mais curto é pelo VVPost: instale o plugin **VVBuilder** e clique em **Subir** na aba Instalação. O VVPost
+acha o Docker, gera o `.env`, sobe o Compose da versão que o plugin fixa e cria o conector, sem clonar este repositório.
 No terminal:
 
 ```bash
 ./setup.sh --local                                   # gera o .env com as chaves locais
-docker compose -f docker-compose.local.yml up -d     # baixa as imagens; --build monta do código
+docker compose -f docker-compose.local.yml up -d --build   # monta do código, com os kits das cinco CLIs
 ```
 
-Montar do código (`--build`) pede o VVPost Community como pasta irmã (`git clone
+A imagem publicada do worker vem sem CLI; o build do clone monta os kits `kits/cli-*` nela (`VVBUILDER_CLIS` escolhe
+quais). Montar do código pede o VVPost Community como pasta irmã (`git clone
 https://github.com/victorverdoodt/vvpost-community ../vvpost-community`).
 
 A API fica em `http://localhost:8090`. Ponha a chave de pelo menos um agente no `.env` (`ANTHROPIC_API_KEY`,
