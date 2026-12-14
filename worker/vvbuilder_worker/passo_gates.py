@@ -613,13 +613,18 @@ def prontidao(repo: str, ws_rel: str, env_id: str, port: int, secrets: str, log:
     sem valor, variável que falta, API que não abre conexão). Devolve o relatório só quando há bloqueio; um CLI antigo,
     sem o comando, não muda nada."""
     try:
+        # A saída vai para o log já sem o conector do próprio VVBuilder: no terceiro aceite, o log do passo ainda dizia
+        # "Blocked" por ele, com os gates verdes.
         code, out = steps.run(["node", steps.CLI, "doctor", "--workspace", ws_rel, "--env", env_id, *ambiente_gate.argumentos(os.path.join(repo, ws_rel), port),
-                               "--secrets", secrets], repo, log, timeout=60)
+                               "--secrets", secrets], repo, log, timeout=60, on_line=lambda _linha: [])
     except (OSError, ValueError):
         return ""
+    if out.lstrip().startswith("Workspace "):
+        out = sem_conectores_proprios(out)
+    for linha in out.splitlines():
+        log(linha)
     if code != 2 or not out.lstrip().startswith("Workspace "):
         return ""
-    out = sem_conectores_proprios(out)
     if not re.search(r"^  ✗ ", out, re.M):
         return ""
     return f"Prontidão do ambiente antes dos cenários (vvpost doctor):\n{out.strip()}"
@@ -654,7 +659,13 @@ def sem_conectores_proprios(out: str) -> str:
     for i, linha in enumerate(linhas):
         if linha.startswith("    ") and not linha.startswith("      ") and any(re.match(rf"^\s+\S+ {re.escape(o)}(\s|$)", linha) for o in origens):
             fora.add(i)
-    return "\n".join(l for i, l in enumerate(linhas) if i not in fora)
+    sobra = [l for i, l in enumerate(linhas) if i not in fora]
+    if fora and not any(re.match(r"^  ✗ ", l) for l in sobra):
+        # Sem bloqueio além do conector do próprio VVBuilder: o ambiente pode rodar e o resumo diz isso.
+        sobra = [("✓" + l[1:] if l.startswith("✗ ") else
+                  "Pronto para rodar (sem o conector do próprio VVBuilder)." if l.startswith(("Com bloqueio:", "Blocked:")) else l)
+                 for l in sobra]
+    return "\n".join(sobra)
 
 
 def contract_local(repo: str, ws_rel: str, env_id: str, port: int, values: dict[str, str], log: steps.Log) -> dict:
