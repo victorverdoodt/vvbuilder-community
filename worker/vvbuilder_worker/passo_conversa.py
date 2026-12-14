@@ -138,7 +138,7 @@ def step_conversa(task: dict, log: steps.Log) -> dict:
         code, out = 0, resposta_simulada(texto, modo)
     else:
         with permissao.ligada(bool(task.get("aprovar_ferramentas"))):
-            code, out = steps.run_agent(job["agent"], texto, repo, steps.mcp_server(task, repo, log), log, model=job.get("model"),
+            code, out = steps.run_agent(job["agent"], texto, repo, steps.mcp_server(task, repo, log), log, model=job.get("model"), effort=job.get("esforco"),
                                         externos=steps.mcp_externos(task), limits=task.get("limits"), resume=resume, info=info,
                                         step=steps.tools_step(task, "plan" if modo == "leitura" else "code"),
                                         envelope=steps.envelope_step(task), **({"completo": completo} if resume and completo else {}))

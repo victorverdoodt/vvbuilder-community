@@ -89,7 +89,7 @@ def puro(task: dict, repo: str, log: steps.Log, info: dict) -> tuple[str, str]:
     job = task["job"]
     ambiente = {k: v for k, v in steps.mcp_externos_todos(task).items() if k == "ambiente"}
     log(f"[worker] braço puro: {job['agent']} ({job.get('model') or 'modelo padrão'}) sem a esteira" + ("" if ambiente else ", sem o MCP ambiente"))
-    code, out = steps.run_agent(job["agent"], task["prompt_puro"], repo, None, log, timeout=TIMEOUT_PURO, model=job.get("model"),
+    code, out = steps.run_agent(job["agent"], task["prompt_puro"], repo, None, log, timeout=TIMEOUT_PURO, model=job.get("model"), effort=job.get("esforco"),
                                 externos=ambiente, limits=None, info=info, continuar=False, puro=True)
     if code == -signal.SIGKILL:
         info["tempo_esgotado"] = True
@@ -163,14 +163,14 @@ def step_code(task: dict, log: steps.Log, upload: Callable[[str, str, str], None
                 log(f"[worker] na sessão retomada, só o que é novo: {len(delta) // 1024} KB no lugar de {len(prompt) // 1024} KB")
                 prompt, completo = delta, prompt
         try:
-            code, out = steps.run_agent(job["agent"], prompt, repo, steps.mcp_server(task, repo, log), log, model=job.get("model"), externos=steps.mcp_externos(task), limits=task.get("limits"),
+            code, out = steps.run_agent(job["agent"], prompt, repo, steps.mcp_server(task, repo, log), log, model=job.get("model"), effort=job.get("esforco"), externos=steps.mcp_externos(task), limits=task.get("limits"),
                                   resume=resume, info=info, step=steps.tools_step(task), envelope=steps.envelope_step(task),
                                   **({"completo": completo} if completo else {}))
             if code == -signal.SIGTERM:
                 # O worker só para o agente com SIGKILL (tempo esgotado, cancelamento): SIGTERM veio de dentro, quase sempre
                 # um kill do próprio agente que acertou o grupo dele. O que ele já mudou fica no repositório; roda de novo uma vez.
                 log("[worker] o agente foi interrompido por SIGTERM (não foi o worker); retomando uma vez com o que já mudou")
-                code, out = steps.run_agent(job["agent"], prompt + steps.RETOMADA, repo, steps.mcp_server(task, repo, log), log, model=job.get("model"), externos=steps.mcp_externos(task), limits=task.get("limits"),
+                code, out = steps.run_agent(job["agent"], prompt + steps.RETOMADA, repo, steps.mcp_server(task, repo, log), log, model=job.get("model"), effort=job.get("esforco"), externos=steps.mcp_externos(task), limits=task.get("limits"),
                                       resume=info.get("session") or resume, info=info, step=steps.tools_step(task), envelope=steps.envelope_step(task),
                                       **({"completo": completo + steps.RETOMADA} if completo else {}))
         finally:

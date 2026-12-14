@@ -57,6 +57,7 @@ class Contexto:
     guard: Callable[[], str | None]
     ultimo: list
     max_turns: int
+    effort: str | None = None
 
 
 def claude_code(c: Contexto) -> tuple[int, str, str]:
@@ -68,6 +69,8 @@ def claude_code(c: Contexto) -> tuple[int, str, str]:
         cmd += ["--max-budget-usd", f"{max(c.limits['budget_usd'], 0.01):.2f}"]
     if c.model:
         cmd += ["--model", c.model]
+    if c.effort:
+        cmd += ["--effort", c.effort]
     if c.resume:
         cmd += ["--resume", c.resume]
     if permissao.ativa():  # a conversa que aprova cada ferramenta: o gancho pergunta à pessoa antes do que muda algo
@@ -100,6 +103,8 @@ def codex(c: Contexto) -> tuple[int, str, str]:
            *CODEX_ISOLADO]
     if c.model:
         cmd += ["-m", c.model]
+    if c.effort:  # o Codex vai até xhigh: max vira xhigh
+        cmd += ["-c", f'model_reasoning_effort="{"xhigh" if c.effort == "max" else c.effort}"']
     # O Codex lê só o AGENTS.md; o CLAUDE.md vale quando ele falta (repositórios que só têm o CLAUDE.md).
     cmd += ["-c", 'project_doc_fallback_filenames=["CLAUDE.md"]']
     if c.schema:

@@ -1,0 +1,21 @@
+openbackend 1 escolher_modelo
+
+flow vvbuilder.escolher_modelo "Escolher Modelo" description="Grava a escolha da frente (vale do próximo passo em diante); tudo vazio volta para a regra de modelo." extends=vvbuilder order=262
+  node request "Request" type=request
+    request method=POST url=/api/jobs/{job_id}/override body={"agent":"string","esforco":"string","model":"string"}
+      bodySchema: OverrideInput
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/jobs/{job_id}/override" hash=b6ff6b05716dfc28 operationId=escolher_modelo
+  scenario inexistente "Job que não existe: 404"
+    overrides
+      pathParams job_id="999999"
+      body agent=codex esforco=high
+    assert target=status operator=equals expected=404
+  scenario esforco-invalido "Esforço fora da lista: 400, antes de procurar o job"
+    overrides
+      pathParams job_id="999999"
+      body esforco=turbo
+    assert target=status operator=equals expected=400

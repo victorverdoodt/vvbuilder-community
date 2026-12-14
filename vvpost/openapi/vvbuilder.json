@@ -2164,6 +2164,48 @@
         "title": "Note",
         "type": "object"
       },
+      "OverrideInput": {
+        "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent"
+          },
+          "esforco": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Esforco"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          }
+        },
+        "title": "OverrideInput",
+        "type": "object"
+      },
       "Parte": {
         "examples": [
           {
@@ -10946,6 +10988,54 @@
           }
         },
         "summary": "Listar"
+      }
+    },
+    "/api/jobs/{job_id}/override": {
+      "post": {
+        "description": "Grava a escolha da frente (vale do próximo passo em diante); tudo vazio volta para a regra de modelo.",
+        "operationId": "escolher_modelo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverrideInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Escolher Modelo"
       }
     },
     "/api/jobs/{job_id}/producao": {

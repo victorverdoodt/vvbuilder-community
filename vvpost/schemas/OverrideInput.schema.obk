@@ -1,0 +1,7 @@
+openbackend 1 OverrideInput
+
+schema title=OverrideInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"ffa796705559fac2"}
+  properties
+    agent anyOf=[{"maxLength":60,"type":"string"},{"type":"null"}] title=Agent
+    esforco anyOf=[{"maxLength":10,"type":"string"},{"type":"null"}] title=Esforco
+    model anyOf=[{"maxLength":100,"type":"string"},{"type":"null"}] title=Model

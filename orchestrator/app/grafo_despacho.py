@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 
-from . import budget, cotas, db, limites, parada, esteira, esteira_nova, estimadores, graph, mecanismos, memory, notas_gerente, registro, replicas, roteador, teto_turnos, trem
+from . import budget, cotas, db, limites, parada, esteira, esteira_nova, estimadores, graph, mecanismos, memory, notas_gerente, override, registro, replicas, roteador, teto_turnos, trem
 
 
 MEMORY_STEPS = ("plan", "code", "fix", "critique")
@@ -190,6 +190,8 @@ def extra_do_passo(job: dict, ticket: dict, key: str, step: str, extra: dict, ro
             model = {"model": forte}
     if rota:
         model = {"agent": rota["agent"], "model": rota.get("model"), **({"conta": rota["conta"]} if rota.get("conta") else {})}
+    # A escolha da pessoa nesta frente (o seletor do chat, override.py) vale por cima da regra, menos no Revisor.
+    model = override.aplicar(model, ticket, step, job.get("agent"))
     # Passo de agente: o teto de gasto e o botão de parar decidem se ele sai para a fila (budget.py). Passo que já está
     # na fila ou terminou (o job retomado refaz o nó) não passa de novo pelo teto.
     # A chave de cada mecanismo (mecanismos.py): as regras e, no benchmark, os da rodada.
