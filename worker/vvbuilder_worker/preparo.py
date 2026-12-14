@@ -347,7 +347,14 @@ def declarado_na_principal(task: dict) -> bool:
         data = json.loads(steps.git(["show", f"{ref}:vvbuilder.json"], repo_dir))
     except (RuntimeError, ValueError, KeyError):
         return False
-    return isinstance(data, dict) and bool(data.get("preparar") or data.get("ccache") or data.get("oraculo"))
+    return isinstance(data, dict) and bool(data.get("preparar") or data.get("ccache") or _secao_de_extensao(data))
+
+
+def _secao_de_extensao(data: dict) -> bool:
+    """O vvbuilder.json traz a seção de uma extensão (extensoes.secoes; o oraculo, por exemplo)."""
+    from . import extensoes
+    extensoes.carregar()
+    return any(data.get(k) is not None for k in extensoes.secoes)
 
 
 def steps_workdir(task: dict) -> str:
@@ -363,7 +370,7 @@ def declarado(repo_dir: str) -> bool:
             data = json.load(f)
     except (OSError, ValueError):
         return False
-    return isinstance(data, dict) and bool(data.get("preparar") or data.get("ccache") or data.get("oraculo"))
+    return isinstance(data, dict) and bool(data.get("preparar") or data.get("ccache") or _secao_de_extensao(data))
 
 
 def garantir(task: dict, log: Log) -> dict | None:
@@ -392,7 +399,7 @@ def garantir(task: dict, log: Log) -> dict | None:
             log(f"[preparo] {erro}")
             return {"itens": [], "ccache": False, "erro": erro}
         _conferido[repo] = time.monotonic()
-        if not m.preparar and not m.ccache and not m.oraculo:
+        if not m.preparar and not m.ccache and not m.extras:
             return None
         base = os.path.join(DATA, sub_pronto(repo))
         os.makedirs(os.path.join(DATA, sub_agentes(repo)), exist_ok=True)
@@ -443,7 +450,7 @@ def garantir(task: dict, log: Log) -> dict | None:
         semeia = [i["nome"] for i in m.preparar if i.get("semear") and i["nome"] in prontos]
         return {"itens": prontos, "ccache": m.ccache, **({"semear": semeia} if semeia else {}), **({"ccache_basedir": m.ccache_basedir} if m.ccache_basedir else {}),
                 **({"ccache_debug": True} if m.ccache_debug else {}),
-                **({"oraculo": m.oraculo} if m.oraculo else {})}
+                **({"extras": m.extras} if m.extras else {})}
 
 
 def _sem_esperar(repo: str, fonte: str, item: dict, m, base: str, gen: str, k: str, log: Log,

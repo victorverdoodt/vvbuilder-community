@@ -10,6 +10,7 @@ import unittest
 from unittest import mock
 
 from vvbuilder_worker import adaptadores, agents, mcps, mecanismos, observe, steps
+from vvbuilder_worker import ext_oraculo
 
 REA = {"rea": mcps.CATALOGO["rea"]}
 VVPOST = {"command": "node", "args": ["mcp.js"], "env": {}}
@@ -72,17 +73,17 @@ class SoDeepSeek(unittest.TestCase):
 
     def test_do_projeto_chega_a_ponte(self):
         # A ponte mede do_projeto, e o núcleo nunca tira esse MCP por ocioso.
-        para = mcps.para("deepseek-chat", {"oraculo": mcps.CATALOGO["oraculo"], "rea": mcps.CATALOGO["rea"]})
+        para = mcps.para("deepseek-chat", {"oraculo": ext_oraculo.SERVIDOR, "rea": mcps.CATALOGO["rea"]})
         self.assertTrue(para["oraculo"].get("do_projeto"))
         self.assertNotIn("do_projeto", para.get("rea", {}))
 
     def test_atalho_do_oraculo_so_com_ele(self):
         # DW3, 09/11: com a nota só no fim do prompt, o oráculo passou 59 execuções sem chamada.
-        self.assertIn("recomp(alvo)", mcps.atalhos({"oraculo", "rea"}))
+        self.assertIn("recomp(alvo)", mcps.atalhos({"oraculo", "rea"}, {"oraculo": ext_oraculo.SERVIDOR}))
         self.assertEqual(mcps.atalhos({"rea", "visao"}), "")
-        p, c = mcps.com_notas("P", "C", {"oraculo": {}}, {"oraculo": mcps.CATALOGO["oraculo"]})
-        self.assertTrue(p.startswith(mcps.ATALHOS["oraculo"]) and p.endswith(mcps.CATALOGO["oraculo"]["nota"]))
-        self.assertTrue(c.startswith(mcps.ATALHOS["oraculo"]) and "\n\nC\n\n" in c)
+        p, c = mcps.com_notas("P", "C", {"oraculo": {}}, {"oraculo": ext_oraculo.SERVIDOR})
+        self.assertTrue(p.startswith(ext_oraculo.SERVIDOR["atalho"]) and p.endswith(ext_oraculo.SERVIDOR["nota"]))
+        self.assertTrue(c.startswith(ext_oraculo.SERVIDOR["atalho"]) and "\n\nC\n\n" in c)
         self.assertEqual(mcps.com_notas("P", None, {"rea": {}}, {"rea": {"command": "r"}}), ("P", None))
 
     def test_nota_do_rea_ganha_o_texto_que_um_kit_poe_para_ele(self):

@@ -26,7 +26,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import agent_keys, agente_remoto, ajuste, vagas_conversa, audio, autenticacao, clis, cache_gates, canal, carga, codigo, conexao, disco, drenagem, gateway, limites, login_cli, machine, mcps, notas_gerente, observe, oraculo, passo_conversa, ponte, preparo, repo_vvpost, rodada, sandbox, segredos_vvpost, steps, visao
+from . import agent_keys, agente_remoto, ajuste, vagas_conversa, audio, autenticacao, clis, cache_gates, canal, carga, codigo, conexao, disco, drenagem, ext_oraculo, extensoes, gateway, limites, login_cli, machine, mcps, notas_gerente, observe, oraculo, passo_conversa, ponte, preparo, repo_vvpost, rodada, sandbox, segredos_vvpost, steps, visao
 from .agents import capabilities
 from .util import Cancelled, HttpError, Pausado, TaskLog, arquivo_de_pausa, http_json, onde_falhou, use_cloud, use_job, use_retomada, watch_cancel, watch_pause
 
@@ -143,7 +143,7 @@ def heartbeat_loop(state: dict) -> None:
     while True:
         try:
             with _uso_lock:
-                state["carga"] = {**carga.medir(), **_uso, "cache_gates": dict(cache_gates.totais), "preparo": dict(preparo.totais), "oraculo": oraculo.estado(), "reservado_mb": carga.reservado()[0],
+                state["carga"] = {**carga.medir(), **_uso, "cache_gates": dict(cache_gates.totais), "preparo": dict(preparo.totais), **extensoes.no_estado(), "reservado_mb": carga.reservado()[0],
                                   "disco": disco.estado(), "ajuste": ajuste.estado()}
             if machine.installed():
                 machine.renew_if_needed(lambda path, body: api("POST", path, body))
@@ -266,12 +266,11 @@ def execute(task: dict) -> None:
                 # Antes dos gates, a semente velha (outra geração ficou pronta depois do começo do job) é trocada pela nova.
                 preparo.semear(task, inner["_preparo"], log, antes_dos_gates=step in preparo.PASSOS_GATES,
                                repo_dir=steps.workdir_path(task))
-                # O oráculo do projeto (oraculo.py): de pé antes do passo, e o MCP oraculo entra na lista dele.
-                if step in preparo.PASSOS_AGENTE and oraculo.garantir(task, (inner["_preparo"] or {}).get("oraculo"), log):
-                    inner["_oraculo"] = True
-                    inner["_mcps"] = mcps.do_passo(inner)
+            # As extensões (extensoes.py; o oráculo do projeto, por exemplo) antes do passo: o que ligam muda os MCPs dele.
+            if extensoes.no_antes_do_passo(task, inner, log):
+                inner["_mcps"] = mcps.do_passo(inner)
             # Os MCPs que o núcleo pôs no serviço do projeto (um para N jobs): registrados lá antes do passo.
-            if step in preparo.PASSOS_AGENTE and (no_servico := oraculo.servir(task, (inner.get("_preparo") or {}).get("oraculo"), log)):
+            if step in preparo.PASSOS_AGENTE and (no_servico := oraculo.servir(task, ext_oraculo.config(inner), log)):
                 inner["_servico"] = no_servico
             # Com o contêiner do agente (agente_remoto.py), o kit do problema vem pelo MCP kit (mcps.do_passo).
             if step in preparo.PASSOS_AGENTE and agente_remoto.ligado(task["repo"]["name"]):
@@ -311,14 +310,7 @@ def execute(task: dict) -> None:
                 log(f"[vvpost] a prévia para o VVPost não foi: {e}")
         if step == "gates" and chaves:
             cache_gates.gravar(chaves, result, int(task["job"]["id"]))
-        conta = oraculo.resumo_do_job(int(task["job"]["id"]))
-        if conta is None and inner.get("_oraculo"):
-            # Ligado e sem nenhuma consulta: também vai no resultado, para o painel e o jobs.csv contarem os passos que o ignoraram.
-            conta = {"ghidra": 0, "rodar": 0, "segundos": 0.0}
-        if conta and isinstance(result, dict):
-            log(f"[oraculo] neste passo: {conta['ghidra']} consulta(s) ao Ghidra, {conta.get('recomp', 0)} ao C da recomp e "
-                f"{conta['rodar']} ao jogo, {conta['segundos']:g} s no oráculo")
-            result = {**result, "oraculo": conta}
+        result = extensoes.no_depois_do_passo(task, inner, result, log)
         avisos += anexos_do_canal(task, log, antes=False)
         if avisos and isinstance(result, dict):
             result = {**result, "avisos": [*(result.get("avisos") or []), *avisos]}
@@ -526,7 +518,7 @@ def _drenou() -> None:
     with _uso_lock:
         passos = _uso["passos"]
     try:
-        oraculo.recolher(rodando=passos > 0, drenando=drenagem.ativa())
+        extensoes.no_recolher(rodando=passos > 0, drenando=drenagem.ativa())
     except Exception as e:
         service_log(f"oráculo: recolher falhou: {e}")
     if drenagem.marcar_pronto(passos):

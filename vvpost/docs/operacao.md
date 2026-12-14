@@ -410,6 +410,16 @@ No worker, o par é `vvbuilder_worker/extensoes.py`: `ext_vvcloud.py` registra o
 `app_play` e `docs` (com `release.py`, `docs_site.py`, `mobile_release.py`, `passo_play.py` e `play.py`), e o despacho
 de `steps.py` cai neles depois dos passos do motor. Sem a extensão, esses passos são desconhecidos.
 
+O mesmo registro recebe o que uma ferramenta ou um kit acrescenta ao worker: um servidor MCP (`catalogo`, com `atalho`
+para a linha no começo do prompt e `repassar` para as variáveis que ele lê), uma seção do `vvbuilder.json` (`secoes`,
+que a valida; o valor chega ao passo em `extras` do preparo), uma rota do portão `/<prefixo>/<token do job>/...`
+(`rotas`, com a variável do sandbox em `ambiente`) e os ganchos do passo (`antes_do_passo`, `mcps_do_passo`,
+`depois_do_passo`, `ao_esquecer`, `ao_recolher`, `estados`). O oráculo de projeto é a primeira a usá-los
+(`ext_oraculo.py`): o motor não chama mais o `oraculo.py`, só o serviço do projeto ainda mora nele. Um kit da imagem
+traz o código dele declarando no `kit.json` `"extensao": {"python": "python", "modulo": "vvbuilder_kit_x"}`: o worker
+põe `/opt/vvbuilder-kits/<id>/python` no caminho e importa o módulo uma vez. O kit cuja extensão não abre fica de
+fora, com o aviso no log, e o worker segue.
+
 O vvbuilder-community é a base deste repositório, ligado por merge: o que é comum (o motor, os testes dele, a
 documentação) muda lá primeiro e chega aqui por `scripts/community-puxar.sh`, que faz o merge do `community/main` e
 devolve para `community/` o que lá fica na raiz (licença, `VERSION`, CI). O caminho de volta é `scripts/community.sh
