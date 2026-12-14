@@ -225,7 +225,7 @@ def mcp_externos(task: dict) -> dict[str, dict]:
     que o run_agent faz. O VVBUILDER_MCPS é do worker: o sandbox recebe a lista já resolvida (prepare_for_sandbox)."""
     todos = task["_mcps"] if "_mcps" in task else mcps.do_passo(task)
     if not mecanismos.ligado(task, "investigacao"):
-        # O oráculo do projeto (ext_oraculo.py) vale fora do modo de investigação: só responde com o projeto, na máquina.
+        # O servidor do projeto (o oráculo da ferramenta re, "todos") vale fora do modo de investigação: só responde com o projeto, na máquina.
         return {n: s for n, s in todos.items() if s.get("todos")}
     return todos
 

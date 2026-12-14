@@ -1,7 +1,6 @@
 """O que uma extensão acrescenta ao worker, sem que o motor a importe (o par de app/extensoes.py no orquestrador).
 
-Há dois tipos. As de dentro (DE_DENTRO): o oráculo de projeto (ext_oraculo.py) e a do VVCloud (ext_vvcloud.py),
-importadas quando estão na imagem. A de um kit
+Há dois tipos. As de dentro (DE_DENTRO): a do VVCloud (ext_vvcloud.py), importada quando está na imagem. A de um kit
 (kits.py): o kit que traz código do worker (uma ferramenta como a de engenharia reversa, por exemplo) declara o pacote
 no kit.json, e a imagem com o kit o guarda em /opt/vvbuilder-kits/<id>/<python>:
 
@@ -37,7 +36,7 @@ import sys
 import threading
 from typing import Any, Callable
 
-DE_DENTRO = ("vvbuilder_worker.ext_oraculo", "vvbuilder_worker.ext_vvcloud")
+DE_DENTRO = ("vvbuilder_worker.ext_vvcloud",)
 
 Log = Callable[[str], None]
 passos: dict[str, Callable[[dict, Log], Any]] = {}

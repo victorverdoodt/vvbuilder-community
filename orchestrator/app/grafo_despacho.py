@@ -274,7 +274,7 @@ def extra_do_passo(job: dict, ticket: dict, key: str, step: str, extra: dict, ro
         from . import fatos
         extra = fatos.com_fatos(job, ticket, key, extra)
     if step in ("plan", "code", "fix") and esteira_nova.ligada(ticket, "explorador"):
-        # Esteira nova explorador: o MCP oraculo ganha a ferramenta explorar (worker oraculo_explorar.py), e o portão
+        # Esteira nova explorador: o MCP oraculo ganha a ferramenta explorar (o emulador do kit de PS1, que estende a ferramenta re), e o portão
         # só deixa este job chegar à rota dela.
         extra["explorador"] = True
     if esteira_nova.ligada(ticket, "regulador"):

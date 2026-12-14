@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from vvbuilder_worker import manifest, preparo, sandbox
+from vvbuilder_worker import extensoes, manifest, preparo, sandbox
 
 ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
 
@@ -141,7 +141,10 @@ class Preparo(unittest.TestCase):
             json.dump({**VVB, "oraculo": {"ghidra": {"projeto": ""}}}, f)
         sh(self.src, "commit", "-qam", "ruim")
         sh(self.src, "push", "-q", os.path.join(self.data, "repos", "dw3.git"), "main")
-        with self.rodar():
+        # A seção é de uma extensão (o oráculo da ferramenta re): a validação dela recusa o bloco.
+        def recusa(_v, arquivo):
+            raise ValueError(f"{arquivo}: oraculo.ghidra.projeto é o nome do projeto do Ghidra")
+        with self.rodar(), mock.patch.dict(extensoes.secoes, {"oraculo": recusa}):
             r = preparo.garantir(self.task, lambda _: None)
         self.assertEqual((r["itens"], r["ccache"]), ([], False))
         self.assertIn("vvbuilder.json da principal não abriu", r["erro"])
