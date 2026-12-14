@@ -64,7 +64,7 @@ def _memoria_kb(pid: int) -> int | None:
 class Ponte:
     """A ponte de uma execução da CLI: escuta numa porta livre até fechar().
 
-    O servidor com "servico" ({"host", "porta", "token"}) não sobe aqui: ele roda no serviço do projeto (oraculo.py,
+    O servidor com "servico" ({"host", "porta", "token"}) não sobe aqui: ele roda no serviço do projeto (servico_projeto.py,
     um para N jobs) e a CLI recebe o cliente apontado para lá. O mesmo Ponte, sem servidores e numa porta fixa, é o
     anfitrião do serviço: o worker registra o token de cada job com os servidores dele (registrar)."""
 

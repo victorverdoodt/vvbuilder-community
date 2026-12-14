@@ -1,28 +1,26 @@
-"""O oráculo de projeto, do lado do worker: um serviço de vida longa por projeto, com o Ghidra já analisado e o jogo,
-que os agentes consultam em vez de abrir o Ghidra e o emulador no próprio sandbox.
+"""O serviço do projeto, do lado do worker: um contêiner de vida longa por projeto, nesta máquina, que as extensões usam
+para o que é caro abrir em cada job, e onde ficam os MCPs que o núcleo põe lá (um para N jobs).
 
-O caso é o DW3: cada job de item pesado subia um sandbox de 8 GB para recompilar, abrir o Ghidra e rodar o emulador
-sozinho. Com o oráculo, o Coder fica com o código e os testes, e as perguntas (decompilar a função X, ler a RAM no
-quadro N a partir de um save state, capturar a tela) vão a um contêiner só, por projeto, nesta máquina.
+O caso que o criou é o oráculo do DW3 (ext_oraculo.py): cada job de item pesado subia um sandbox de 8 GB para abrir o
+Ghidra e o emulador sozinho. Com o serviço, as perguntas vão a um contêiner só, por projeto. O motor não sabe o que roda
+lá dentro: cada extensão registra (extensoes.py)
 
-O repositório liga no vvbuilder.json da principal, com o preparo (preparo.py) do Ghidra:
+    servico_config[nome]     (inner) -> a configuração dela para este projeto, ou None (a seção do vvbuilder.json)
+    servico_modulos          os módulos que o servidor (servico_projeto_srv.py) importa, cada um com ROTAS e estado()
+    servico_rotas[rota]      as rotas que o portão repassa, com o que o job precisa ter ("explorador", por exemplo)
+    servico_versao           (config, repo) -> o que, mudando, recria o contêiner (a geração do preparo do Ghidra)
 
-    "oraculo": {"ghidra": {"preparo": "ghidra", "projeto": "DW3", "programa": "SLUS_012.91"},
-                "emulador": {"bios": "SCPH1001.BIN", "iso": "dw3.cue"}}
+O contêiner sobe no primeiro passo de um item do projeto que tem configuração e cai depois de OCIOSO_MIN minutos sem
+pedido, na drenagem ou quando a configuração, a versão ou a imagem mudam. Ele fica numa rede interna só dele e do worker,
+sem rota para fora, com o preparo e a entrada só leitura e o caderno do projeto. Só o worker fala com ele, com a chave
+que gerou ao subi-lo.
 
-O contêiner (oraculo_servico.py, na imagem do worker) sobe no primeiro passo de um item do projeto e cai depois de
-OCIOSO_MIN minutos sem pedido, na drenagem ou quando a configuração, o preparo ou a imagem mudam. Ele fica numa rede
-interna só dele e do worker, sem rota para fora, com o preparo, a ROM e a BIOS só leitura e o caderno do projeto (os
-save states dos itens). Só o worker fala com ele, com a chave que gerou ao subi-lo.
+Os MCPs que o núcleo pôs no serviço (nucleo_mcp.py no orquestrador, que chegam no task em mcp_lugares): servir() o sobe
+também sem extensão (o da máquina, para job fora de projeto), liga-o à rede do job, registra um token do job com os
+servidores, e o agente os abre pela ponte (ponte_mcp.py) direto no serviço.
 
-O mesmo contêiner é o **serviço do projeto** para os MCPs que o núcleo pôs lá (um para N jobs, nucleo_mcp.py no
-orquestrador, que chegam no task em mcp_lugares): servir() o sobe também sem Ghidra (projeto sem oráculo, ou o da
-máquina, para job fora de projeto), liga-o à rede do job, registra um token do job com os servidores, e o agente os
-abre pela ponte (ponte_mcp.py) direto no serviço. Só os MCPs que não leem nada do job (compartilhavel no catálogo).
-
-O sandbox chega pelo portão (gateway.py): o MCP oraculo (oraculo_mcp.py) chama /oraculo/<token do job>/<rota>, o
-portão confere o token, acha o oráculo e o item do job (registrar) e repassa. O item vai pelo worker, nunca pelo
-agente: um job só lê e grava os save states do próprio item.
+O sandbox chega pelo portão (gateway.py), na rota da extensão: o portão confere o token, a extensão chama atender(), que
+acha o serviço e o item do job (registrados em garantir) e repassa. O item vai pelo worker, nunca pelo agente.
 """
 
 from __future__ import annotations
@@ -37,14 +35,14 @@ import threading
 import time
 from typing import Callable
 
-from . import caderno, entrada, preparo
+from . import caderno, entrada, extensoes, preparo
 
 DATA = os.environ.get("WORKER_DATA", "/data")
 MEMORIA = "4g"
 CPUS = "2"
 OCIOSO_MIN = 30.0
 PORTA = 8500
-LIGADO = (os.environ.get("VVBUILDER_ORACULO") or "1") != "0"
+LIGADO = (os.environ.get("VVBUILDER_ORACULO") or "1") != "0"  # o nome de quando só o oráculo o usava
 Log = Callable[[str], None]
 
 _lock = threading.Lock()
@@ -52,10 +50,10 @@ _lock = threading.Lock()
 _ativos: dict[str, dict] = {}
 # job -> (projeto, item)
 _jobs: dict[int, tuple[str, str]] = {}
-# Os jobs cujo projeto liga a esteira nova explorador: só eles chegam à rota /explorar (oraculo_explorar.py).
-_exploradores: set[int] = set()
+# job -> o que o task liga e as rotas pedem (servico_rotas[rota]["exige"]): "explorador", por exemplo.
+_marcas: dict[int, set[str]] = {}
 totais = {"subidas": 0, "pedidos": 0, "erros": 0}
-# job -> {"ghidra", "rodar", "segundos"}: o que o passo pediu, para a linha do fim do passo (resumo_do_job).
+# job -> {rota: pedidos, "segundos"}: o que o passo pediu, para a linha do fim do passo (resumo_do_job).
 _por_job: dict[int, dict] = {}
 
 
@@ -72,13 +70,31 @@ def rede(projeto: str) -> str:
     return nome(projeto)
 
 
+def config(inner: dict) -> dict:
+    """A configuração de cada extensão para o projeto do passo ({nome: config}), só as que têm."""
+    extensoes.carregar()
+    out = {}
+    for nome, ler in extensoes.servico_config.items():
+        c = ler(inner)
+        if c:
+            out[nome] = c
+    return out
+
+
 def versao(config: dict, repo: str) -> str:
-    """O que, mudando, recria o contêiner: a configuração, a geração do preparo do Ghidra e a imagem."""
+    """O que, mudando, recria o contêiner: a configuração, o que as extensões dizem (a geração do preparo) e a imagem."""
     from . import sandbox
-    g = (config.get("ghidra") or {}).get("preparo") or "ghidra"
-    link = os.path.join(DATA, preparo.sub_pronto(repo), g)
-    gen = os.readlink(link) if os.path.islink(link) else ""
-    return hashlib.sha256(json.dumps([config, gen, sandbox.IMAGE], sort_keys=True).encode()).hexdigest()[:16]
+    extra = [f(config, repo) for f in extensoes.servico_versao]
+    return hashlib.sha256(json.dumps([config, extra, sandbox.IMAGE], sort_keys=True).encode()).hexdigest()[:16]
+
+
+def modulos() -> tuple[list[str], list[str]]:
+    """Os módulos do servidor e as pastas que o PYTHONPATH do contêiner precisa para achá-los (as dos kits)."""
+    extensoes.carregar()
+    nomes = [m for m, _ in extensoes.servico_modulos]
+    pastas = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]
+    pastas += [p for _, p in extensoes.servico_modulos if p and p not in pastas]
+    return nomes, pastas
 
 
 def run_args(projeto: str, repo: str, config: dict, chave: str, ver: str, net: str) -> list[str]:
@@ -98,13 +114,15 @@ def run_args(projeto: str, repo: str, config: dict, chave: str, ver: str, net: s
         args += sandbox.monta(preparo.sub_pronto(repo), preparo.SANDBOX_DIR, readonly=True)
     if entrada.pasta_repo(repo):
         args += sandbox.monta(f"entrada/{entrada.nome(repo)}", entrada.SANDBOX_DIR, readonly=True)
-    env = {"ORACULO_CHAVE": chave, "ORACULO_CONFIG": json.dumps(config), "ORACULO_PORTA": str(PORTA), "HOME": "/oraculo/home",
+    nomes, pastas = modulos()
+    env = {"SERVICO_CHAVE": chave, "SERVICO_CONFIG": json.dumps(config), "SERVICO_PORTA": str(PORTA), "HOME": "/oraculo/home",
+           "SERVICO_MODULOS": ",".join(nomes), "PYTHONPATH": ":".join(pastas),
            # O Java lê o user.home do passwd (/home/worker, só leitura), não o HOME: o Ghidra grava a configuração aqui.
            "XDG_CONFIG_HOME": "/oraculo/home/.config", "XDG_CACHE_HOME": "/oraculo/home/.cache",
            "TMPDIR": "/tmp", "VVBUILDER_PREPARO": preparo.SANDBOX_DIR, "VVBUILDER_ENTRADA": entrada.SANDBOX_DIR}
     for k, v in env.items():
         args += ["-e", f"{k}={v}"]
-    return args + [sandbox.IMAGE, "python3", "-P", "-s", "-m", "vvbuilder_worker.oraculo_servico"]
+    return args + [sandbox.IMAGE, "python3", "-P", "-s", "-m", "vvbuilder_worker.servico_projeto_srv"]
 
 
 def _rede(projeto: str, log: Log) -> str:
@@ -146,8 +164,7 @@ def _de_pe(projeto: str, repo: str, config: dict, log: Log) -> dict | None:
             return None
         totais["subidas"] += 1
         atual = _ativos[projeto] = {"nome": n, "chave": chave, "versao": ver, "uso": time.time(), "redes": set()}
-        log(f"[oraculo] {n} no ar (Ghidra: {'sim' if config.get('ghidra') else 'não'}, emulador: "
-            f"{'sim' if config.get('emulador') else 'não'}, C da recomp: {'sim' if config.get('recomp') else 'não'})")
+        log(f"[oraculo] {n} no ar (extensões: {', '.join(sorted(config)) or 'nenhuma'})")
     atual["uso"] = time.time()
     return atual
 
@@ -164,7 +181,7 @@ def garantir(task: dict, config: dict | None, log: Log) -> bool:
         if _de_pe(projeto, task["repo"]["name"], config, log) is None:
             return False
         _jobs[int(task["job"]["id"])] = (projeto, f"item-{_limpo(item)}")
-        (_exploradores.add if task.get("explorador") else _exploradores.discard)(int(task["job"]["id"]))
+        _marcas[int(task["job"]["id"])] = {m for m in ("explorador",) if task.get(m)}
     return True
 
 
@@ -238,7 +255,7 @@ def esquecer(job_id: int) -> None:
     with _lock:
         _jobs.pop(job_id, None)
         _por_job.pop(job_id, None)
-        _exploradores.discard(job_id)
+        _marcas.pop(job_id, None)
 
 
 def resumo_do_job(job_id: int) -> dict | None:
@@ -249,18 +266,21 @@ def resumo_do_job(job_id: int) -> dict | None:
 
 
 def atender(job_id: int, rota: str, corpo: bytes) -> tuple[int, dict]:
-    """O pedido do MCP oraculo, já com o token conferido pelo portão: vai ao oráculo do projeto do job, com o item."""
-    if rota not in ("ghidra", "recomp", "rodar", "explorar", "estado"):
+    """O pedido de uma extensão, já com o token conferido pelo portão: vai ao serviço do projeto do job, com o item."""
+    extensoes.carregar()
+    regra = extensoes.servico_rotas.get(rota) if rota != "estado" else {}
+    if regra is None:
         return 404, {"erro": "rota desconhecida"}
-    if rota == "explorar" and job_id not in _exploradores:
-        return 403, {"erro": "o explorador não está ligado neste projeto (esteira nova explorador)"}
+    exige = regra.get("exige")
+    if exige and exige not in _marcas.get(job_id, set()):
+        return 403, {"erro": regra.get("recusa") or f"a rota {rota} não está ligada neste projeto"}
     with _lock:
         alvo = _jobs.get(job_id)
         ativo = _ativos.get(alvo[0]) if alvo else None
         if ativo:
             ativo["uso"] = time.time()
     if not alvo or not ativo:
-        return 503, {"erro": "o oráculo do projeto não está no ar para este job"}
+        return 503, {"erro": "o serviço do projeto não está no ar para este job"}
     try:
         pedido = json.loads(corpo or b"{}")
     except ValueError:
@@ -279,14 +299,14 @@ def atender(job_id: int, rota: str, corpo: bytes) -> tuple[int, dict]:
         data = json.loads(r.read() or b"{}")
         c.close()
         with _lock:
-            conta = _por_job.setdefault(job_id, {"ghidra": 0, "rodar": 0, "segundos": 0.0})
-            if rota in ("ghidra", "recomp", "rodar", "explorar"):
+            conta = _por_job.setdefault(job_id, {"segundos": 0.0})
+            if rota != "estado":
                 conta[rota] = conta.get(rota, 0) + 1
             conta["segundos"] += time.time() - inicio
-        return r.status, data if isinstance(data, dict) else {"erro": "resposta inválida do oráculo"}
+        return r.status, data if isinstance(data, dict) else {"erro": "resposta inválida do serviço do projeto"}
     except (OSError, http.client.HTTPException, ValueError) as e:
         totais["erros"] += 1
-        return 502, {"erro": f"o oráculo não respondeu: {e}"}
+        return 502, {"erro": f"o serviço do projeto não respondeu: {e}"}
 
 
 def recolher(rodando: bool = True, drenando: bool = False) -> list[str]:
@@ -307,3 +327,10 @@ def recolher(rodando: bool = True, drenando: bool = False) -> list[str]:
 def estado() -> dict:
     with _lock:
         return {**totais, "ativos": len(_ativos)}
+
+
+# O serviço é do motor: o esquecer, o recolher e o estado entram no mesmo registro das extensões (a chave "oraculo" na
+# carga é a de quando só o oráculo o usava, que o painel já lê).
+extensoes.ao_esquecer.append(esquecer)
+extensoes.ao_recolher.append(lambda rodando=True, drenando=False: recolher(rodando=rodando, drenando=drenando))
+extensoes.estados["oraculo"] = estado

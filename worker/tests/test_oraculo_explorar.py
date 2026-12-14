@@ -13,7 +13,8 @@ import unittest
 from unittest import mock
 
 from tests import test_oraculo as base
-from vvbuilder_worker import mcps, oraculo, oraculo_explorar as explorador, oraculo_mcp
+from vvbuilder_worker import mcps, oraculo_explorar as explorador, oraculo_mcp
+from vvbuilder_worker import servico_projeto as oraculo
 
 EMULADOR = r'''#!/usr/bin/env python3
 import re, struct, sys, os
@@ -89,7 +90,7 @@ class PeloPortao(Base):
         with oraculo._lock:
             oraculo._ativos["7"] = {"nome": "127.0.0.1", "chave": "segredo", "versao": "v", "uso": time.time()}
             oraculo._jobs[6262] = ("7", "item-4")
-            (oraculo._exploradores.add if task.get("explorador") else oraculo._exploradores.discard)(6262)
+            oraculo._marcas[6262] = {"explorador"} if task.get("explorador") else set()
         self.addCleanup(oraculo.esquecer, 6262)
 
     def test_so_com_a_flag(self):

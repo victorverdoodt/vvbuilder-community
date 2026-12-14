@@ -1,4 +1,4 @@
-"""O MCP oraculo (stdio): as ferramentas ghidra, recomp e rodar_jogo, que perguntam ao oráculo do projeto (oraculo.py) pelo portão.
+"""O MCP oraculo (stdio): as ferramentas ghidra, recomp e rodar_jogo, que perguntam ao oráculo do projeto (ext_oraculo.py) pelo portão.
 
 Roda dentro do sandbox, iniciado pela CLI do agente (mcps.CATALOGO["oraculo"]). O endereço do portão, com o token do job,
 vem em VVBUILDER_ORACULO_URL. O PNG da captura é gravado dentro da pasta do job (VVBUILDER_VISAO_RAIZ), nunca fora dela.

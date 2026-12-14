@@ -21,6 +21,8 @@ registrou:
     mcps_do_passo                    (task) -> {nome: servidor} postos no passo
     depois_do_passo                  (task, inner, result, log) -> result
     ao_esquecer, ao_recolher, estados   o job saiu; o heartbeat (rodando, drenando); o estado para a carga
+    servico_config, servico_modulos, servico_rotas, servico_versao
+                                     o que a extensão põe no serviço do projeto (servico_projeto.py)
 
 Kit cuja extensão não abre fica de fora, com o aviso no log e em `avisos`; o worker segue sem ele.
 """
@@ -49,6 +51,13 @@ depois_do_passo: list[Callable[[dict, dict, Any, Log], Any]] = []
 ao_esquecer: list[Callable[[int], None]] = []
 ao_recolher: list[Callable[..., Any]] = []
 estados: dict[str, Callable[[], dict]] = {}
+servico_config: dict[str, Callable[[dict], Any]] = {}
+# (módulo, pasta para o PYTHONPATH do contêiner ou None quando está no pacote do worker)
+servico_modulos: list[tuple[str, str | None]] = []
+servico_rotas: dict[str, dict] = {}
+servico_versao: list[Callable[[dict, str], Any]] = []
+# A pasta do pacote do kit que está sendo importado: a extensão dele a passa em servico_modulos.
+importando: str | None = None
 carregadas: list[str] = []
 avisos: list[str] = []
 _tentou = False
@@ -99,6 +108,8 @@ def _importar(pasta_kits: str | None) -> None:
     for kit, caminho, nome in _dos_kits(pasta_kits or kits.PASTA):
         if caminho not in sys.path:
             sys.path.insert(0, caminho)
+        global importando
+        importando = caminho
         try:
             importlib.import_module(nome)
         except Exception as e:  # noqa: BLE001 - um kit quebrado não derruba o worker
@@ -106,6 +117,8 @@ def _importar(pasta_kits: str | None) -> None:
             print(f"[extensoes] kit {kit}: a extensão {nome} não abriu ({e})", flush=True)
         else:
             carregadas.append(nome)
+        finally:
+            importando = None
 
 
 def rotas_do_portao() -> dict:

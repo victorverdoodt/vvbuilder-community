@@ -1,8 +1,9 @@
-"""O oráculo de projeto, do lado de dentro: o serviço de vida longa que responde às perguntas dos agentes.
+"""O oráculo de projeto, do lado de dentro: as rotas que ele põe no serviço do projeto (servico_projeto_srv.py, que
+confere a chave do worker e passa o pedido para ROTAS).
 
-Roda no contêiner do oráculo (oraculo.py sobe e derruba), sem rota para fora, com o projeto do Ghidra já analisado
-(preparo.py), a ROM e a BIOS só leitura e o caderno do projeto. Só o worker fala com ele: cada pedido traz a chave que o
-worker gerou ao subir o contêiner (ORACULO_CHAVE), que os sandboxes não veem.
+Roda no contêiner do serviço (servico_projeto.py sobe e derruba), sem rota para fora, com o projeto do Ghidra já
+analisado (preparo.py), a ROM e a BIOS só leitura e o caderno do projeto. A configuração é a seção oraculo do
+vvbuilder.json, em SERVICO_CONFIG["oraculo"].
 
     POST /ghidra  {"modo": "decompilar|desmontar|xrefs|simbolos", "alvo": "0x80012345 | nome | filtro*", "n": 40,
                    "programa": "CARDGAME.PRO"}  (sem programa: o principal e os overlays que cobrem o endereço)
@@ -11,10 +12,6 @@ worker gerou ao subir o contêiner (ORACULO_CHAVE), que os sandboxes não veem.
                    "tamanho": 64}], "capturar": true, "salvar": "depois.sstate"}
     POST /explorar {"item": "item-28", "state": "menu.sstate", "ler": [...], "sequencias": [{"nome": "...", "passos": [...]}]}
                    (oraculo_explorar.py: entrada -> mudança da RAM e do quadro, contra a rodada sem entrada)
-    GET  /estado
-    POST /mcp/registrar {"token", "servidores": {nome: {"command", "args", "env"}}}  e  POST /mcp/remover {"token"}
-                   os MCPs que o núcleo pôs no serviço (um para N jobs): o worker registra o token de cada job, e o agente
-                   abre o servidor pela ponte nesta máquina, na porta PORTA_MCP (ponte_mcp.py)
 
 O Ghidra roda no analyzeHeadless com o projeto copiado para /oraculo (o original fica só leitura), -readOnly e
 -noanalysis, o script VVOraculo.java. O emulador é um PCSX-Redux sem tela por pedido, a partir do save state do caderno
@@ -25,29 +22,21 @@ volta só nas regiões pedidas (até LER_MAX bytes), o quadro como PNG; o save s
 from __future__ import annotations
 
 import base64
-import hmac
 import json
 import os
 import re
-import select
 import shutil
 import signal
-import socket
 import struct
 import subprocess
-import sys
 import tempfile
 import threading
 import time
 import zlib
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import oraculo_recomp
 
-PORTA = int(os.environ.get("ORACULO_PORTA") or "8500")
-PORTA_MCP = PORTA + 1
-CHAVE = os.environ.get("ORACULO_CHAVE", "")
-CONFIG = json.loads(os.environ.get("ORACULO_CONFIG") or "{}")
+CONFIG = (json.loads(os.environ.get("SERVICO_CONFIG") or "{}") or {}).get("oraculo") or {}
 RAIZ = os.environ.get("ORACULO_RAIZ") or "/oraculo"
 PREPARO = os.environ.get("VVBUILDER_PREPARO") or "/preparo"
 ENTRADA = os.environ.get("VVBUILDER_ENTRADA") or "/entrada"
@@ -70,7 +59,6 @@ _ghidra = threading.Semaphore(int(os.environ.get("ORACULO_GHIDRAS") or "2"))
 _emulador = threading.Semaphore(int(os.environ.get("ORACULO_EMULADORES") or "2"))
 _copia = threading.Lock()
 contagem = {"ghidra": 0, "rodar": 0, "erros": 0, "desde": time.time()}
-ANFITRIAO: dict = {}
 NOME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,80}")
 
 
@@ -392,96 +380,22 @@ def rodar(pedido: dict, desistiu=lambda: False) -> dict:
     return out
 
 
-# ------------------------------------------------------------------ HTTP
-
-class Atendente(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"
-
-    def log_message(self, fmt, *args):  # o log do pedido não leva o corpo
-        print(f"[oraculo] {self.command} {self.path} {args[1] if len(args) > 1 else ''}", flush=True)
-
-    def _json(self, status: int, data: dict) -> None:
-        body = json.dumps(data, ensure_ascii=False).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def _autorizado(self) -> bool:
-        if CHAVE and hmac.compare_digest(self.headers.get("X-Oraculo-Chave") or "", CHAVE):
-            return True
-        self._json(401, {"erro": "chave do oráculo inválida"})
-        return False
-
-    def _largou(self) -> bool:
-        """O cliente fechou a conexão enquanto o pedido rodava (o socket fica legível e não tem nada)."""
-        try:
-            pronto, _, _ = select.select([self.connection], [], [], 0)
-            return bool(pronto) and self.connection.recv(1, socket.MSG_PEEK) == b""
-        except (OSError, ValueError):
-            return True
-
-    def do_GET(self) -> None:
-        if not self._autorizado():
-            return
-        if self.path == "/estado":
-            self._json(200, {"ok": True, "contagem": contagem, "ghidra": bool(CONFIG.get("ghidra")), "recomp": bool(CONFIG.get("recomp")),
-                             "emulador": bool(CONFIG.get("emulador"))})
-        else:
-            self._json(404, {"erro": "rota desconhecida"})
-
-    def do_POST(self) -> None:
-        if not self._autorizado():
-            return
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > 256 * 1024:
-            self._json(413, {"erro": "pedido grande demais"})
-            return
-        try:
-            pedido = json.loads(self.rfile.read(n) or b"{}")
-            if not isinstance(pedido, dict):
-                raise Recusa("o corpo deve ser um objeto JSON")
-            if self.path == "/ghidra":
-                self._json(200, ghidra(pedido))
-            elif self.path == "/recomp":
-                self._json(200, recomp(pedido))
-            elif self.path == "/rodar":
-                self._json(200, rodar(pedido, self._largou))
-            elif self.path == "/mcp/registrar":
-                if not isinstance(pedido.get("servidores"), dict) or not isinstance(pedido.get("token"), str):
-                    raise Recusa("token e servidores")
-                os.makedirs(os.path.join(RAIZ, "mcp"), exist_ok=True)
-                ANFITRIAO["ponte"].registrar(pedido["token"], pedido["servidores"], os.path.join(RAIZ, "mcp"))
-                self._json(200, {"ok": True, "porta": PORTA_MCP})
-            elif self.path == "/mcp/remover":
-                ANFITRIAO["ponte"].remover(str(pedido.get("token") or ""))
-                self._json(200, {"ok": True})
-            elif self.path == "/explorar":
-                from . import oraculo_explorar
-                # O serviço roda como __main__: o explorador usa este módulo (o semáforo do emulador e a contagem).
-                oraculo_explorar.s = sys.modules[__name__]
-                self._json(200, oraculo_explorar.explorar(pedido, self._largou))
-            else:
-                self._json(404, {"erro": "rota desconhecida"})
-        except (Recusa, ValueError, TypeError) as e:
-            self._json(400, {"erro": str(e)})
-        except Exception as e:
-            contagem["erros"] += 1
-            self._json(500, {"erro": str(e)[-2000:]})
+# ------------------------------------------------------------------ rotas do serviço do projeto
 
 
-def main() -> None:
-    if not CHAVE:
-        sys.exit("oraculo: sem ORACULO_CHAVE")
-    os.makedirs(os.path.join(RAIZ, "tmp"), exist_ok=True)
-    from . import ponte_mcp
-    ANFITRIAO["ponte"] = ponte_mcp.Ponte({}, "", RAIZ, lambda linha: print(linha, flush=True), porta=PORTA_MCP)
-    srv = ThreadingHTTPServer(("0.0.0.0", PORTA), Atendente)
-    srv.daemon_threads = True
-    print(f"[oraculo] no ar na porta {PORTA} (ghidra: {bool(CONFIG.get('ghidra'))}, emulador: {bool(CONFIG.get('emulador'))})", flush=True)
-    srv.serve_forever()
+def _explorar(pedido: dict, largou) -> dict:
+    from . import oraculo_explorar
+    return oraculo_explorar.explorar(pedido, largou)
 
 
-if __name__ == "__main__":
-    main()
+ROTAS = {
+    "ghidra": lambda pedido, _largou: ghidra(pedido),
+    "recomp": lambda pedido, _largou: recomp(pedido),
+    "rodar": rodar,
+    "explorar": _explorar,
+}
+
+
+def estado() -> dict:
+    return {"contagem": contagem, "ghidra": bool(CONFIG.get("ghidra")), "recomp": bool(CONFIG.get("recomp")),
+            "emulador": bool(CONFIG.get("emulador"))}
