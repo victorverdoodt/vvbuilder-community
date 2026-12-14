@@ -76,6 +76,15 @@ em `code`, `fixer` em `fix` e `revisor` em `critique`. A rota
 gravada ganha `modo` e `etapa`, e a trilha diz, por exemplo, "fix-1: o roteador escolheu codex com gpt-5 (etapa fix, modo
 cota (janela do plano em 22%))". Vale só no job `auto`: benchmark e projeto com modelo fixo não mudam.
 
+**Esforço por candidato, etapa e nível.** O candidato pode levar o esforço no fim (`cli:modelo@conta#esforço`, com
+`low`, `medium`, `high`, `xhigh` ou `max`), nos níveis, no Revisor, nas etapas e nas regras, inclusive no agente da esteira
+com `cli: auto`. Nas regras do painel, `esforco` dá o padrão por etapa ou por nível
+(`{"roteador": {"esforco": {"plan": "high", "critique": "high", "simples": "low"}}}`): vale o do candidato, depois o da
+etapa, depois o do nível em que o candidato foi achado. O esforço vai ao worker como o da frente (`job.esforco`): o
+`--effort` do Claude Code e o `model_reasoning_effort` do Codex; as outras CLIs ignoram. A trilha diz "o roteador
+escolheu claude-code com claude-sonnet-5-5, esforço high (...)", e o override da frente passa por cima. Assim dá para
+medir, por exemplo, Planner e Revisor num modelo médio com esforço alto contra um modelo forte com esforço baixo.
+
 **Regras: uma lista só para escolher conta e modelo.** `regras` (`orchestrator/app/regras.py`) junta o que antes
 pedia formatos diferentes: cada regra diz quando vale (`quando`), o que usar (`usar`) e como escolher (`como`), e a
 **primeira regra que casa** com o passo põe os candidatos dela antes dos níveis. Uma regra só com `nunca` não escolhe:

@@ -125,7 +125,7 @@ def revisor_roteado(job: dict, coder: dict) -> dict | None:
         return None
     roteador.registrar(job["id"], "critique", rota)
     return {"agent": rota["agent"], "model": rota.get("model"), "same": rota["agent"] == coder.get("agent"), "roteado": True,
-            **({"conta": rota["conta"]} if rota.get("conta") else {})}
+            **{k: rota[k] for k in ("conta", "esforco") if rota.get(k)}}
 
 
 def critique(state: graph.State) -> graph.State:
@@ -242,7 +242,7 @@ def pedido_da_revisao(job: dict, ticket: dict, who: dict, state: graph.State, n:
     if n and anterior.get("arvore"):
         # Da 2ª revisão, com a régua fixa: uma passada sobre o que mudou desde a revisão anterior (a árvore dela).
         quantas = {"passadas": 1, "arvore_anterior": anterior["arvore"]}
-    return {"reviewer": {k: who[k] for k in ("agent", "model", "conta") if who.get(k)},
+    return {"reviewer": {k: who[k] for k in ("agent", "model", "conta", "esforco") if who.get(k)},
             "diff_max": graph.CRITIQUE_DIFF_MAX, **quantas,
             **({"passagem": p} if (p := graph.passagem_text(state)) else {}),
             "verificar_seguranca": graph.REVISOR_VERIFICAR_SEGURANCA,
