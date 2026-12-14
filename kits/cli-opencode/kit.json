@@ -1,0 +1,157 @@
+{
+  "id": "cli-opencode",
+  "nome": "OpenCode",
+  "versao": "1.0.0",
+  "descricao": "A CLI do OpenCode como agente do VVBuilder, com qualquer provedor.",
+  "instalar": {
+    "npm": "opencode-ai",
+    "versao": "1.19.0"
+  },
+  "clis": {
+    "opencode": {
+      "rotulo": "OpenCode",
+      "ordem": 40,
+      "adaptador": "opencode",
+      "binario": "opencode",
+      "chaves": [
+        "ANTHROPIC_API_KEY",
+        "OPENAI_API_KEY",
+        "OPENROUTER_API_KEY",
+        "GOOGLE_GENERATIVE_AI_API_KEY",
+        "DEEPSEEK_API_KEY",
+        "OPENCODE_API_KEY",
+        "NVIDIA_API_KEY"
+      ],
+      "credenciais": [
+        ".local/share/opencode/auth.json",
+        ".local/share/opencode/opencode.db"
+      ],
+      "login": {
+        "pasta": ".local/share/opencode",
+        "variavel": "XDG_DATA_HOME",
+        "raiz": true,
+        "hosts": [
+          "api.githubcopilot.com",
+          "*.githubcopilot.com",
+          "api.github.com",
+          "github.com"
+        ],
+        "entrar": "opencode auth login, e escolha GitHub Copilot"
+      },
+      "autenticacao": [
+        {
+          "id": "login",
+          "rotulo": "Login do OpenCode (GitHub Copilot, ChatGPT ou outro provedor com OAuth)",
+          "forma": "login",
+          "cobranca": "assinatura",
+          "descricao": "O login de opencode auth login. Cada conta tem a pasta de dados dela (XDG_DATA_HOME).",
+          "entrar": "XDG_DATA_HOME={pasta} opencode auth login",
+          "aviso": "A Anthropic proíbe a assinatura do Claude em ferramenta de terceiros: para o Claude, use a CLI do Claude Code."
+        },
+        {
+          "id": "go",
+          "rotulo": "OpenCode Go ou Zen (assinatura do OpenCode)",
+          "forma": "chave",
+          "cobranca": "assinatura",
+          "descricao": "A chave de opencode.ai/auth: modelos abertos com cota da assinatura. Passa pelo portão.",
+          "gerar": "opencode.ai/auth",
+          "segredos": [
+            {
+              "var": "OPENCODE_API_KEY",
+              "rotulo": "Chave"
+            }
+          ],
+          "janelas": [
+            "5h",
+            "7d",
+            "mes"
+          ]
+        },
+        {
+          "id": "deepseek",
+          "rotulo": "Chave da API da DeepSeek",
+          "forma": "chave",
+          "cobranca": "api",
+          "descricao": "Passa pelo portão: o agente nunca vê a chave.",
+          "gerar": "platform.deepseek.com, em API keys",
+          "segredos": [
+            {
+              "var": "DEEPSEEK_API_KEY",
+              "rotulo": "Chave"
+            }
+          ]
+        },
+        {
+          "id": "openrouter",
+          "rotulo": "Chave do OpenRouter",
+          "forma": "chave",
+          "cobranca": "api",
+          "descricao": "Passa pelo portão: o agente nunca vê a chave.",
+          "gerar": "openrouter.ai, em Keys",
+          "segredos": [
+            {
+              "var": "OPENROUTER_API_KEY",
+              "rotulo": "Chave"
+            }
+          ]
+        },
+        {
+          "id": "openai",
+          "rotulo": "Chave da API da OpenAI",
+          "forma": "chave",
+          "cobranca": "api",
+          "descricao": "Passa pelo portão: o agente nunca vê a chave.",
+          "gerar": "platform.openai.com, em API keys",
+          "segredos": [
+            {
+              "var": "OPENAI_API_KEY",
+              "rotulo": "Chave"
+            }
+          ]
+        },
+        {
+          "id": "anthropic",
+          "rotulo": "Chave da API da Anthropic",
+          "forma": "chave",
+          "cobranca": "api",
+          "descricao": "Passa pelo portão: o agente nunca vê a chave.",
+          "gerar": "platform.claude.com, em API keys",
+          "segredos": [
+            {
+              "var": "ANTHROPIC_API_KEY",
+              "rotulo": "Chave"
+            }
+          ]
+        },
+        {
+          "id": "google",
+          "rotulo": "Chave da API do Gemini",
+          "forma": "chave",
+          "cobranca": "api",
+          "descricao": "Passa pelo portão: o agente nunca vê a chave.",
+          "gerar": "aistudio.google.com, em Get API key",
+          "segredos": [
+            {
+              "var": "GOOGLE_GENERATIVE_AI_API_KEY",
+              "rotulo": "Chave"
+            }
+          ]
+        },
+        {
+          "id": "nvidia",
+          "rotulo": "Chave grátis da NVIDIA (build.nvidia.com)",
+          "forma": "chave",
+          "cobranca": "gratis",
+          "descricao": "Passa pelo portão: o agente nunca vê a chave.",
+          "gerar": "build.nvidia.com, em Get API Key",
+          "segredos": [
+            {
+              "var": "NVIDIA_API_KEY",
+              "rotulo": "Chave"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

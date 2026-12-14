@@ -7,7 +7,6 @@ usar (mcps.py), e devolve o código de saída e o texto final do agente.
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import shutil
@@ -17,8 +16,8 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
-from . import acp, agente_parado, agente_remoto, argumento, esquemas, fatos, ferramentas, gateway, guarda, login_cli, mcps, modelos_cli, nota_viva, notas_gerente, observe, passagem, ponte_mcp
-from .util import Cancelled, LimitReached, Pausado, Recusado, cancelled, child_env, pausa_pedida, run, tomar_retomada
+from . import adaptadores, agente_parado, clis, agente_remoto, argumento, fatos, guarda, login_cli, mcps, modelos_cli, nota_viva, notas_gerente, observe, passagem, ponte_mcp
+from .util import Cancelled, LimitReached, Pausado, Recusado, cancelled, pausa_pedida, run, tomar_retomada
 
 HOME = os.path.expanduser("~")
 
@@ -48,27 +47,23 @@ class Agent:
             key, login = None, login_cli.LOGINS[self.id].pasta
         note = f"credencial: {key}" if key else (f"login: ~/{login}" if login else f"cole {' ou '.join(self.keys)} abaixo ou defina no .env")
         # O nome das chaves presentes (nunca o valor): o roteador só manda ao OpenCode um modelo de provedor com chave.
-        cap = {"id": self.id, "label": self.label, "installed": bool(path), "configured": bool(key or login), "version": version, "note": note,
+        cap = {"id": self.id, "label": self.label, "adaptador": clis.adaptador(self.id), "installed": bool(path), "configured": bool(key or login), "version": version, "note": note,
                "keys": [k for k in self.keys if os.environ.get(k) and not login_cli.ligado(self.id)], "login": bool(login),
                **login_cli.capacidade(self.id)}
-        if self.id == "opencode" and path and (models := modelos_cli.opencode_models()):
+        if clis.adaptador(self.id) == "opencode" and path and (models := modelos_cli.opencode_models()):
             cap["models"] = models
         return cap
 
 
-AGENTS: dict[str, Agent] = {
-    "claude-code": Agent("claude-code", "Claude Code", "claude", ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"), (".claude/.credentials.json",)),
-    "codex": Agent("codex", "Codex CLI", "codex", ("OPENAI_API_KEY", "CODEX_API_KEY"), (".codex/auth.json",)),
-    "gemini": Agent("gemini", "Gemini CLI", "gemini", ("GEMINI_API_KEY", "GOOGLE_API_KEY"), (".gemini/oauth_creds.json",)),
-    # OpenCode fala com vários provedores; vale a chave de qualquer um deles, a da assinatura (OPENCODE_API_KEY, Go/Zen) ou o
-    # login de "opencode auth login".
-    "opencode": Agent("opencode", "OpenCode", "opencode", ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY",
-                                                      "DEEPSEEK_API_KEY", "OPENCODE_API_KEY", "NVIDIA_API_KEY"),
-                      (".local/share/opencode/auth.json",)),
-    "simulado": Agent("simulado", "Simulado (demo, sem chave)", None, (), ()),
-}
-# As CLIs que falam ACP, configuradas na máquina (acp.py).
-AGENTS.update(acp.agentes(Agent))
+def _agentes() -> dict[str, Agent]:
+    """Os agentes desta máquina: uma por CLI dos manifestos (os kits e o acp.json, clis.py), na ordem deles, e o simulado."""
+    out = {cid: Agent(cid, m["rotulo"], m["binario"], tuple(m["chaves"]), tuple(m["credenciais"])) for cid, m in clis.todas().items()}
+    simulado = Agent("simulado", "Simulado (demo, sem chave)", None, (), ())
+    antes = [k for k, m in clis.todas().items() if m["ordem"] < 50]
+    return {**{k: out[k] for k in antes}, "simulado": simulado, **{k: v for k, v in out.items() if k not in antes}}
+
+
+AGENTS: dict[str, Agent] = _agentes()
 
 
 def capabilities() -> list[dict]:
@@ -206,7 +201,7 @@ def run_agent(agent_id: str, prompt: str, repo_dir: str, mcp: dict | None, log: 
               model: str | None = None, info: dict | None = None, **kw) -> tuple[int, str]:
     """A execução do agente (_executar); quando a cota do provedor acaba e o modelo tem reserva (RESERVA, do mesmo provedor
     ou família), o passo segue nela uma vez, com o que já mudou, e info["modelo_reserva"] diz a troca."""
-    if agent_id == "opencode":
+    if clis.adaptador(agent_id) == "opencode":
         model = model or os.environ.get("OPENCODE_MODEL") or None
     try:
         return _executar(agent_id, prompt, repo_dir, mcp, log, timeout, model=model, info=info, **kw)
@@ -240,9 +235,9 @@ def _executar(agent_id: str, prompt: str, repo_dir: str, mcp: dict | None, log: 
     segui-lo; as outras CLIs seguem pelo texto do prompt. externos: os MCPs externos que o worker oferece (mcps.configurados);
     entram só os liberados para o modelo desta execução (hoje, só o DeepSeek). completo, quando vem, é o prompt inteiro de um
     prompt que só traz o novo para a sessão retomada (o Fixer com fix_delta): é ele que vai se a sessão não abrir."""
-    if agent_id == "codex":
+    if clis.adaptador(agent_id) == "codex":
         model = model or _codex_model()
-    elif agent_id == "opencode":
+    elif clis.adaptador(agent_id) == "opencode":
         model = model or os.environ.get("OPENCODE_MODEL") or None
     extras = mcps.para(model, externos) if externos else {}
     if extras:
@@ -479,7 +474,6 @@ def _codex_model() -> str | None:
 
 
 # Os arquivos de regras do repositório que o Gemini lê (context.fileName do settings.json).
-GEMINI_CONTEXT_FILES = ["AGENTS.md", "CLAUDE.md", "GEMINI.md"]
 
 MAX_TURNS = 80  # sem limite do orquestrador (orquestrador antigo), como sempre foi
 
@@ -539,108 +533,9 @@ def _cli(agent_id: str, prompt: str, repo_dir: str, log: Callable[[str], None], 
         return teto() or (espiral and espiral()) or agente_parado.parado(ultimo[0])
     # Cada CLI escreve um evento JSON por linha: o log mostra o texto e as ferramentas enquanto o agente trabalha, e o
     # registro fica com os tokens (observe.py).
-    if agent_id == "claude-code":
-        # stream-json: o log mostra o texto e as ferramentas enquanto o agente trabalha, e o fim traz tokens e custo.
-        # O teto do passo vai para a própria CLI: ela para no limite de turnos e de custo e diz qual foi (subtype).
-        cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions",
-               "--max-turns", str(int(limits.get("max_turns") or MAX_TURNS))]
-        if isinstance(limits.get("budget_usd"), (int, float)):
-            cmd += ["--max-budget-usd", f"{max(limits['budget_usd'], 0.01):.2f}"]
-        if model:
-            cmd += ["--model", model]
-        if resume:
-            cmd += ["--resume", resume]
-        if tools := ferramentas.claude_tools(step, bool(servers)):
-            cmd += ["--tools", tools]
-        if schema:
-            # A resposta final vem pela ferramenta StructuredOutput, validada, e o result traz o JSON como texto.
-            cmd += ["--json-schema", json.dumps(schema)]
-        if servers:
-            path = os.path.join(repo_dir, "..", "mcp.claude.json")
-            with open(path, "w") as f:
-                # timeout_s (mcps.py) é do Codex e do Gemini: o Claude Code espera a ferramenta sem teto curto.
-                json.dump({"mcpServers": {n: {k: v for k, v in sv.items() if k != "timeout_s"} for n, sv in servers.items()}}, f)
-            cmd += ["--mcp-config", os.path.abspath(path)]
-        code, tail = rodar(cmd, repo_dir, log, timeout=timeout, prefix="[claude] ", on_line=stream.feed,
-                           stop=lambda: (espiral and espiral()) or agente_parado.parado(ultimo[0]))
-        subtype = (stream.result or {}).get("subtype")
-        if subtype == "error_max_turns":
-            raise LimitReached(f"limite: o Claude Code parou no teto de {limits.get('max_turns') or MAX_TURNS} turnos por execução")
-        if subtype == "error_max_budget_usd":
-            raise LimitReached(f"limite: o Claude Code parou no orçamento que restava (US$ {limits.get('budget_usd'):.2f})")
-        return code, stream.text(), tail
-    if agent_id == "codex":
-        cmd = ["codex", "exec", *(["resume"] if resume else []), "--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check"]
-        if model:
-            cmd += ["-m", model]
-        # O Codex lê só o AGENTS.md; o CLAUDE.md vale quando ele falta (repositórios que só têm o CLAUDE.md).
-        cmd += ["-c", 'project_doc_fallback_filenames=["CLAUDE.md"]']
-        if schema:
-            cmd += ["--output-schema", esquemas.arquivo(schema, repo_dir, step or "resposta")]
-        for name, server in servers.items():
-            # Arrays JSON de strings também são arrays TOML válidos.
-            cmd += ["-c", f"mcp_servers.{name}.command={json.dumps(server['command'])}", "-c", f"mcp_servers.{name}.args={json.dumps(server['args'])}"]
-            if server.get("env"):
-                table = ", ".join(f"{k} = {json.dumps(v)}" for k, v in server["env"].items())
-                cmd += ["-c", f"mcp_servers.{name}.env={{{table}}}"]
-            if server.get("timeout_s"):
-                cmd += ["-c", f"mcp_servers.{name}.tool_timeout_sec={int(server['timeout_s'])}"]
-        # A chave do ambiente dos filhos: dentro do sandbox (ou no modo processo) é o token do job no portão, nunca a real.
-        child = child_env()
-        env = {"CODEX_API_KEY": child.get("CODEX_API_KEY") or child.get("OPENAI_API_KEY", "")}
-        code, tail = rodar(cmd + ([resume] if resume else []) + [prompt], repo_dir, log, env=env, timeout=timeout, prefix="[codex] ",
-                         on_line=stream.feed, stop=guard)
-        return code, stream.text(), tail
-    if agent_id == "gemini":
-        settings_dir = os.path.join(HOME, ".gemini")
-        os.makedirs(settings_dir, exist_ok=True)
-        settings_path = os.path.join(settings_dir, "settings.json")
-        settings = {}
-        if os.path.exists(settings_path):
-            try:
-                settings = json.load(open(settings_path))
-            except ValueError:
-                settings = {}
-        # O Gemini lê o GEMINI.md; os repositórios têm AGENTS.md ou só CLAUDE.md: ele lê os três, nessa ordem.
-        settings.setdefault("context", {})["fileName"] = GEMINI_CONTEXT_FILES
-        # O arquivo fica entre execuções: sai o que uma anterior pôs e esta não usa (outro modelo, sem o VVPost).
-        gemini_servers = settings.setdefault("mcpServers", {})
-        for name in {"vvpost", *mcps.nomes()} - set(servers):
-            gemini_servers.pop(name, None)
-        gemini_servers.update({n: {**{k: v for k, v in sv.items() if k != "timeout_s"},
-                                   **({"timeout": int(sv["timeout_s"]) * 1000} if sv.get("timeout_s") else {})}
-                               for n, sv in servers.items()})
-        with open(settings_path, "w") as f:
-            json.dump(settings, f, indent=2)
-        cmd = ["gemini", "-p", prompt, "--yolo", "--skip-trust", "--output-format", "stream-json", *(["-m", model] if model else []),
-               *(["--resume", resume] if resume else [])]
-        code, tail = rodar(cmd, repo_dir, log, timeout=timeout, prefix="[gemini] ", on_line=stream.feed, stop=guard)
-        return code, stream.text(), tail
-    if agent_id == "opencode":
-        # Configuração só desta execução (OPENCODE_CONFIG), fora do repositório: ferramentas liberadas sem perguntar,
-        # sem atualização automática nem compartilhamento, e o MCP do VVPost (e os externos) como servidor local.
-        config: dict = {"$schema": "https://opencode.ai/config.json", "autoupdate": False, "share": "disabled",
-                        "permission": {"edit": "allow", "bash": "allow", "webfetch": "allow"}}
-        # No sandbox, cada provedor sai pelo portão (gateway.py); sem isso o OpenCode tenta a API direto e o sandbox recusa.
-        if providers := gateway.opencode_providers(os.environ.get("VVBUILDER_GATEWAY_BASE")):
-            config["provider"] = providers
-        if tools := ferramentas.opencode_tools(step):
-            config["tools"] = tools
-        if servers:
-            config["mcp"] = {name: {"type": "local", "command": [server["command"], *server["args"]], "environment": server.get("env") or {}, "enabled": True}
-                             for name, server in servers.items()}
-        path = os.path.abspath(os.path.join(repo_dir, "..", "opencode.vvbuilder.json"))
-        with open(path, "w") as f:
-            json.dump(config, f)
-        cmd = ["opencode", "run", "--auto", "--format", "json"]
-        if model:
-            cmd += ["--model", model]
-        if resume:
-            cmd += ["--session", resume]
-        code, tail = rodar(cmd + [prompt], repo_dir, log, env={"OPENCODE_CONFIG": path}, timeout=timeout, prefix="[opencode] ", on_line=stream.feed, stop=guard)
-        return code, stream.text(), tail
-    if agent_id.startswith(acp.PREFIXO):
-        code, tail = rodar(acp.comando(agent_id, prompt, repo_dir, model, resume, servers), repo_dir, log, timeout=timeout, prefix=f"[{agent_id}] ",
-                           on_line=stream.feed, stop=guard)
-        return code, stream.text(), tail
-    raise ValueError(f"Agente desconhecido: {agent_id}")
+    adaptador = clis.adaptador(agent_id)
+    if adaptador not in adaptadores.ADAPTADORES:
+        raise ValueError(f"Agente desconhecido: {agent_id}")
+    return adaptadores.ADAPTADORES[adaptador](adaptadores.Contexto(
+        agent_id, clis.binario(agent_id), prompt, repo_dir, log, timeout, model, stream, limits, resume, step, espiral, schema, servers,
+        rodar, guard, ultimo, MAX_TURNS))

@@ -1,8 +1,9 @@
 openbackend 1 Heartbeat
 
-schema required=["name"] title=Heartbeat type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"0b37499169a0a80d"}
+schema required=["name"] title=Heartbeat type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"5cb8ebea70af6c06"}
   properties
     arch anyOf=[{"type":"string"},{"type":"null"}] title=Arch
+    autenticacao additionalProperties={"additionalProperties":true,"type":"object"} default={} title=Autenticacao type=object
     boot anyOf=[{"type":"string"},{"type":"null"}] title=Boot
     capabilities default=[] items={"additionalProperties":true,"type":"object"} title=Capabilities type=array
     carga anyOf=[{"additionalProperties":true,"type":"object"},{"type":"null"}] title=Carga

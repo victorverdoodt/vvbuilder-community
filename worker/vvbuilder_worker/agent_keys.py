@@ -45,10 +45,24 @@ def separar(nome: str) -> tuple[str, str | None]:
     return var, (escopo if arroba else None)
 
 
+def _das_formas() -> set[str]:
+    """Os segredos que as formas de entrar das CLIs desta máquina declaram (autenticacao.py): só com o escopo de uma conta."""
+    try:
+        from . import autenticacao, clis
+        return autenticacao.segredos_declarados(clis.todas())
+    except Exception:  # noqa: BLE001 - sem os manifestos, só as de VARS
+        return set()
+
+
 def valido(nome: str) -> bool:
+    """Uma variável de VARS, sozinha ou com escopo; ou o segredo de uma forma de entrar (Bedrock, Vertex...) com o escopo
+    de uma conta. Nunca outra variável sem escopo: o painel não põe PATH nem nada no ambiente do worker."""
     var, escopo = separar(nome)
-    return var in VARS and (escopo is None or (var != "OPENCODE_MODEL" and bool(re.fullmatch(
-        r"[a-z0-9][a-z0-9._-]{0,39}|cliente:[a-z][a-z0-9-]{0,40}", escopo))))
+    if escopo is not None and not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,39}|cliente:[a-z][a-z0-9-]{0,40}", escopo):
+        return False
+    if var in VARS:
+        return escopo is None or var != "OPENCODE_MODEL"
+    return escopo is not None and not escopo.startswith("cliente:") and var in _das_formas()
 
 
 def chave(var: str, conta: str | None = None, cliente: str | None = None, so_propria: bool = False) -> str | None:
@@ -61,6 +75,11 @@ def chave(var: str, conta: str | None = None, cliente: str | None = None, so_pro
     if cliente and so_propria:
         return None
     return os.environ.get(var) or None
+
+
+def da_conta(var: str, conta: str | None) -> str | None:
+    """Só a chave da conta ("VAR@conta"), sem cair na sem escopo: a forma direta de uma conta usa a credencial dela."""
+    return _escopadas.get(f"{var}@{conta}") if conta else None
 
 
 def escopadas() -> list[str]:

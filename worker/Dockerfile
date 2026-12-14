@@ -52,7 +52,8 @@ RUN apt-get update \
 
 # O opencode-ai baixa o binário de cada variante da arquitetura (com e sem AVX2, ~180 MB cada) e o postinstall liga o
 # escolhido em bin/opencode.exe (link físico): as cópias em node_modules/opencode-* saem depois dele.
-# CLIs de agente que o painel oferece. As credenciais vêm do .env (ou de um login montado em
+# CLIs de agente que o painel oferece (os binários dos kits kits/cli-*, que a imagem já traz montados; as versões aqui
+# andam com as dos Dockerfiles dos kits). As credenciais vêm do .env (ou de um login montado em
 # /home/worker/.claude, .codex, .gemini, .local/share/opencode) e nunca saem deste contêiner.
 ARG CLAUDE_CODE_VERSION=2.1.311
 ARG CODEX_VERSION=0.164.0
@@ -133,6 +134,13 @@ assert t.download(['python','typescript','tsx','javascript','csharp','go','java'
  && chmod -R a+rX /opt/codigo
 
 COPY worker/vvbuilder_worker /opt/vvbuilder/vvbuilder_worker
+# As CLIs de agente são plugins (worker/vvbuilder_worker/clis.py): o manifesto de cada uma vem do kit dela, kits/cli-*.
+# As quatro instaladas acima já vêm montadas; o Copilot e as outras entram pelo kit (o binário vem com ele).
+COPY kits/cli-claude-code/kit.json /opt/vvbuilder-kits/cli-claude-code/kit.json
+COPY kits/cli-codex/kit.json /opt/vvbuilder-kits/cli-codex/kit.json
+COPY kits/cli-gemini/kit.json /opt/vvbuilder-kits/cli-gemini/kit.json
+COPY kits/cli-opencode/kit.json /opt/vvbuilder-kits/cli-opencode/kit.json
+COPY kits/cli-copilot/kit.json /opt/vvbuilder-kits/cli-copilot/kit.json
 COPY samples /opt/vvbuilder/samples
 
 RUN mkdir -p /data && chown worker:worker /data

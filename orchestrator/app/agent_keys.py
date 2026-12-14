@@ -41,9 +41,13 @@ def separar(nome: str) -> tuple[str, str | None]:
 
 
 def valido(nome: str) -> bool:
-    """Uma variável de VARS, sozinha ou com um escopo de conta ou de cliente. O modelo do OpenCode não tem escopo."""
+    """Uma variável de VARS, sozinha ou com um escopo de conta ou de cliente (o modelo do OpenCode não tem escopo); ou o
+    segredo de uma forma de entrar das CLIs (Bedrock, Vertex, gateway..., autenticacao.py) com o escopo de uma conta."""
     var, escopo = separar(nome)
-    return var in VARS and (escopo is None or (var != "OPENCODE_MODEL" and bool(ESCOPO.match(escopo))))
+    if var in VARS:
+        return escopo is None or (var != "OPENCODE_MODEL" and bool(ESCOPO.match(escopo)))
+    from . import autenticacao
+    return escopo is not None and not escopo.startswith("cliente:") and bool(ESCOPO.match(escopo)) and var in autenticacao.segredos_declarados()
 
 
 def escopos() -> dict:
@@ -124,7 +128,9 @@ def valid_envelope(e: object) -> bool:
 
 @router.get("/api/agent-keys")
 def list_keys():
-    return {"vars": list(VARS), "workers": recipients(), "escopos": escopos(),
+    from . import autenticacao
+    # vars_das_formas: os segredos das formas de entrar (só com o escopo de uma conta), para o painel oferecer.
+    return {"vars": list(VARS), "vars_das_formas": sorted(autenticacao.segredos_declarados() - set(VARS)), "workers": recipients(), "escopos": escopos(),
             "keys": db.q("SELECT worker, var, set_at, repassada_de FROM agent_keys ORDER BY var, worker")}
 
 

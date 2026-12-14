@@ -519,10 +519,13 @@ class OpenCodeStream(CliStream):
 
 
 def stream_for(agent_id: str, model: str | None = None) -> ClaudeStream | CliStream | None:
-    if agent_id == "claude-code":
+    """O leitor da saída pelo adaptador da CLI (clis.py); sem manifesto, pelo id (o adaptador de mesmo nome)."""
+    from . import clis
+    adaptador = clis.adaptador(agent_id) or ("acp" if agent_id.startswith("acp-") else agent_id)
+    if adaptador == "claude-code":
         return ClaudeStream()
-    if agent_id.startswith("acp-"):
+    if adaptador == "acp":
         from .acp import AcpStream
         return AcpStream(model)
-    cls = {"codex": CodexStream, "gemini": GeminiStream, "opencode": OpenCodeStream}.get(agent_id)
+    cls = {"codex": CodexStream, "gemini": GeminiStream, "opencode": OpenCodeStream}.get(adaptador)
     return cls(model) if cls else None

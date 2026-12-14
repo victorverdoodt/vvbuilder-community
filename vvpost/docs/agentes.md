@@ -78,7 +78,7 @@ Vale só no worker da sua máquina, com a sua assinatura. Nunca ligue num worker
 | `claude-code` | `claude`, depois `/login` | `.claude` | Pode, com o binário oficial (no macOS o login fica no Keychain e não chega ao contêiner: use o worker no modo processo) |
 | `codex` | `codex login --device-auth` | `.codex` | Pode, na CLI oficial |
 | `gemini` | `gemini`, depois Login with Google | `.gemini` | Pode, só na CLI oficial. O Google suspende contas que usam o token fora dela, e o painel avisa |
-| `acp-copilot` | `copilot login --device-code` (ou o token do `gh`) | `.copilot` | Pode. O Copilot CLI entra como agente ACP sem o `acp.json` quando está instalado ou no login |
+| `acp-copilot` | `copilot login --device-code` (ou o token do `gh`) | `.copilot` | Pode. O Copilot CLI entra como agente ACP pelo kit `cli-copilot` |
 | `opencode` | `opencode auth login`, depois GitHub Copilot | `.local/share/opencode` | Só com o provedor GitHub Copilot (parceria do GitHub). Claude pelo OpenCode só com a chave da API: o roteador recusa o login |
 
 No `.env` da máquina:
@@ -96,6 +96,55 @@ chaves passa pelo portão como as outras chaves: na sua máquina, prefira o logi
 O arquivo de regras do repositório chega a todas: o Claude Code lê o `CLAUDE.md` (que costuma importar o `AGENTS.md`),
 o Codex lê o `AGENTS.md` e, sem ele, o `CLAUDE.md` (`project_doc_fallback_filenames`), o Gemini lê `AGENTS.md`,
 `CLAUDE.md` e `GEMINI.md` (`context.fileName`) e o OpenCode lê os dois.
+
+### As CLIs são plugins
+
+O motor não conhece CLI nenhuma pelo nome: conhece os **adaptadores**, o protocolo de cada família
+(`worker/vvbuilder_worker/adaptadores.py`: `claude-code`, `codex`, `gemini`, `opencode` e `acp`). Cada CLI é um
+manifesto, que vem de um [kit](#kits) em `"clis"` (`worker/vvbuilder_worker/clis.py`). As de sempre são os kits
+`kits/cli-claude-code`, `kits/cli-codex`, `kits/cli-gemini`, `kits/cli-opencode` e `kits/cli-copilot` do repositório; a
+imagem do worker já traz os quatro primeiros com o binário, e o Copilot entra montando o kit dele (o Dockerfile do kit
+instala o binário). Uma CLI nova é um kit novo, sem mudar o motor:
+
+```json
+{"id": "cli-glm", "nome": "Claude Code com GLM", "clis": {"claude-glm": {
+  "rotulo": "Claude Code com GLM", "ordem": 70, "adaptador": "claude-code", "binario": "claude",
+  "chaves": [], "login": {"pasta": ".claude", "variavel": "CLAUDE_CONFIG_DIR", "entrar": "claude auth login"},
+  "autenticacao": [{"id": "api", "rotulo": "Chave da Z.ai", "forma": "direto", "segredos": ["ANTHROPIC_AUTH_TOKEN"],
+                    "fixos": {"ANTHROPIC_BASE_URL": "https://api.z.ai/api/anthropic"}, "hosts": ["api.z.ai"]}]}}}
+```
+
+`ordem` é a posição na lista (a primeira CLI pronta é o agente padrão), `login.variavel` aponta a CLI para a pasta de
+uma conta (com `"raiz": true` quando a variável é a pasta que contém a de login, como `GEMINI_CLI_HOME` e
+`XDG_DATA_HOME`), e `autenticacao` lista as formas de entrar. O `acp.json` de antes continua valendo.
+
+### Formas de entrar e contas
+
+Cada manifesto lista todas as formas de entrar da CLI, e o painel monta a tela de contas com elas
+(`GET /api/contas/metodos`, do catálogo que os workers mandam no heartbeat):
+
+| CLI | Formas |
+| --- | --- |
+| Claude Code | assinatura (Pro, Max, Ultra, Team, Enterprise), token de 1 ano (`claude setup-token`), Console sem chave, chave da API, gateway LLM, Amazon Bedrock (chave do Bedrock ou usuário IAM), Vertex AI, Microsoft Foundry |
+| Codex CLI | assinatura do ChatGPT, chave da API, provedor compatível com a API da OpenAI (gateway, Azure AI Foundry) |
+| Gemini CLI | login com Google (pessoal ou Code Assist), chave do AI Studio, Vertex AI (chave ou conta de serviço) |
+| GitHub Copilot CLI | assinatura do Copilot, token fine-grained com Copilot Requests, BYOK |
+| OpenCode | login do OpenCode (Copilot, ChatGPT...), OpenCode Go ou Zen, chave da DeepSeek, OpenRouter, OpenAI, Anthropic, Gemini e NVIDIA |
+
+Uma forma é de um de três jeitos:
+
+- **login**: a conta é uma pasta de login na máquina da pessoa (`.vvbuilder/contas/<id>` no HOME), em que ela entra uma
+  vez com o comando que o painel mostra (`CLAUDE_CONFIG_DIR=~/.vvbuilder/contas/trabalho claude auth login`). A conta
+  cadastrada no painel chega ao worker daquela máquina no heartbeat, sem mexer no `.env`.
+- **chave**: o segredo fica no cofre como `VAR@conta` e passa pelo portão; o agente nunca o vê.
+- **direto**: a CLI fala com o provedor sem o portão (a nuvem assina o pedido, ou o gateway é da empresa). Os campos da
+  conta (região, projeto, endereço) ficam no painel; o segredo sai do cofre (`VAR@conta`, só com o escopo de uma conta)
+  para o ambiente da CLI no passo dela, e o sandbox alcança só os hosts da forma. O agente consegue ler esse segredo: o
+  painel avisa. A conta de serviço do Google vira um arquivo só do passo.
+
+`PUT /api/contas` aceita `{"id", "cli", "metodo", "config", "maquina"}`, confere a forma e os campos no catálogo e recusa
+segredo em `config`. `GET /api/contas` diz de cada conta se está pronta e o que falta (`faltam`: entrar na máquina, um
+segredo no cofre ou um campo).
 
 ### Outra CLI pelo ACP
 

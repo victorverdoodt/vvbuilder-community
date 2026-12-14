@@ -1,0 +1,91 @@
+{
+  "id": "cli-codex",
+  "nome": "Codex CLI",
+  "versao": "1.0.0",
+  "descricao": "A CLI do Codex, da OpenAI, como agente do VVBuilder.",
+  "instalar": {
+    "npm": "@openai/codex",
+    "versao": "0.164.0"
+  },
+  "clis": {
+    "codex": {
+      "rotulo": "Codex CLI",
+      "ordem": 20,
+      "adaptador": "codex",
+      "binario": "codex",
+      "chaves": [
+        "OPENAI_API_KEY",
+        "CODEX_API_KEY"
+      ],
+      "credenciais": [
+        ".codex/auth.json"
+      ],
+      "login": {
+        "pasta": ".codex",
+        "variavel": "CODEX_HOME",
+        "hosts": [
+          "api.openai.com",
+          "chatgpt.com",
+          "auth.openai.com",
+          "ab.chatgpt.com"
+        ],
+        "tira": [
+          "OPENAI_API_KEY",
+          "CODEX_API_KEY",
+          "OPENAI_BASE_URL"
+        ],
+        "entrar": "codex login --device-auth"
+      },
+      "autenticacao": [
+        {
+          "id": "chatgpt",
+          "rotulo": "Assinatura ChatGPT (Plus, Pro, Business, Enterprise)",
+          "forma": "login",
+          "cobranca": "assinatura",
+          "descricao": "O login do ChatGPT na CLI oficial. Cada conta tem a pasta dela (CODEX_HOME).",
+          "entrar": "CODEX_HOME={pasta} codex login --device-auth",
+          "janelas": [
+            "primaria",
+            "secundaria"
+          ]
+        },
+        {
+          "id": "api",
+          "rotulo": "Chave da API da OpenAI",
+          "forma": "chave",
+          "cobranca": "api",
+          "descricao": "Cobrança por token na organização da chave. Passa pelo portão: o agente nunca vê a chave.",
+          "gerar": "platform.openai.com, em API keys",
+          "segredos": [
+            {
+              "var": "CODEX_API_KEY",
+              "rotulo": "Chave (sk-...)"
+            }
+          ]
+        },
+        {
+          "id": "compativel",
+          "rotulo": "Provedor compatível com a API da OpenAI (gateway, Azure AI Foundry, LiteLLM)",
+          "forma": "direto",
+          "cobranca": "api",
+          "descricao": "A CLI fala com outro endereço no formato da API da OpenAI.",
+          "segredos": [
+            {
+              "var": "OPENAI_API_KEY",
+              "rotulo": "Chave do provedor"
+            }
+          ],
+          "campos": [
+            {
+              "var": "OPENAI_BASE_URL",
+              "rotulo": "Endereço (até /v1)",
+              "exemplo": "https://meu-recurso.openai.azure.com/openai/v1"
+            }
+          ],
+          "host_de": "OPENAI_BASE_URL",
+          "aviso": "A chave entra no ambiente da CLI: o agente consegue lê-la."
+        }
+      ]
+    }
+  }
+}

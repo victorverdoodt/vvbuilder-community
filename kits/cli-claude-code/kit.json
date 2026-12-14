@@ -1,0 +1,256 @@
+{
+  "id": "cli-claude-code",
+  "nome": "Claude Code",
+  "versao": "1.0.0",
+  "descricao": "A CLI do Claude Code, da Anthropic, como agente do VVBuilder.",
+  "instalar": {
+    "npm": "@anthropic-ai/claude-code",
+    "versao": "2.1.311"
+  },
+  "clis": {
+    "claude-code": {
+      "rotulo": "Claude Code",
+      "ordem": 10,
+      "adaptador": "claude-code",
+      "binario": "claude",
+      "chaves": [
+        "ANTHROPIC_API_KEY",
+        "CLAUDE_CODE_OAUTH_TOKEN"
+      ],
+      "credenciais": [
+        ".claude/.credentials.json"
+      ],
+      "login": {
+        "pasta": ".claude",
+        "variavel": "CLAUDE_CONFIG_DIR",
+        "hosts": [
+          "api.anthropic.com",
+          "console.anthropic.com",
+          "platform.claude.com",
+          "claude.ai",
+          "statsig.anthropic.com"
+        ],
+        "tira": [
+          "ANTHROPIC_API_KEY",
+          "CLAUDE_CODE_OAUTH_TOKEN",
+          "ANTHROPIC_AUTH_TOKEN",
+          "ANTHROPIC_BASE_URL"
+        ],
+        "entrar": "claude, e depois /login"
+      },
+      "autenticacao": [
+        {
+          "id": "assinatura",
+          "rotulo": "Assinatura Claude (Pro, Max, Ultra, Team, Enterprise)",
+          "forma": "login",
+          "cobranca": "assinatura",
+          "descricao": "O login de claude.ai na CLI oficial. Cada conta tem a pasta dela (CLAUDE_CONFIG_DIR): pessoal e trabalho lado a lado.",
+          "entrar": "CLAUDE_CONFIG_DIR={pasta} claude auth login",
+          "janelas": [
+            "5h",
+            "7d"
+          ]
+        },
+        {
+          "id": "token-longo",
+          "rotulo": "Token de 1 ano da assinatura (claude setup-token)",
+          "forma": "chave",
+          "cobranca": "assinatura",
+          "descricao": "Um token OAuth que vale um ano, para máquina sem navegador. Usa a mesma assinatura e as mesmas janelas.",
+          "gerar": "claude setup-token (imprime o token uma vez; guarde no cofre do VVPost)",
+          "segredos": [
+            {
+              "var": "CLAUDE_CODE_OAUTH_TOKEN",
+              "rotulo": "Token (sk-ant-oat...)"
+            }
+          ],
+          "janelas": [
+            "5h",
+            "7d"
+          ]
+        },
+        {
+          "id": "console",
+          "rotulo": "Claude Console sem chave (login da organização)",
+          "forma": "login",
+          "cobranca": "api",
+          "descricao": "Entra na organização do Console pelo navegador e cobra pela API, sem criar chave.",
+          "entrar": "CLAUDE_CONFIG_DIR={pasta} claude auth login (escolha Anthropic Console)",
+          "aviso": "O Claude Code guarda este login fora da pasta da conta: só um login de Console sem chave por máquina."
+        },
+        {
+          "id": "api",
+          "rotulo": "Chave da API (Claude Console)",
+          "forma": "chave",
+          "cobranca": "api",
+          "descricao": "Cobrança por token na organização da chave. Passa pelo portão: o agente nunca vê a chave.",
+          "gerar": "platform.claude.com, em Settings, API keys",
+          "segredos": [
+            {
+              "var": "ANTHROPIC_API_KEY",
+              "rotulo": "Chave (sk-ant-api...)"
+            }
+          ]
+        },
+        {
+          "id": "gateway",
+          "rotulo": "Gateway ou proxy LLM (LiteLLM, Portkey, da empresa)",
+          "forma": "direto",
+          "cobranca": "api",
+          "descricao": "A CLI fala com o gateway da empresa, que autentica com um token Bearer.",
+          "segredos": [
+            {
+              "var": "ANTHROPIC_AUTH_TOKEN",
+              "rotulo": "Token do gateway"
+            }
+          ],
+          "campos": [
+            {
+              "var": "ANTHROPIC_BASE_URL",
+              "rotulo": "Endereço do gateway",
+              "exemplo": "https://llm.empresa.com"
+            }
+          ],
+          "host_de": "ANTHROPIC_BASE_URL",
+          "aviso": "O token entra no ambiente da CLI: o agente consegue lê-lo."
+        },
+        {
+          "id": "bedrock",
+          "rotulo": "Amazon Bedrock (chave de API do Bedrock)",
+          "forma": "direto",
+          "cobranca": "nuvem",
+          "descricao": "Os modelos do Claude pela conta AWS, com a chave de API do Bedrock.",
+          "gerar": "Console da AWS, Bedrock, API keys",
+          "segredos": [
+            {
+              "var": "AWS_BEARER_TOKEN_BEDROCK",
+              "rotulo": "Chave de API do Bedrock"
+            }
+          ],
+          "campos": [
+            {
+              "var": "AWS_REGION",
+              "rotulo": "Região",
+              "exemplo": "us-east-1"
+            },
+            {
+              "var": "ANTHROPIC_MODEL",
+              "rotulo": "Modelo ou perfil de inferência",
+              "exemplo": "us.anthropic.claude-sonnet-4-5",
+              "opcional": true
+            }
+          ],
+          "fixos": {
+            "CLAUDE_CODE_USE_BEDROCK": "1"
+          },
+          "hosts": [
+            "bedrock-runtime.*.amazonaws.com",
+            "bedrock.*.amazonaws.com"
+          ],
+          "aviso": "A credencial entra no ambiente da CLI: o agente consegue lê-la. Use uma chave só para isto."
+        },
+        {
+          "id": "bedrock-iam",
+          "rotulo": "Amazon Bedrock (usuário IAM)",
+          "forma": "direto",
+          "cobranca": "nuvem",
+          "descricao": "Os modelos do Claude pela conta AWS, com a chave de acesso de um usuário IAM.",
+          "segredos": [
+            {
+              "var": "AWS_ACCESS_KEY_ID",
+              "rotulo": "Access key ID"
+            },
+            {
+              "var": "AWS_SECRET_ACCESS_KEY",
+              "rotulo": "Secret access key"
+            },
+            {
+              "var": "AWS_SESSION_TOKEN",
+              "rotulo": "Session token",
+              "opcional": true
+            }
+          ],
+          "campos": [
+            {
+              "var": "AWS_REGION",
+              "rotulo": "Região",
+              "exemplo": "us-east-1"
+            }
+          ],
+          "fixos": {
+            "CLAUDE_CODE_USE_BEDROCK": "1"
+          },
+          "hosts": [
+            "bedrock-runtime.*.amazonaws.com",
+            "bedrock.*.amazonaws.com",
+            "sts.amazonaws.com",
+            "sts.*.amazonaws.com"
+          ],
+          "aviso": "A credencial entra no ambiente da CLI: o agente consegue lê-la. Dê ao usuário só a permissão de invocar modelos."
+        },
+        {
+          "id": "vertex",
+          "rotulo": "Google Cloud Vertex AI (conta de serviço)",
+          "forma": "direto",
+          "cobranca": "nuvem",
+          "descricao": "Os modelos do Claude pelo projeto do Google Cloud.",
+          "gerar": "Console do Google Cloud, IAM, Contas de serviço, chave JSON (papel Vertex AI User)",
+          "segredos": [
+            {
+              "var": "GOOGLE_APPLICATION_CREDENTIALS",
+              "rotulo": "JSON da conta de serviço",
+              "arquivo": true
+            }
+          ],
+          "campos": [
+            {
+              "var": "ANTHROPIC_VERTEX_PROJECT_ID",
+              "rotulo": "Projeto",
+              "exemplo": "meu-projeto"
+            },
+            {
+              "var": "CLOUD_ML_REGION",
+              "rotulo": "Região",
+              "exemplo": "global"
+            }
+          ],
+          "fixos": {
+            "CLAUDE_CODE_USE_VERTEX": "1"
+          },
+          "hosts": [
+            "*.googleapis.com",
+            "oauth2.googleapis.com"
+          ],
+          "aviso": "A credencial entra no ambiente da CLI: o agente consegue lê-la."
+        },
+        {
+          "id": "foundry",
+          "rotulo": "Microsoft Foundry (Azure)",
+          "forma": "direto",
+          "cobranca": "nuvem",
+          "descricao": "Os modelos do Claude pelo recurso do Microsoft Foundry.",
+          "segredos": [
+            {
+              "var": "ANTHROPIC_FOUNDRY_API_KEY",
+              "rotulo": "Chave do recurso"
+            }
+          ],
+          "campos": [
+            {
+              "var": "ANTHROPIC_FOUNDRY_RESOURCE",
+              "rotulo": "Nome do recurso",
+              "exemplo": "meu-recurso"
+            }
+          ],
+          "fixos": {
+            "CLAUDE_CODE_USE_FOUNDRY": "1"
+          },
+          "hosts": [
+            "*.services.ai.azure.com"
+          ],
+          "aviso": "A chave entra no ambiente da CLI: o agente consegue lê-la."
+        }
+      ]
+    }
+  }
+}

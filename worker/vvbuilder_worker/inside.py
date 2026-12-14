@@ -22,6 +22,7 @@ def main() -> int:
     # A conta que o roteador escolheu para o passo (login_cli.py): a CLI roda com a pasta dela.
     from . import login_cli
     login_cli.definir_conta(login_cli.conta_da_tarefa(task), login_cli.cliente_da_tarefa(task))
+    login_cli.definir_ambiente(data.get("ambiente_conta"))
 
     def emit(_type: str, **fields) -> None:
         line = json.dumps({"n": nonce, "t": _type, **fields}, ensure_ascii=False)

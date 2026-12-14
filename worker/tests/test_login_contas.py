@@ -11,7 +11,7 @@ from unittest import mock
 
 from vvbuilder_worker import login_cli
 
-CONTAS = "claude-trabalho=claude-code:.vvbuilder/contas/claude-trabalho, codex-2=codex:/srv/codex-2, ruim=gemini:x, X=codex:y"
+CONTAS = "claude-trabalho=claude-code:.vvbuilder/contas/claude-trabalho, codex-2=codex:/srv/codex-2, ruim=simulado:x, X=codex:y"
 
 
 class Contas(unittest.TestCase):
