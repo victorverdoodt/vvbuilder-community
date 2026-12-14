@@ -1,4 +1,5 @@
-"""O ponto de extensão do worker (extensoes.py): um kit da imagem traz o próprio código, e o motor o usa sem importá-lo."""
+"""O ponto de extensão do worker (extensoes.py): os passos registrados, e o kit da imagem que traz o próprio código, que o
+motor usa sem importá-lo."""
 
 import importlib
 import json
@@ -8,7 +9,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from vvbuilder_worker import extensoes, ext_oraculo, gateway, manifest, mcps
+from vvbuilder_worker import extensoes, ext_oraculo, gateway, manifest, mcps, steps
 
 EXTENSAO = '''
 from vvbuilder_worker import extensoes
@@ -38,6 +39,19 @@ extensoes.antes_do_passo.append(antes)
 extensoes.depois_do_passo.append(lambda task, inner, result, log: {**result, "eco": 1})
 extensoes.estados["eco"] = lambda: {"ligado": True}
 '''
+
+
+class Despacho(unittest.TestCase):
+    def tarefa(self, step):
+        return {"step": step, "job": {"id": 1, "agent": "simulado"}, "repo": {}}
+
+    def test_passo_registrado_vai_para_a_extensao(self):
+        with mock.patch.dict(extensoes.passos, {"meu_passo": lambda task, log: {"ok": task["step"]}}):
+            self.assertEqual(steps.dispatch(self.tarefa("meu_passo"), print, lambda *a: None), {"ok": "meu_passo"})
+
+    def test_passo_que_ninguem_registrou_e_desconhecido(self):
+        with self.assertRaisesRegex(ValueError, "passo desconhecido"):
+            steps.dispatch(self.tarefa("nenhum"), print, lambda *a: None)
 
 
 class Kit(unittest.TestCase):
