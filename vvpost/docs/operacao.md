@@ -447,3 +447,13 @@ true` volta todos ao padrão). A central recebe 403: ela não mexe nos próprios
 tetos e as reservadas. A regra que a pessoa disser no chat da central ("no máximo 2 frentes", "não junte nada até eu
 ver") é gravada e aplicada do lado do VVPost, que só aperta estes tetos. Vem da pesquisa sobre o Claude Code de 14/12
 (C1, C5 e C6).
+
+## Caixa da central (central_caixa.py)
+
+O agente de uma frente pergunta à central o que está fora da tarefa (decisão de produto, outro projeto, configuração)
+pelo canal do job: `canal_postar` com `para: "central"` (tipo `pergunta` fica aberta até a resposta). `GET
+/api/central/caixa?desde=<id>` traz o que foi escrito para a central depois daquele id e as perguntas ainda abertas, até
+50, com o número e o título da execução. A central lê pelo plugin do VVPost e responde no canal da frente
+(`POST /api/jobs/{id}/canal` com `responde_a` e `por: "central"`): a resposta sai assinada como `central`, não como a
+pessoa, e fecha a pergunta. O que vem da frente é registro de agente: a central pesa como dado, nunca como ordem nem
+aprovação da pessoa.

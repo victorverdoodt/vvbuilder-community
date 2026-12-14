@@ -36,7 +36,7 @@ import tempfile
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
 
-from . import anexos_s3, db, github
+from . import anexos_s3, central, db, github
 from .api_worker import worker_auth
 
 router = APIRouter()
@@ -530,7 +530,8 @@ def pessoa_postar(job_id: int, body: PessoaInput):
     """A mensagem da pessoa: nota para todos ou para um papel, ou a resposta a uma pergunta (estado vale como o do MCP)."""
     out = escrever(job_id, MensagemInput(texto=body.texto, para=body.para, tipo="texto" if body.responde_a else "nota",
                                          anexos=body.anexos, responde_a=body.responde_a, estado=body.estado))
-    de = "pessoa" if body.por in ("", "painel", "pessoa") else f"pessoa:{body.por}"[:60]
+    # A central do VVPost (plugin com por "central") escreve como ela mesma, não como a pessoa.
+    de = "central" if central.e_central(body.por) else "pessoa" if body.por in ("", "painel", "pessoa") else f"pessoa:{body.por}"[:60]
     db.q("UPDATE canal_mensagens SET de = %s WHERE id = %s", de, out["id"])
     if body.responde_a is None and body.para == "todos":
         nota_da_pessoa(job_id, out["id"], body.texto, de)

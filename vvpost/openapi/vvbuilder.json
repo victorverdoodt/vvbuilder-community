@@ -5958,6 +5958,45 @@
         "summary": "Overview"
       }
     },
+    "/api/central/caixa": {
+      "get": {
+        "operationId": "get_caixa",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "desde",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Desde",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Caixa"
+      }
+    },
     "/api/central/rearmar": {
       "post": {
         "description": "A pessoa rearma o disjuntor: as falhas de antes deixam de contar. A central não rearma o próprio disjuntor.",
