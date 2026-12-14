@@ -1,4 +1,4 @@
-# Worker do execution plane: CLIs de agente + VVPost CLI/MCP + git.
+# Worker do execution plane: VVPost CLI/MCP + git; as CLIs de agente entram por kit (kits/cli-*).
 #   build context: a raiz deste repositório; contextos extras "vvpost" (o core, vvpost-community) e "vvpost-enterprise"
 #   (o módulo Enterprise, para o MCP entrar no tenant com a identidade de serviço).
 # Kit nenhum (PS1, vídeo) entra nesta imagem: são camadas de uma operação específica, montadas por cima dela fora do
@@ -50,24 +50,16 @@ RUN apt-get update \
       unzip xz-utils bzip2 zstd make gcc g++ libc6-dev pkg-config python3 python3-venv \
  && rm -rf /var/lib/apt/lists/*
 
-# O opencode-ai baixa o binário de cada variante da arquitetura (com e sem AVX2, ~180 MB cada) e o postinstall liga o
-# escolhido em bin/opencode.exe (link físico): as cópias em node_modules/opencode-* saem depois dele.
-# CLIs de agente que o painel oferece (os binários dos kits kits/cli-*, que a imagem já traz montados; as versões aqui
-# andam com as dos Dockerfiles dos kits). As credenciais vêm do .env (ou de um login montado em
-# /home/worker/.claude, .codex, .gemini, .local/share/opencode) e nunca saem deste contêiner.
-ARG CLAUDE_CODE_VERSION=2.1.311
-ARG CODEX_VERSION=0.164.0
-ARG GEMINI_CLI_VERSION=0.65.0
-ARG OPENCODE_VERSION=1.19.0
-RUN npm install -g --no-audit --no-fund \
-      @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
-      @openai/codex@${CODEX_VERSION} \
-      @google/gemini-cli@${GEMINI_CLI_VERSION} \
-      opencode-ai@${OPENCODE_VERSION} \
- && opencode --version \
- && rm -rf /usr/local/lib/node_modules/opencode-ai/node_modules/opencode-* \
- && opencode --version \
- && npm cache clean --force && rm -rf /root/.cache /root/.npm /tmp/*
+# As CLIs de agente não vêm nesta imagem: são plugins (worker/vvbuilder_worker/clis.py). Cada uma é um kit (kits/cli-* aqui,
+# ou o kit que um plugin do VVPost traz), com o kit.json dizendo o pacote, a versão, como rodar e as formas de entrar, e
+# um Dockerfile curto que roda o instalador abaixo por cima desta imagem. CLIS monta aqui mesmo os kits deste repositório
+# (ids separados por espaço), para quem sobe do clone sem o VVPost: o docker-compose.local.yml passa os cinco.
+COPY worker/instalar_cli.mjs /opt/vvbuilder/instalar_cli.mjs
+ARG CLIS=""
+COPY kits /tmp/kits
+RUN for k in ${CLIS}; do set -- "$@" "/tmp/kits/$k"; done \
+ && node /opt/vvbuilder/instalar_cli.mjs "$@" \
+ && rm -rf /tmp/kits /root/.cache /root/.npm
 
 # Stacks além do Node para os gates de repositórios com vvbuilder.json: o SDK do .NET e o Postgres
 # (initdb/pg_ctl) para o banco descartável de cada rodada. O Postgres não roda como serviço na imagem. O ripgrep no PATH
@@ -134,13 +126,6 @@ assert t.download(['python','typescript','tsx','javascript','csharp','go','java'
  && chmod -R a+rX /opt/codigo
 
 COPY worker/vvbuilder_worker /opt/vvbuilder/vvbuilder_worker
-# As CLIs de agente são plugins (worker/vvbuilder_worker/clis.py): o manifesto de cada uma vem do kit dela, kits/cli-*.
-# As quatro instaladas acima já vêm montadas; o Copilot e as outras entram pelo kit (o binário vem com ele).
-COPY kits/cli-claude-code/kit.json /opt/vvbuilder-kits/cli-claude-code/kit.json
-COPY kits/cli-codex/kit.json /opt/vvbuilder-kits/cli-codex/kit.json
-COPY kits/cli-gemini/kit.json /opt/vvbuilder-kits/cli-gemini/kit.json
-COPY kits/cli-opencode/kit.json /opt/vvbuilder-kits/cli-opencode/kit.json
-COPY kits/cli-copilot/kit.json /opt/vvbuilder-kits/cli-copilot/kit.json
 COPY samples /opt/vvbuilder/samples
 
 RUN mkdir -p /data && chown worker:worker /data

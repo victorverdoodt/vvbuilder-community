@@ -130,5 +130,27 @@ class ContaDoPainel(unittest.TestCase):
         self.assertTrue(agent_keys.valido("ANTHROPIC_API_KEY"))
 
 
+class KitsDeCliTests(unittest.TestCase):
+    """A imagem base vem sem CLI: cada uma é um kit com o pacote no kit.json e o Dockerfile curto que chama o instalador."""
+
+    RAIZ = os.path.join(os.path.dirname(__file__), "..", "..")
+
+    def test_imagem_base_sem_cli_e_kits_pelo_instalador(self):
+        base = open(os.path.join(self.RAIZ, "worker", "Dockerfile"), encoding="utf-8").read()
+        for pacote in ("@anthropic-ai/claude-code", "@openai/codex", "@google/gemini-cli", "opencode-ai", "@github/copilot"):
+            self.assertNotIn(pacote, base)
+        self.assertIn('ARG CLIS=""', base)
+        kits = sorted(k for k in os.listdir(os.path.join(self.RAIZ, "kits")) if k.startswith("cli-"))
+        self.assertEqual(kits, ["cli-claude-code", "cli-codex", "cli-copilot", "cli-gemini", "cli-opencode"])
+        for k in kits:
+            with self.subTest(kit=k):
+                kit = json.load(open(os.path.join(self.RAIZ, "kits", k, "kit.json"), encoding="utf-8"))
+                self.assertTrue(kit["instalar"]["npm"] and kit["instalar"]["versao"])
+                docker = open(os.path.join(self.RAIZ, "kits", k, "Dockerfile"), encoding="utf-8").read()
+                self.assertIn(f"COPY kits/{k}/kit.json /tmp/kit/kit.json", docker)
+                self.assertIn("node /opt/vvbuilder/instalar_cli.mjs /tmp/kit", docker)
+                self.assertNotIn("npm install", docker)
+
+
 if __name__ == "__main__":
     unittest.main()

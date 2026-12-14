@@ -31,6 +31,9 @@ x-worker-build: &worker-build
   args:
     ENTERPRISE: nao
     ENTERPRISE_MODULE: ""
+    # As CLIs de agente são kits (kits/cli-*): a imagem publicada vem sem nenhuma, e o VVPost monta as dos plugins de CLI
+    # instalados. Aqui, no build do clone, entram as cinco, ou as de VVBUILDER_CLIS.
+    CLIS: ${VVBUILDER_CLIS:-cli-claude-code cli-codex cli-gemini cli-opencode cli-copilot}
   additional_contexts:
     vvpost: ${VVPOST_CORE_DIR:-../vvpost-community}
     # Sem o módulo Enterprise o estágio não lê este contexto: qualquer pasta serve.

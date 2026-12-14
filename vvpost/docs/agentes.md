@@ -102,9 +102,13 @@ o Codex lê o `AGENTS.md` e, sem ele, o `CLAUDE.md` (`project_doc_fallback_filen
 O motor não conhece CLI nenhuma pelo nome: conhece os **adaptadores**, o protocolo de cada família
 (`worker/vvbuilder_worker/adaptadores.py`: `claude-code`, `codex`, `gemini`, `opencode` e `acp`). Cada CLI é um
 manifesto, que vem de um [kit](#kits) em `"clis"` (`worker/vvbuilder_worker/clis.py`). As de sempre são os kits
-`kits/cli-claude-code`, `kits/cli-codex`, `kits/cli-gemini`, `kits/cli-opencode` e `kits/cli-copilot` do repositório; a
-imagem do worker já traz os quatro primeiros com o binário, e o Copilot entra montando o kit dele (o Dockerfile do kit
-instala o binário). Uma CLI nova é um kit novo, sem mudar o motor:
+`kits/cli-claude-code`, `kits/cli-codex`, `kits/cli-gemini`, `kits/cli-opencode` e `kits/cli-copilot` do repositório.
+A imagem publicada do worker vem **sem CLI nenhuma**: cada uma entra montando o kit por cima dela, e o VVPost monta as
+dos plugins de CLI instalados. O pacote npm e a versão ficam só no `kit.json` (`"instalar": {"npm": ..., "versao": ...,
+"limpar": [...]}`), e o instalador vem na imagem (`/opt/vvbuilder/instalar_cli.mjs`), então o Dockerfile de um kit de
+CLI é só `COPY kits/<id>/kit.json /tmp/kit/kit.json` e `RUN node /opt/vvbuilder/instalar_cli.mjs /tmp/kit`. No build
+do clone (`docker compose -f docker-compose.local.yml up -d --build`), `CLIS` monta os cinco na própria imagem
+(`VVBUILDER_CLIS` escolhe outros). Uma CLI nova é um kit novo, sem mudar o motor:
 
 ```json
 {"id": "cli-glm", "nome": "Claude Code com GLM", "clis": {"claude-glm": {

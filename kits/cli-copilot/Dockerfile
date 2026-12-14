@@ -6,11 +6,9 @@ ARG KIT=nao
 
 FROM base AS kit-sim
 USER root
-ARG COPILOT_VERSION=latest
-RUN npm install -g --no-audit --no-fund @github/copilot@${COPILOT_VERSION} \
- && copilot --version \
- && npm cache clean --force && rm -rf /root/.cache /root/.npm /tmp/*
-COPY kits/cli-copilot/kit.json /opt/vvbuilder-kits/cli-copilot/kit.json
+# O pacote e a versão vêm do kit.json (instalar.npm e instalar.versao); o instalador vem na imagem do worker.
+COPY kits/cli-copilot/kit.json /tmp/kit/kit.json
+RUN node /opt/vvbuilder/instalar_cli.mjs /tmp/kit && rm -rf /tmp/kit /root/.cache /root/.npm
 USER worker
 
 FROM base AS kit-nao

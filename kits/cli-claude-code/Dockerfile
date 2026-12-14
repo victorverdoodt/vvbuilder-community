@@ -6,11 +6,9 @@ ARG KIT=nao
 
 FROM base AS kit-sim
 USER root
-ARG CLAUDE_CODE_VERSION=2.1.311
-RUN npm install -g --no-audit --no-fund @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
- && claude --version \
- && npm cache clean --force && rm -rf /root/.cache /root/.npm /tmp/*
-COPY kits/cli-claude-code/kit.json /opt/vvbuilder-kits/cli-claude-code/kit.json
+# O pacote e a versão vêm do kit.json (instalar.npm e instalar.versao); o instalador vem na imagem do worker.
+COPY kits/cli-claude-code/kit.json /tmp/kit/kit.json
+RUN node /opt/vvbuilder/instalar_cli.mjs /tmp/kit && rm -rf /tmp/kit /root/.cache /root/.npm
 USER worker
 
 FROM base AS kit-nao
