@@ -353,7 +353,8 @@ def visao(job: dict, mensagens: bool = True) -> dict:
            "modo": (job["ticket"] or {}).get("modo"), "status": job["status"], "turno_atual": job["current_step"],
            "diff_stat": (job["result"] or {}).get("diff_stat") or "", "criada": job["created_at"], "atualizada": job["updated_at"],
            "automatico": job["agent"] == roteador.AUTO, "virou_job": (job["result"] or {}).get("virou_job"),
-           "aprovar_ferramentas": bool((job["ticket"] or {}).get("aprovar_ferramentas"))}
+           "aprovar_ferramentas": bool((job["ticket"] or {}).get("aprovar_ferramentas")),
+           "override": (job["ticket"] or {}).get("override")}
     if mensagens:
         out["mensagens"] = db.q("SELECT id, turno, autor, texto, por, info, at FROM conversa_mensagens WHERE job_id = %s ORDER BY id", job["id"])
         # O que o agente pediu para usar e espera a pessoa: aprovar ou negar em POST .../permissoes/{id}.

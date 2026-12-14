@@ -156,3 +156,11 @@ e cancelamento não contam); no benchmark, acertou 1, barrada 0,5, não corrigiu
 com modelo fixo entra em todo nível em que o modelo é candidato. Cada resultado perde metade do peso a cada 30 dias; sem
 dado, o primeiro da lista começa na frente (Beta(3, 1) contra Beta(1, 1)); nota = entrega − 0,2 × custo do job ÷ US$ 0,50.
 O contexto diz `trocaria` quando outro candidato passou o primeiro da lista e `explora` no que receberia o piso de 10%.
+
+**Escolha de uma frente só (override).** `POST /api/jobs/{id}/override` com `{ agent?, model?, esforco? }`
+(`orchestrator/app/override.py`) grava em `ticket.override` a CLI, o modelo e o esforço (`low`, `medium`, `high`,
+`xhigh`, `max`) que a pessoa ou a central escolheu no seletor do chat daquela execução ou conversa. Vale por cima das
+regras a partir do próximo passo, só nela, e o evento do job diz a troca; o Revisor (`critique`) segue as regras, para
+revisar com outro olhar. Trocar a CLI sem dizer o modelo usa o padrão dela, e a conta da rota sai. Tudo vazio volta para
+as regras. O esforço vai ao worker no job do passo e vira o `--effort` do Claude Code e o `model_reasoning_effort` do
+Codex (`max` vira `xhigh`); as outras CLIs ignoram.

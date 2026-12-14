@@ -7,6 +7,7 @@ usar (mcps.py), e devolve o código de saída e o texto final do agente.
 
 from __future__ import annotations
 
+import contextvars
 import os
 import re
 import shutil
@@ -198,9 +199,24 @@ RETOMADA_COTA = ("\n\nA execução anterior deste passo parou porque a cota do p
 
 
 def run_agent(agent_id: str, prompt: str, repo_dir: str, mcp: dict | None, log: Callable[[str], None], timeout: float = 1800,
-              model: str | None = None, info: dict | None = None, **kw) -> tuple[int, str]:
+              model: str | None = None, info: dict | None = None, effort: str | None = None, **kw) -> tuple[int, str]:
     """A execução do agente (_executar); quando a cota do provedor acaba e o modelo tem reserva (RESERVA, do mesmo provedor
-    ou família), o passo segue nela uma vez, com o que já mudou, e info["modelo_reserva"] diz a troca."""
+    ou família), o passo segue nela uma vez, com o que já mudou, e info["modelo_reserva"] diz a troca. effort: o esforço
+    escolhido na frente (job.esforco, override.py do orquestrador), que o adaptador passa à CLI que tem esforço."""
+    token = ESFORCO.set(effort)
+    try:
+        return _run_agent(agent_id, prompt, repo_dir, mcp, log, timeout, model, info, **kw)
+    finally:
+        ESFORCO.reset(token)
+
+
+# O esforço do passo em andamento (o --effort do Claude Code, o model_reasoning_effort do Codex): vai até o adaptador
+# sem passar por cada camada do _executar.
+ESFORCO: contextvars.ContextVar[str | None] = contextvars.ContextVar("esforco", default=None)
+
+
+def _run_agent(agent_id: str, prompt: str, repo_dir: str, mcp: dict | None, log: Callable[[str], None], timeout: float,
+               model: str | None, info: dict | None, **kw) -> tuple[int, str]:
     if clis.adaptador(agent_id) == "opencode":
         model = model or os.environ.get("OPENCODE_MODEL") or None
     try:
@@ -538,4 +554,4 @@ def _cli(agent_id: str, prompt: str, repo_dir: str, log: Callable[[str], None], 
         raise ValueError(f"Agente desconhecido: {agent_id}")
     return adaptadores.ADAPTADORES[adaptador](adaptadores.Contexto(
         agent_id, clis.binario(agent_id), prompt, repo_dir, log, timeout, model, stream, limits, resume, step, espiral, schema, servers,
-        rodar, guard, ultimo, MAX_TURNS))
+        rodar, guard, ultimo, MAX_TURNS, ESFORCO.get()))

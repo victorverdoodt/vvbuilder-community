@@ -31,7 +31,7 @@ def step_plan(task: dict, log: steps.Log) -> dict:
         # A ponta da branch do job antes do plano: os commits que o job já tem ficam (o replan depois de um Fixer sem
         # diff não descarta nada), e um commit do Planner sai com o reset.
         ponta = steps.git(["rev-parse", "HEAD"], repo).strip()
-        code, out = steps.run_agent(job["agent"], prompt, repo, steps.mcp_server(task, repo, log), log, model=job.get("model"), externos=steps.mcp_externos(task),
+        code, out = steps.run_agent(job["agent"], prompt, repo, steps.mcp_server(task, repo, log), log, model=job.get("model"), effort=job.get("esforco"), externos=steps.mcp_externos(task),
                               limits=task.get("limits"), step=steps.tools_step(task), envelope=steps.envelope_step(task))
         if code == -signal.SIGKILL and out.strip():
             # O tempo acabou depois das continuações: o plano que saiu até ali segue, com o aviso, em vez de o job morrer.
@@ -58,7 +58,7 @@ def step_analyze(task: dict, log: steps.Log) -> dict:
         result = simulated.analyze(job.get("issue", ""))
     else:
         code, out = steps.run_agent(job["agent"], notas_gerente.com_notas(task["prompt"], task), repo, steps.mcp_server(task, repo, log), log, timeout=1500,
-                              model=job.get("model"), externos=steps.mcp_externos(task), limits=task.get("limits"),
+                              model=job.get("model"), effort=job.get("esforco"), externos=steps.mcp_externos(task), limits=task.get("limits"),
                               step=steps.tools_step(task), envelope=steps.envelope_step(task), schema=esquemas.de("analyze"))
         if code != 0:
             raise RuntimeError(f"O agente saiu com {code} na análise")
