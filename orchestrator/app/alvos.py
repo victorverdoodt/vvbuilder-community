@@ -288,6 +288,8 @@ UM_A_UM: dict[str, Alvo] = {
     "sintetico.py:P_EXPLORAR_MEDE": _e("chamadas reais do explorar do oráculo que mediram o que a tarefa pedia"),
     "sintetico.py:P_EXPLORAR_A_TOA": _e("chamadas reais do explorar em tarefa que não precisava"),
     "sintetico.py:P_MEMORIA_SERVE": _e("provas parecidas reais que trouxeram o teste certo"),
+    "sintetico.py:P_GATE_TURNO_VE": _e("falhas dos gates que os grupos ligados do gancho Stop já tinham pegado (gate_stop)"),
+    "sintetico.py:GATE_TURNO_MAX": _e("espelho de ganchos.TETO_STOP do worker no simulador"),
     "sintetico_clientes.py:VAGAS_GATES_HOJE": _e("vagas de gates do worker (heartbeat)"),
     "sintetico_clientes.py:AGENTES_MAX_HOJE": _e("passos de agente simultâneos na fila (heartbeat)"),
     "sintetico_clientes.py:CPUS": _e("CPUs da máquina (heartbeat)"),
