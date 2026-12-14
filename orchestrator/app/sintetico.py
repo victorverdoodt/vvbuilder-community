@@ -45,10 +45,11 @@ CUSTO_USD = {"plan": {"barato": 0.03, "forte": 0.10}, "code": {"barato": 0.15, "
              "conferir": {"barato": 0.04, "forte": 0.10}, "infra": {"barato": 0.0, "forte": 0.0}, "gates": {"barato": 0.0, "forte": 0.0},
              "dividir": {"barato": 0.06, "forte": 0.15}, "mapa": {"barato": 0.05, "forte": 0.12}, "evidencia": {"barato": 0.02, "forte": 0.05},
              "auditoria": {"barato": 0.05, "forte": 0.30}, "descobrir": {"barato": 0.06, "forte": 0.18},
-             "explorar": {"barato": 0.02, "forte": 0.05}, "memoria": {"barato": 0.01, "forte": 0.03}}
+             "explorar": {"barato": 0.02, "forte": 0.05}, "memoria": {"barato": 0.01, "forte": 0.03},
+             "gate_turno": {"barato": 0.10, "forte": 0.30}}
 DURACAO_MIN = {"plan": 4.0, "code": 10.0, "fix": 8.0, "critique": 4.0, "medir": 4.0, "replanejar": 4.0, "conferir": 3.0,
                "infra": 3.0, "dividir": 4.0, "gates_fixo": 2.0, "mapa": 6.0, "evidencia": 2.0, "auditoria": 5.0, "descobrir": 5.0,
-               "explorar": 3.0, "memoria": 1.0}
+               "explorar": 3.0, "memoria": 1.0, "gate_turno": 6.0}
 R_MODELO = {"barato": 0.9, "forte": 1.0}          # fator na chance de acerto do Coder e do Fixer
 PI_REVISOR = {"barato": 0.2, "forte": 0.02}       # aprovação errada (DeepSeek 6 no DW3, Sonnet 0)
 PI_FALSO_BLOQ = {"barato": 0.10, "forte": 0.03}   # bloqueante falso que gasta uma rodada
@@ -93,6 +94,10 @@ P_EXPLORAR_MEDE = 0.5          # a ferramenta explorar do oráculo (entrada -> b
 P_EXPLORAR_A_TOA = 0.2         # e o agente a chama à toa na tarefa que não precisa medir
 P_MEMORIA_SERVE = 0.3          # a prova parecida de um item anterior do projeto traz o teste certo ou a medida (o 62 repetiu
                                # a prova por hook que o 28 já tinha corrigido)
+# O gate curto no Stop do Coder (worker ganchos.py, W2 dos aprendizados do Claude Code): os priors até o braço medir.
+P_GATE_TURNO_VE = 0.7          # os grupos ligados aos arquivos mudados pegam a falha que os gates pegariam (o resto só a
+                               # suíte inteira vê, ou precisa do que os gates preenchem)
+GATE_TURNO_MAX = 3             # os bloqueios do gancho por execução (ganchos.TETO_STOP)
 # Os parâmetros do modelo de tokens (sintetico_tokens.py) que reproduzem as medianas de CUSTO_USD; calibrar() os troca
 # pelos ajustados nas execuções reais.
 PARAM_TOKENS = sintetico_tokens.prior(CUSTO_USD)
@@ -175,6 +180,7 @@ class Receita:
     explorador: bool = False         # explorador
     memoria: bool = False            # memoria_itens
     nota_viva: bool = False          # nota_viva
+    gate_turno: bool = False         # gate_stop: o Coder corrige a falha dos testes ligados na mesma sessão, antes dos gates
     # O US$ de cada passo sai do modelo de tokens e cache (sintetico_tokens.py) em vez do lognormal direto; desligado, o
     # resultado é o de antes, byte a byte.
     tokens: bool = False
@@ -355,6 +361,15 @@ def simular_tarefa(t: Tarefa, receita: Receita, politica: Politica, semente: int
     q_code = _clip(tipo.q_code * dif * R_MODELO[m_code] * ((1 + tipo.plan_ajuda) if receita.plan else 1.0))
     passo("code", m_code)
     correto = eps("code") < q_code
+    if receita.gate_turno:
+        # o gancho Stop roda os grupos ligados e devolve a falha: a correção sai no turno do Coder, com o cache quente,
+        # mais barata que uma rodada do Fixer e sem a volta pelos gates
+        for k in range(GATE_TURNO_MAX):
+            if correto or eps("gate_turno_ve", k) >= P_GATE_TURNO_VE:
+                break
+            passo("gate_turno", m_code)
+            q = tipo.q_fix * dif * R_MODELO[m_code] * (tipo.g_medir if tipo.precisa_medir and not verdade["mediu"] else 1.0)
+            correto = not (tipo.teste_errado and not verdade["nota"]) and eps("gate_turno", k) < _clip(q)
     q_fix = tipo.q_fix
     rho = tipo.rho
     n_gates = n_fixes = seguidas = 0
