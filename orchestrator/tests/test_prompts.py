@@ -71,3 +71,12 @@ class Achados(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Reacoes(unittest.TestCase):
+    def test_conversa_e_canal_ensinam_a_reagir_com_emoji(self):
+        from pathlib import Path
+        conversa = (Path(__file__).resolve().parents[1] / "app" / "prompts" / "conversa.md").read_text(encoding="utf-8")
+        self.assertIn("responda só com um emoji", conversa)
+        canal = (Path(__file__).resolve().parents[1] / "app" / "canal.py").read_text(encoding="utf-8")
+        self.assertIn("vira reação na mensagem", canal)
