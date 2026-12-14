@@ -14,6 +14,8 @@ que é, como subir e as peças; estas páginas, como cada parte funciona.
 
 {{> include docs/terminal.md}}
 
+{{> include docs/conversa.md}}
+
 {{> include docs/projetos.md}}
 
 {{> include docs/roteador.md}}

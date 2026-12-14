@@ -1181,6 +1181,14 @@
             ],
             "title": "Agente"
           },
+          "anexos": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Anexos",
+            "type": "array"
+          },
           "mensagem": {
             "default": "",
             "maxLength": 20000,
@@ -4241,6 +4249,14 @@
       },
       "app__conversa_painel__MensagemInput": {
         "properties": {
+          "anexos": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Anexos",
+            "type": "array"
+          },
           "por": {
             "default": "painel",
             "maxLength": 120,
@@ -6452,6 +6468,44 @@
           }
         },
         "summary": "Post Conversa"
+      }
+    },
+    "/api/conversas/anexos": {
+      "post": {
+        "description": "Sobe um arquivo (imagem, vídeo, log ou texto) para ir junto de uma mensagem da conversa; devolve o sha256.",
+        "operationId": "subir_anexo_conversa",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "nome",
+            "required": true,
+            "schema": {
+              "title": "Nome",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Subir Anexo Conversa"
       }
     },
     "/api/conversas/{job_id}": {

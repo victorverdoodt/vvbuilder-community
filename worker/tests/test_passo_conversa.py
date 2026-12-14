@@ -27,7 +27,8 @@ def grava(repo, nome, texto):
 class Turno(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
-        self.repo = r = self.dir.name
+        self.repo = r = os.path.join(self.dir.name, "repo")
+        os.makedirs(r)
         sh(r, "init", "-q", "-b", "main")
         grava(r, "a.js", "base\n")
         sh(r, "add", "-A")
@@ -99,6 +100,28 @@ class Turno(unittest.TestCase):
         with mock.patch.object(steps, "workdir", return_value=self.repo), mock.patch.object(steps, "audit"):
             out = passo_conversa.step_conversa({"prompt": "oi", "modo": "leitura", "job": {"id": 1, "agent": "simulado"}}, lambda _: None)
         self.assertIn("simulado", out["resposta"])
+
+
+    def test_anexos_da_pessoa_na_pasta_fora_do_git(self):
+        conteudo = b"\x89PNG\r\n\x1a\nimagem"
+        import hashlib
+        sha = hashlib.sha256(conteudo).hexdigest()
+        baixados = []
+        avisos = passo_conversa.cache_dos_anexos(self.dir.name, [{"sha256": sha}, {"sha256": "f" * 64}],
+                                                 lambda s: baixados.append(s) or (conteudo if s == sha else None), lambda _: None)
+        self.assertEqual(len(avisos), 1)
+        # Baixado uma vez só: a segunda chamada (outro turno) acha no cache.
+        passo_conversa.cache_dos_anexos(self.dir.name, [{"sha256": sha}], lambda s: self.fail("baixou de novo"), lambda _: None)
+        anexos = [{"sha256": sha, "caminho": ".vvbuilder-anexos/turno-1/tela.png"},
+                  {"sha256": sha, "caminho": "../fora.png"}, {"sha256": "f" * 64, "caminho": ".vvbuilder-anexos/turno-1/x.png"}]
+        out = self.turno("edicao", anexos=anexos)
+        with open(os.path.join(self.repo, ".vvbuilder-anexos/turno-1/tela.png"), "rb") as f:
+            self.assertEqual(f.read(), conteudo)
+        self.assertFalse(os.path.exists(os.path.join(self.dir.name, "fora.png")))
+        # Fora do diff da conversa (e do checkpoint), e fica para o turno seguinte mesmo no modo leitura.
+        self.assertEqual(sorted(out["arquivos"]), ["a.js", "b.js"])
+        self.turno("leitura", anexos=anexos)
+        self.assertTrue(os.path.exists(os.path.join(self.repo, ".vvbuilder-anexos/turno-1/tela.png")))
 
 
 if __name__ == "__main__":

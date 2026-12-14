@@ -3,8 +3,8 @@
 Registra as CLIs de agente prontas nesta máquina, pega os passos, transmite a saída e devolve o resultado.
 
 Os passos andam em faixas (WORKER_LANES), cada uma um passo por vez: por padrão uma para os agentes (plano,
-código, correção, análise, revisão), uma para os turnos da conversa do painel e outra para o resto (gates, entrega,
-deploy, documentação), para um agente demorado não segurar um deploy nem a resposta de uma conversa. "WORKER_LANES=*" volta ao worker de um passo por vez.
+código, correção, análise, revisão), uma para os turnos da conversa do painel (três vagas: várias conversas ao mesmo
+tempo) e outra para o resto (gates, entrega, deploy, documentação), para um agente demorado não segurar um deploy nem a resposta de uma conversa. "WORKER_LANES=*" volta ao worker de um passo por vez.
 
 Uma faixa pode ter vagas: "agentes*3=plan,code,..." roda até três passos dela juntos (de jobs diferentes; um job anda um
 passo por vez). A primeira vaga pega passo como sempre; as outras só pedem um quando a CPU e a memória da máquina
@@ -27,7 +27,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import agent_keys, agente_remoto, ajuste, audio, autenticacao, clis, cache_gates, canal, carga, codigo, conexao, disco, drenagem, gateway, limites, login_cli, machine, mcps, notas_gerente, observe, oraculo, ponte, preparo, repo_vvpost, rodada, sandbox, segredos_vvpost, steps, visao
+from . import agent_keys, agente_remoto, ajuste, audio, autenticacao, clis, cache_gates, canal, carga, codigo, conexao, disco, drenagem, gateway, limites, login_cli, machine, mcps, notas_gerente, observe, oraculo, passo_conversa, ponte, preparo, repo_vvpost, rodada, sandbox, segredos_vvpost, steps, visao
 from .agents import capabilities
 from .util import Cancelled, HttpError, Pausado, TaskLog, arquivo_de_pausa, http_json, onde_falhou, use_cloud, use_job, use_retomada, watch_cancel, watch_pause
 
@@ -38,7 +38,7 @@ ORCH = os.environ.get("ORCHESTRATOR_URL", "http://orchestrator:8090").rstrip("/"
 NAME = os.environ.get("WORKER_NAME") or socket.gethostname()
 HEADERS = {"Authorization": f"Bearer {os.environ.get('WORKER_TOKEN', '')}"}
 # Vazio (o Compose repassa a variável sem valor) é o padrão; "*" é a faixa única.
-LANES = os.environ.get("WORKER_LANES") or "agentes=plan,code,fix,analyze,critique;conversa=conversa;operacao=gates,evidence,oracle,deliver,release,deploy,docs,app_tag,app_play;externo=external"
+LANES = os.environ.get("WORKER_LANES") or "agentes=plan,code,fix,analyze,critique;conversa*3=conversa;operacao=gates,evidence,oracle,deliver,release,deploy,docs,app_tag,app_play;externo=external"
 
 
 def api(method: str, path: str, body=None):
@@ -101,6 +101,8 @@ def anexos_do_canal(task: dict, log, antes: bool) -> list[str]:
     """Antes do passo, a mídia citada na evidência que falta na pasta vem do canal; depois de code, fix e evidence, a
     nova sobe para ele e o JSON ganha o sha256 (canal.py). O orquestrador fora do ar vira aviso, não falha do passo."""
     tid, repo = int(task["id"]), steps.workdir_path(task)
+    if antes and task["step"] == "conversa":  # os anexos da pessoa na conversa (passo_conversa.py)
+        passo_conversa.cache_dos_anexos(os.path.dirname(repo), task.get("anexos") or [], lambda sha: api_bytes("GET", f"/tasks/{tid}/anexos/{sha}"), log)
     if not os.path.isdir(repo):
         return []
     def subir(nome: str, conteudo: bytes) -> str:

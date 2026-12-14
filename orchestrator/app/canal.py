@@ -61,6 +61,9 @@ ASSINATURAS = (
     (b"\xff\xd8\xff", "image/jpeg"), (b"\x1a\x45\xdf\xa3", "video/webm"),
 )
 TEXTOS = {".json": "application/json", ".txt": "text/plain", ".log": "text/plain", ".md": "text/markdown",
+          # O que a pessoa anexa a uma mensagem da conversa do painel (conversa_anexos.py): planilha, configuração, HAR.
+          ".csv": "text/csv", ".yaml": "text/yaml", ".yml": "text/yaml", ".xml": "application/xml", ".sql": "text/plain",
+          ".har": "application/json",
           # O diff que uma etapa delegada devolve a quem a chamou (canal_espera.py, canal_delegar).
           ".patch": "text/x-diff", ".diff": "text/x-diff"}
 

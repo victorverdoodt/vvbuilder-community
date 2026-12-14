@@ -13,10 +13,11 @@ do job, de turno em turno). A conversa nunca faz commit nem PR: o código sai pe
 Estados do job: "conversa" (esperando a pessoa), "running" (um turno no worker), "encerrada" (a pessoa fechou ou
 virou job) e "cancelled" (cancelada no meio de um turno).
 
-    POST /api/conversas                 abre (repo, agente, modo, e a primeira mensagem, opcional)
+    POST /api/conversas                 abre (repo, agente, modo, e a primeira mensagem, opcional, com anexos)
+    POST /api/conversas/anexos          sobe um arquivo para ir junto de uma mensagem (conversa_anexos.py)
     GET  /api/conversas                 as conversas, as abertas primeiro
     GET  /api/conversas/{id}            a conversa com as mensagens; o log ao vivo do turno é o /api/jobs/{id}/logs?step=turno-N
-    POST /api/conversas/{id}/mensagens  manda a próxima mensagem (409 com um turno rodando)
+    POST /api/conversas/{id}/mensagens  manda a próxima mensagem, com anexos (409 com um turno rodando)
     POST /api/conversas/{id}/encerrar   fecha (com um turno rodando, cancela o turno)
     GET  /api/conversas/{id}/diff       o patch do que a conversa mudou (o checkpoint do último turno)
     POST /api/conversas/{id}/verificar  roda os gates e, se pedido, o Revisor na pasta da conversa (conversa_verificar.py)
@@ -33,7 +34,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from . import db, esteira, replicas, roteador
+from . import conversa_anexos, db, esteira, replicas, roteador
 
 router = APIRouter()
 
@@ -85,11 +86,15 @@ class ConversaInput(BaseModel):
     titulo: str = Field(default="", max_length=200)
     mensagem: str = Field(default="", max_length=MENSAGEM_MAX)
     por: str = Field(default="painel", max_length=120)
+    # Os arquivos da primeira mensagem (conversa_anexos.py): os sha256 do POST /api/conversas/anexos.
+    anexos: list[str] = Field(default_factory=list, max_length=conversa_anexos.POR_MENSAGEM)
 
 
 class MensagemInput(BaseModel):
     texto: str = Field(min_length=1, max_length=MENSAGEM_MAX)
     por: str = Field(default="painel", max_length=120)
+    # Arquivos que a pessoa manda junto (conversa_anexos.py): os sha256 do POST /api/conversas/anexos.
+    anexos: list[str] = Field(default_factory=list, max_length=conversa_anexos.POR_MENSAGEM)
 
 
 class PorInput(BaseModel):
@@ -116,6 +121,9 @@ def criar(body: ConversaInput) -> dict:
     if db.one("SELECT 1 FROM repos WHERE name = %s", body.repo) is None:
         raise HTTPException(400, f"Repositório {body.repo} não está cadastrado.")
     agente = body.agente or esteira.agente_padrao(body.repo)
+    if body.anexos and not body.mensagem.strip():
+        raise HTTPException(400, "Anexo vai junto de uma mensagem.")
+    conversa_anexos.validar(body.anexos)
     primeira = body.mensagem.strip().splitlines()[0][:80] if body.mensagem.strip() else ""
     titulo = body.titulo.strip() or primeira or f"Conversa em {body.repo}"
     job = db.one("""INSERT INTO jobs (title, issue, repo, agent, max_fixes, require_approval, status, ticket)
@@ -125,7 +133,7 @@ def criar(body: ConversaInput) -> dict:
     assert job is not None
     db.event(job["id"], "info", f"Conversa aberta no painel por {body.por} ({body.repo}, agente {agente}, modo {body.modo}).")
     if body.mensagem.strip():
-        enviar(job["id"], MensagemInput(texto=body.mensagem, por=body.por))
+        enviar(job["id"], MensagemInput(texto=body.mensagem, por=body.por, anexos=body.anexos))
     return {"id": job["id"]}
 
 
@@ -133,13 +141,16 @@ def enviar(job_id: int, body: MensagemInput) -> dict:
     job = _conversa(job_id)
     if job["status"] != "conversa":
         raise HTTPException(409, "O agente ainda está respondendo." if job["status"] == "running" else "A conversa está fechada.")
+    anexos = conversa_anexos.validar(body.anexos)
     n = (db.one("SELECT coalesce(max(turno), 0) AS n FROM conversa_mensagens WHERE job_id = %s", job_id) or {"n": 0})["n"] + 1
     # Só um turno por vez: quem mudar o estado primeiro manda; o outro recebe 409.
     if not db.q("UPDATE jobs SET status = 'running', current_step = %s, updated_at = now() WHERE id = %s AND status = 'conversa' "
                 "RETURNING id", f"turno-{n}", job_id):
         raise HTTPException(409, "O agente ainda está respondendo.")
-    db.q("INSERT INTO conversa_mensagens (job_id, turno, autor, texto, por) VALUES (%s, %s, 'pessoa', %s, %s)",
-         job_id, n, body.texto.strip(), body.por)
+    anexos = conversa_anexos.com_caminhos(anexos, n)
+    db.q("INSERT INTO conversa_mensagens (job_id, turno, autor, texto, por, info) VALUES (%s, %s, 'pessoa', %s, %s, %s)",
+         job_id, n, body.texto.strip(), body.por, db.j({"anexos": anexos} if anexos else {}))
+    conversa_anexos.registrar(job_id, n, anexos, body.por)
     retomar(job_id)
     return {"ok": True, "turno": n}
 
@@ -154,9 +165,10 @@ def historico(job_id: int, antes_de: int) -> str:
     """As mensagens anteriores ao turno, das mais novas para trás até HISTORICO_MAX, em ordem."""
     linhas, total = [], 0
     quem = {"pessoa": "Pessoa", "agente": "Você", "verificacao": "Verificação pedida pela pessoa: gates e Revisor"}
-    for m in db.q("SELECT turno, autor, texto FROM conversa_mensagens WHERE job_id = %s AND turno < %s "
+    for m in db.q("SELECT turno, autor, texto, info FROM conversa_mensagens WHERE job_id = %s AND turno < %s "
                   "AND autor IN ('pessoa', 'agente', 'verificacao') ORDER BY id DESC", job_id, antes_de):
-        bloco = f"[{quem[m['autor']]}, turno {m['turno']}]\n{m['texto']}"
+        anexos = ", ".join(a["caminho"] for a in (m.get("info") or {}).get("anexos") or [])
+        bloco = f"[{quem[m['autor']]}, turno {m['turno']}]\n{m['texto']}" + (f"\n(anexos: {anexos})" if anexos else "")
         if total + len(bloco) > HISTORICO_MAX:
             linhas.append("[... mensagens mais antigas de fora ...]")
             break
@@ -194,9 +206,10 @@ def rodar(job_id: int) -> None:
         return
     result = job["result"] or {}
     sessao = result.get("sessao") or None
-    novo, completo = prompts(job, n, texto)
+    novo, completo = prompts(job, n, texto + conversa_anexos.bloco((pendente.get("info") or {}).get("anexos") or []))
     extra = {"prompt": novo if sessao else completo, "completo": completo, "resume": sessao,
-             "resume_agent": result.get("sessao_agente"), "modo": (job["ticket"] or {}).get("modo") or "edicao", "turno": n}
+             "resume_agent": result.get("sessao_agente"), "modo": (job["ticket"] or {}).get("modo") or "edicao", "turno": n,
+             **({"anexos": anexos} if (anexos := conversa_anexos.da_conversa(job_id)) else {})}
     try:
         out = dispatch(job, f"turno-{n}", PASSO, extra, timeout_s=TURNO_TIMEOUT_S)
     except Cancelled:
