@@ -16,7 +16,7 @@ import os
 import signal
 from typing import Callable
 
-from . import steps
+from . import permissao, steps
 
 # O diff da tarefa delegada vai ao canal como anexo de texto; acima disto, só o --stat e o aviso.
 PATCH_MAX = 2 * 1024 * 1024
@@ -96,7 +96,10 @@ def por_anexos(repo: str, anexos: list[dict], log: steps.Log) -> list[str]:
     raiz = os.path.realpath(os.path.join(repo, ANEXOS_PASTA))
     exclude = os.path.join(repo, ".git", "info", "exclude")
     if os.path.isdir(os.path.dirname(exclude)):
-        linhas = open(exclude).read().splitlines() if os.path.exists(exclude) else []
+        linhas = []
+        if os.path.exists(exclude):
+            with open(exclude) as f:
+                linhas = f.read().splitlines()
         if f"/{ANEXOS_PASTA}/" not in linhas:
             with open(exclude, "a") as f:
                 f.write(f"\n/{ANEXOS_PASTA}/\n")
@@ -134,10 +137,11 @@ def step_conversa(task: dict, log: steps.Log) -> dict:
         log("[simulado] respondendo a conversa")
         code, out = 0, resposta_simulada(texto, modo)
     else:
-        code, out = steps.run_agent(job["agent"], texto, repo, steps.mcp_server(task, repo, log), log, model=job.get("model"),
-                                    externos=steps.mcp_externos(task), limits=task.get("limits"), resume=resume, info=info,
-                                    step=steps.tools_step(task, "plan" if modo == "leitura" else "code"),
-                                    envelope=steps.envelope_step(task), **({"completo": completo} if resume and completo else {}))
+        with permissao.ligada(bool(task.get("aprovar_ferramentas"))):
+            code, out = steps.run_agent(job["agent"], texto, repo, steps.mcp_server(task, repo, log), log, model=job.get("model"),
+                                        externos=steps.mcp_externos(task), limits=task.get("limits"), resume=resume, info=info,
+                                        step=steps.tools_step(task, "plan" if modo == "leitura" else "code"),
+                                        envelope=steps.envelope_step(task), **({"completo": completo} if resume and completo else {}))
     if code == -signal.SIGKILL and out.strip():
         log("[worker] o turno chegou no tempo máximo; segue o que o agente escreveu até ali")
         out = f"{out.rstrip()}\n\n(O turno chegou no tempo máximo e foi parado; a resposta acima pode estar incompleta.)"

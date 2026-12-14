@@ -55,14 +55,17 @@ def agentes(classe: Any) -> dict:
             for cid, m in clis.do_acp_json().items()}
 
 
-def comando(agent_id: str, prompt: str, repo_dir: str, model: str | None, resume: str | None, servers: dict[str, dict]) -> list[str]:
-    """python3 -c <acp_cliente.py> <configuração> <prompt>: o cliente sobe a CLI e conversa com ela."""
+def comando(agent_id: str, prompt: str, repo_dir: str, model: str | None, resume: str | None, servers: dict[str, dict],
+            aprovar: bool = False) -> list[str]:
+    """python3 -c <acp_cliente.py> <configuração> <prompt>: o cliente sobe a CLI e conversa com ela. aprovar: o pedido de
+    permissão da CLI vai à pessoa (permissao.py) em vez de aprovado na hora."""
     c = _manifesto(agent_id)
     if c is None or c["adaptador"] != "acp":
         raise ValueError(f"Agente ACP sem manifesto (kit ou {arquivo()}): {agent_id}")
     extra = [a.replace("{model}", model) for a in c.get("modelo") or []] if model else []
     cfg = {"comando": [*c["comando"], *extra], "cwd": os.path.abspath(repo_dir), "modelo": None if extra else model, "retomar": resume,
-           "mcp": {n: {k: s.get(k) for k in ("command", "args", "env")} for n, s in servers.items()}}
+           "mcp": {n: {k: s.get(k) for k in ("command", "args", "env")} for n, s in servers.items()},
+           **({"aprovar": os.environ.get("VVBUILDER_CANAL_URL") or ""} if aprovar else {})}
     with open(CLIENTE, encoding="utf-8") as f:
         return ["python3", "-c", f.read(), json.dumps(cfg), prompt]
 

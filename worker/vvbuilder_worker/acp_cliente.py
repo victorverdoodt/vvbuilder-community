@@ -8,17 +8,53 @@ agente, que não tem o código do worker (agente_remoto.py). Argumentos: a confi
 
 O que ele faz: initialize (sem fs nem terminal do lado do cliente: a CLI usa as ferramentas dela), session/new com os
 MCPs (ou session/load para continuar, quando a CLI sabe), session/set_model quando a CLI lista o modelo pedido, e
-session/prompt. Pedido de permissão é aprovado (o passo já roda num sandbox); fs/* e terminal/* respondem "método não
-existe". Sai com 0 quando o turno termina (end_turn, ou o teto de tokens e de turnos, que o evento "fim" diz) e com 1
+session/prompt. Pedido de permissão é aprovado (o passo já roda num sandbox), a não ser com "aprovar" (a conversa que
+aprova cada ferramenta, worker permissao.py): aí o pedido vai à pessoa pela rota /canal do portão, e a resposta dela
+decide; fs/* e terminal/* respondem "método não existe". Sai com 0 quando o turno termina (end_turn, ou o teto de tokens e de turnos, que o evento "fim" diz) e com 1
 quando a CLI recusa, cai ou responde erro.
 """
 
 import json
 import subprocess
 import sys
+import time
+import urllib.request
 
 VERSAO = 1
 APROVAR = ("allow_always", "allow_once")
+# Com "aprovar": a escolha só desta vez, nos dois sentidos (o "sempre" é da pessoa, no painel).
+UMA_VEZ = ("allow_once", "allow_always")
+NEGAR = ("reject_once", "reject_always")
+SO_LEITURA = ("read", "search", "think")
+PRAZO_S = 1800
+
+
+def _http(metodo, url, corpo=None, timeout=60):
+    req = urllib.request.Request(url, data=json.dumps(corpo).encode() if corpo is not None else None, method=metodo,
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=timeout) as r:
+        return json.loads(r.read() or b"{}")
+
+
+def pessoa_aprova(base, params):
+    """O pedido de permissão à pessoa (orchestrator conversa_permissoes.py); sem resposta, sem portão ou com erro, nega."""
+    chamada = params.get("toolCall") or {}
+    if chamada.get("kind") in SO_LEITURA:
+        return True
+    if not base:
+        return False
+    nome = str(chamada.get("title") or chamada.get("kind") or "ferramenta")[:200]
+    entrada = chamada.get("rawInput")
+    try:
+        r = _http("POST", f"{base}/permissoes", {"ferramenta": nome, "entrada": (entrada if isinstance(entrada, str) else json.dumps(entrada, ensure_ascii=False))[:4000]})
+        fim = time.monotonic() + PRAZO_S
+        while r.get("estado") == "aberta" and r.get("id") and time.monotonic() < fim:
+            r = _http("GET", f"{base}/permissoes/{int(r['id'])}?espera=25", timeout=60)
+    except Exception as e:  # noqa: BLE001 - na dúvida, nega
+        emitir(acp="log", texto=f"o pedido de aprovação falhou: {e}"[:500])
+        return False
+    emitir(acp="log", texto=f"{nome}: {r.get('estado')}"[:500])
+    return r.get("estado") == "aprovada"
 
 
 def emitir(**ev):
@@ -26,8 +62,8 @@ def emitir(**ev):
 
 
 class Rpc:
-    def __init__(self, proc):
-        self.proc, self.n, self.carregando = proc, 0, False
+    def __init__(self, proc, aprovar=None):
+        self.proc, self.n, self.carregando, self.aprovar = proc, 0, False, aprovar
 
     def enviar(self, msg):
         self.proc.stdin.write(json.dumps({"jsonrpc": "2.0", **msg}) + "\n")
@@ -59,7 +95,11 @@ class Rpc:
         if "id" in msg:  # pedido da CLI ao cliente
             if metodo == "session/request_permission":
                 opcoes = params.get("options") or []
-                escolha = next((o for k in APROVAR for o in opcoes if o.get("kind") == k), None)
+                if self.aprovar is not None:
+                    ordem = UMA_VEZ if pessoa_aprova(self.aprovar, params) else NEGAR
+                else:
+                    ordem = APROVAR
+                escolha = next((o for k in ordem for o in opcoes if o.get("kind") == k), None)
                 resposta = {"outcome": {"outcome": "selected", "optionId": escolha["optionId"]}} if escolha else {"outcome": {"outcome": "cancelled"}}
                 self.enviar({"id": msg["id"], "result": resposta})
             else:
@@ -103,7 +143,7 @@ def atualizar(u):
 def main(argv):
     cfg, prompt = json.loads(argv[1]), argv[2]
     proc = subprocess.Popen(cfg["comando"], cwd=cfg["cwd"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
-    rpc = Rpc(proc)
+    rpc = Rpc(proc, cfg.get("aprovar"))
     try:
         ini = rpc.pedir("initialize", {"protocolVersion": VERSAO, "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False},
                                                                                      "terminal": False}})

@@ -1189,6 +1189,11 @@
             "title": "Anexos",
             "type": "array"
           },
+          "aprovar_ferramentas": {
+            "default": false,
+            "title": "Aprovar Ferramentas",
+            "type": "boolean"
+          },
           "mensagem": {
             "default": "",
             "maxLength": 20000,
@@ -1222,6 +1227,36 @@
           "repo"
         ],
         "title": "ConversaInput",
+        "type": "object"
+      },
+      "DecisaoInput": {
+        "properties": {
+          "aprovar": {
+            "title": "Aprovar",
+            "type": "boolean"
+          },
+          "motivo": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Motivo",
+            "type": "string"
+          },
+          "por": {
+            "default": "painel",
+            "maxLength": 120,
+            "title": "Por",
+            "type": "string"
+          },
+          "sempre": {
+            "default": false,
+            "title": "Sempre",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "aprovar"
+        ],
+        "title": "DecisaoInput",
         "type": "object"
       },
       "Decision": {
@@ -2337,6 +2372,39 @@
           "para"
         ],
         "title": "PerguntaInput",
+        "type": "object"
+      },
+      "PermissaoInput": {
+        "properties": {
+          "entrada": {
+            "default": "",
+            "maxLength": 200000,
+            "title": "Entrada",
+            "type": "string"
+          },
+          "ferramenta": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Ferramenta",
+            "type": "string"
+          },
+          "passo": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passo"
+          }
+        },
+        "required": [
+          "ferramenta"
+        ],
+        "title": "PermissaoInput",
         "type": "object"
       },
       "Pessoa": {
@@ -6681,6 +6749,63 @@
           }
         },
         "summary": "Post Mensagem"
+      }
+    },
+    "/api/conversas/{job_id}/permissoes/{pid}": {
+      "post": {
+        "description": "Aprova ou nega a ferramenta que o agente da conversa pediu para usar; \"sempre\" vale para a ferramenta até o fim da conversa.",
+        "operationId": "post_decisao",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisaoInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Decisao"
       }
     },
     "/api/conversas/{job_id}/verificar": {
@@ -14315,6 +14440,109 @@
           }
         },
         "summary": "Worker Perguntar"
+      }
+    },
+    "/api/worker/canal/{job_id}/permissoes": {
+      "post": {
+        "operationId": "worker_pedir",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PermissaoInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Worker Pedir"
+      }
+    },
+    "/api/worker/canal/{job_id}/permissoes/{pid}": {
+      "get": {
+        "operationId": "worker_esperar",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "espera",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "title": "Espera",
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Worker Esperar"
       }
     },
     "/api/worker/claim": {

@@ -227,7 +227,7 @@ buscar_codigo: Callable[[dict], dict] | None = None
 # (o agente não escolhe em nome de quem escreve). (job, método, rota, corpo) -> (status, corpo, tipo).
 canal: Callable[[int, str, str, bytes], tuple[int, bytes, str]] | None = None
 CANAL_MAX = 200 * 1024 * 1024
-CANAL_ROTA = re.compile(r"^(mensagens(\?[\w=&%.-]*)?|mensagens/\d+/resposta(\?espera=\d+(\.\d+)?)?|perguntas|anexos\?[\w=&%.+-]*|anexos/[0-9a-f]{64})$")
+CANAL_ROTA = re.compile(r"^(mensagens(\?[\w=&%.-]*)?|mensagens/\d+/resposta(\?espera=\d+(\.\d+)?)?|perguntas|anexos\?[\w=&%.+-]*|anexos/[0-9a-f]{64}|permissoes(/\d+(\?espera=\d+(\.\d+)?)?)?)$")
 
 
 def job_of(token: str | None) -> int | None:

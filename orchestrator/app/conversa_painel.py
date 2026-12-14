@@ -19,6 +19,7 @@ virou job) e "cancelled" (cancelada no meio de um turno).
     GET  /api/conversas/{id}            a conversa com as mensagens; o log ao vivo do turno é o /api/jobs/{id}/logs?step=turno-N
     POST /api/conversas/{id}/mensagens  manda a próxima mensagem, com anexos (409 com um turno rodando)
     POST /api/conversas/{id}/encerrar   fecha (com um turno rodando, cancela o turno)
+    POST /api/conversas/{id}/permissoes/{pid}  aprova ou nega a ferramenta que o agente pediu (conversa_permissoes.py)
     GET  /api/conversas/{id}/diff       o patch do que a conversa mudou (o checkpoint do último turno)
     POST /api/conversas/{id}/verificar  roda os gates e, se pedido, o Revisor na pasta da conversa (conversa_verificar.py)
     POST /api/conversas/{id}/virar-job  leva a conversa e o diff para a esteira: um job normal, que começa da pasta dela
@@ -34,7 +35,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from . import conversa_anexos, db, esteira, replicas, roteador
+from . import conversa_anexos, conversa_permissoes, db, esteira, replicas, roteador
 
 router = APIRouter()
 
@@ -60,6 +61,10 @@ MODO_TEXTO = {
                "quais arquivos mudou."),
 }
 
+# A conversa que aprova cada ferramenta (conversa_permissoes.py), junto do texto do modo.
+APROVAR_TEXTO = ("\n\nCada comando e cada mudança de arquivo esperam a pessoa aprovar no balão. Se ela negar, não tente "
+                 "o mesmo por outro caminho: diga o que queria fazer e pergunte.")
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS conversa_mensagens (
   id bigserial PRIMARY KEY,
@@ -77,6 +82,7 @@ CREATE INDEX IF NOT EXISTS conversa_mensagens_job ON conversa_mensagens (job_id,
 
 def init() -> None:
     db.script(SCHEMA)
+    conversa_permissoes.init()
 
 
 class ConversaInput(BaseModel):
@@ -86,6 +92,8 @@ class ConversaInput(BaseModel):
     titulo: str = Field(default="", max_length=200)
     mensagem: str = Field(default="", max_length=MENSAGEM_MAX)
     por: str = Field(default="painel", max_length=120)
+    # O agente pede à pessoa antes de mudar um arquivo ou rodar um comando (conversa_permissoes.py).
+    aprovar_ferramentas: bool = False
     # Os arquivos da primeira mensagem (conversa_anexos.py): os sha256 do POST /api/conversas/anexos.
     anexos: list[str] = Field(default_factory=list, max_length=conversa_anexos.POR_MENSAGEM)
 
@@ -129,9 +137,10 @@ def criar(body: ConversaInput) -> dict:
     job = db.one("""INSERT INTO jobs (title, issue, repo, agent, max_fixes, require_approval, status, ticket)
                     VALUES (%s, %s, %s, %s, 0, true, 'conversa', %s) RETURNING id""",
                  f"[conversa] {titulo}"[:200], "(conversa do painel)", body.repo, agente,
-                 db.j({"kind": KIND, "modo": body.modo, "por": body.por}))
+                 db.j({"kind": KIND, "modo": body.modo, "por": body.por, **({"aprovar_ferramentas": True} if body.aprovar_ferramentas else {})}))
     assert job is not None
-    db.event(job["id"], "info", f"Conversa aberta no painel por {body.por} ({body.repo}, agente {agente}, modo {body.modo}).")
+    db.event(job["id"], "info", f"Conversa aberta no painel por {body.por} ({body.repo}, agente {agente}, modo {body.modo}"
+             + (", aprovando cada ferramenta" if body.aprovar_ferramentas else "") + ").")
     if body.mensagem.strip():
         enviar(job["id"], MensagemInput(texto=body.mensagem, por=body.por, anexos=body.anexos))
     return {"id": job["id"]}
@@ -184,7 +193,8 @@ def prompts(job: dict, n: int, texto: str) -> tuple[str, str]:
     from .graph import prompt
 
     modo = (job["ticket"] or {}).get("modo") or "edicao"
-    completo = prompt("conversa", modo=MODO_TEXTO[modo], historico=historico(job["id"], n), mensagem=texto)
+    texto_modo = MODO_TEXTO[modo] + (APROVAR_TEXTO if (job["ticket"] or {}).get("aprovar_ferramentas") else "")
+    completo = prompt("conversa", modo=texto_modo, historico=historico(job["id"], n), mensagem=texto)
     return texto, completo
 
 
@@ -209,7 +219,8 @@ def rodar(job_id: int) -> None:
     novo, completo = prompts(job, n, texto + conversa_anexos.bloco((pendente.get("info") or {}).get("anexos") or []))
     extra = {"prompt": novo if sessao else completo, "completo": completo, "resume": sessao,
              "resume_agent": result.get("sessao_agente"), "modo": (job["ticket"] or {}).get("modo") or "edicao", "turno": n,
-             **({"anexos": anexos} if (anexos := conversa_anexos.da_conversa(job_id)) else {})}
+             **({"anexos": anexos} if (anexos := conversa_anexos.da_conversa(job_id)) else {}),
+             **({"aprovar_ferramentas": True} if (job["ticket"] or {}).get("aprovar_ferramentas") else {})}
     try:
         out = dispatch(job, f"turno-{n}", PASSO, extra, timeout_s=TURNO_TIMEOUT_S)
     except Cancelled:
@@ -241,7 +252,9 @@ def rodar(job_id: int) -> None:
 
 
 def _fim_da_resposta(job: dict, texto: str | None, patch: str | None = None) -> None:
-    """A conversa que responde uma pergunta do canal (canal_espera.py) leva o texto ao canal do job e fecha."""
+    """O fim do turno: o pedido de ferramenta que ficou aberto vira recusa (conversa_permissoes.py), e a conversa que
+    responde uma pergunta do canal (canal_espera.py) leva o texto ao canal do job e fecha."""
+    conversa_permissoes.expirar(job["id"], "o turno terminou antes da resposta")
     if not (job.get("ticket") or {}).get("canal_resposta"):
         return
     from . import canal_espera
@@ -337,9 +350,12 @@ def visao(job: dict, mensagens: bool = True) -> dict:
     out = {"id": job["id"], "titulo": job["title"].removeprefix("[conversa] "), "repo": job["repo"], "agente": job["agent"],
            "modo": (job["ticket"] or {}).get("modo"), "status": job["status"], "turno_atual": job["current_step"],
            "diff_stat": (job["result"] or {}).get("diff_stat") or "", "criada": job["created_at"], "atualizada": job["updated_at"],
-           "automatico": job["agent"] == roteador.AUTO, "virou_job": (job["result"] or {}).get("virou_job")}
+           "automatico": job["agent"] == roteador.AUTO, "virou_job": (job["result"] or {}).get("virou_job"),
+           "aprovar_ferramentas": bool((job["ticket"] or {}).get("aprovar_ferramentas"))}
     if mensagens:
         out["mensagens"] = db.q("SELECT id, turno, autor, texto, por, info, at FROM conversa_mensagens WHERE job_id = %s ORDER BY id", job["id"])
+        # O que o agente pediu para usar e espera a pessoa: aprovar ou negar em POST .../permissoes/{id}.
+        out["permissoes"] = conversa_permissoes.abertas(job["id"])
     return out
 
 

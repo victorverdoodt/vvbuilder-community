@@ -26,6 +26,7 @@ O que dispara (uma vez por espera; voltar a esperar depois de andar dispara de n
     revisao     a entrega espera a revisão (awaiting_approval)
     producao    o deploy em produção espera o ok (awaiting_production)
     chamado     o alerta do job parado chamou o dono (alerta_parado._escalar: teto, cota, nota, worker fora, ...)
+    ferramenta  o agente de uma conversa com "aprovar cada ferramenta" pede para usar uma (conversa_permissoes.py)
 
 O texto leva o número e o título da execução e o que ela precisa, nunca a pergunta, o diff nem o que o agente escreveu
 (o destino pode ser um tópico público). A execução com uma pessoa no terminal (assumir.py) não dispara. A espera de

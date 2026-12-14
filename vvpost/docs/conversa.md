@@ -24,3 +24,19 @@ canal da conversa cita os mesmos sha256, o que vale a retenção de 90 dias. O w
 os põe em `.vvbuilder-anexos/turno-N/<nome>` na pasta da conversa, fora do Git: não entram no diff, no checkpoint nem
 no Virar job. O agente lê o caminho junto da mensagem; a conversa que muda de máquina baixa de novo os de todos os
 turnos.
+
+**Aprovar cada ferramenta.** Aberta com `"aprovar_ferramentas": true` (no VVPost, **Conversar aprovando cada
+ferramenta**), a conversa pergunta antes de cada comando e de cada mudança de arquivo, e o turno espera a pessoa
+(`orchestrator/app/conversa_permissoes.py`, `worker/vvbuilder_worker/permissao.py`):
+
+- No Claude Code, um gancho `PreToolUse` (passado em `--settings`) para `Bash`, `Edit`, `Write`, `MultiEdit`,
+  `NotebookEdit` e `WebFetch`; leitura, busca e os MCPs não perguntam (os do VVPost seguem a política do agente). Nas
+  CLIs ACP, o `session/request_permission` do protocolo, menos o que a CLI marca como leitura, busca ou raciocínio.
+- Codex, Gemini e OpenCode não dão um ponto de pergunta por ferramenta sem tela: com a opção ligada, o turno falha
+  com o motivo, em vez de rodar sem a pessoa ver.
+- O pedido sai pelo portão do worker (a rota `/canal` do job) e aparece em `permissoes` no `GET /api/conversas/{id}`,
+  com a ferramenta e o comando ou o arquivo com o trecho. `POST /api/conversas/{id}/permissoes/{pid}` com
+  `{"aprovar": true|false, "sempre": false, "motivo": ""}` decide; `sempre` vale para a ferramenta até o fim da
+  conversa. O webhook de "espera você", quando configurado, avisa cada pedido (tipo `ferramenta`).
+- Sem resposta em 30 minutos, no fim do turno, sem o sandbox (o portão) ou com erro, a ferramenta é negada: na dúvida,
+  nada muda. O agente é avisado no prompt de que cada mudança espera a pessoa e de que a negação não se contorna.

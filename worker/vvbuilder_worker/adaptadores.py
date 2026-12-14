@@ -13,7 +13,7 @@ import os
 from dataclasses import dataclass
 from typing import Callable
 
-from . import acp, agente_parado, esquemas, ferramentas, gateway, login_cli, mcps
+from . import acp, agente_parado, esquemas, ferramentas, gateway, login_cli, mcps, permissao
 from .util import LimitReached, child_env
 
 HOME = os.path.expanduser("~")
@@ -54,6 +54,8 @@ def claude_code(c: Contexto) -> tuple[int, str, str]:
         cmd += ["--model", c.model]
     if c.resume:
         cmd += ["--resume", c.resume]
+    if permissao.ativa():  # a conversa que aprova cada ferramenta: o gancho pergunta à pessoa antes do que muda algo
+        cmd += ["--settings", permissao.claude_settings()]
     if tools := ferramentas.claude_tools(c.step, bool(c.servers)):
         cmd += ["--tools", tools]
     if c.schema:
@@ -76,6 +78,8 @@ def claude_code(c: Contexto) -> tuple[int, str, str]:
 
 
 def codex(c: Contexto) -> tuple[int, str, str]:
+    if permissao.ativa():
+        raise RuntimeError(permissao.RECUSA.format(cli=c.agent_id))
     cmd = [c.binario, "exec", *(["resume"] if c.resume else []), "--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check"]
     if c.model:
         cmd += ["-m", c.model]
@@ -100,6 +104,8 @@ def codex(c: Contexto) -> tuple[int, str, str]:
 
 
 def gemini(c: Contexto) -> tuple[int, str, str]:
+    if permissao.ativa():
+        raise RuntimeError(permissao.RECUSA.format(cli=c.agent_id))
     # Com a conta numa pasta própria (GEMINI_CLI_HOME), a configuração é a de lá.
     settings_dir = os.path.join(login_cli.env(c.agent_id).get("GEMINI_CLI_HOME") or HOME, ".gemini")
     os.makedirs(settings_dir, exist_ok=True)
@@ -128,6 +134,8 @@ def gemini(c: Contexto) -> tuple[int, str, str]:
 
 
 def opencode(c: Contexto) -> tuple[int, str, str]:
+    if permissao.ativa():
+        raise RuntimeError(permissao.RECUSA.format(cli=c.agent_id))
     # Configuração só desta execução (OPENCODE_CONFIG), fora do repositório: ferramentas liberadas sem perguntar,
     # sem atualização automática nem compartilhamento, e o MCP do VVPost (e os externos) como servidor local.
     config: dict = {"$schema": "https://opencode.ai/config.json", "autoupdate": False, "share": "disabled",
@@ -153,7 +161,7 @@ def opencode(c: Contexto) -> tuple[int, str, str]:
 
 
 def acp_(c: Contexto) -> tuple[int, str, str]:
-    code, tail = c.rodar(acp.comando(c.agent_id, c.prompt, c.repo_dir, c.model, c.resume, c.servers), c.repo_dir, c.log, timeout=c.timeout, prefix=f"[{c.agent_id}] ",
+    code, tail = c.rodar(acp.comando(c.agent_id, c.prompt, c.repo_dir, c.model, c.resume, c.servers, aprovar=permissao.ativa()), c.repo_dir, c.log, timeout=c.timeout, prefix=f"[{c.agent_id}] ",
                        on_line=c.stream.feed, stop=c.guard)
     return code, c.stream.text(), tail
 

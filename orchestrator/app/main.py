@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from langgraph.checkpoint.postgres import PostgresSaver
 
 from . import extensoes  # noqa: E402  (antes dos módulos: a nuvem se registra aqui)
-from . import agenda, agent_keys, autenticacao, aws_ecs, gitlab_repo, deploy_actions, deploy_kubernetes, kubernetes, alerta_parado, ambiente, parada, recuperacao_worker, ao_vivo, limpeza_midia, api_cliente, api_jobs, api_worker, assumir, autoajuste, autoajuste_proponente, benchmark, budget, canal, canal_espera, canal_retencao, clients, codigo, conducao, condutancia, contas, condutancia_trajetos, condutor, conflicts, conversa_anexos, conversa_painel, conversa_verificar, curvas, db, decisoes, decisoes_ao_vivo, delegacao, drenagem, eficiencia, entrega, errada, espera_nota, grafo_plano_revisao, esteira, esteira_stream, externo, fatos, ficha, forja, gargalos, grafo, graph, hooks, leases, mecanismos, memory, metrics, notas_gerente, nucleo, nucleo_conectoma, nucleo_fluxo, observability, projetos, provas, registro, regras, regressao, replicas, repo_vvpost, rodadas, saida_sombra, saidas, servico, sintetico_busca, sintetico_nucleo, sintetico_real, sintetico_trajetos, sonho, status, teto_turnos, tickets, trackers, turnos, webhook_espera
+from . import agenda, agent_keys, autenticacao, aws_ecs, gitlab_repo, deploy_actions, deploy_kubernetes, kubernetes, alerta_parado, ambiente, parada, recuperacao_worker, ao_vivo, limpeza_midia, api_cliente, api_jobs, api_worker, assumir, autoajuste, autoajuste_proponente, benchmark, budget, canal, canal_espera, canal_retencao, clients, codigo, conducao, condutancia, contas, condutancia_trajetos, condutor, conflicts, conversa_anexos, conversa_painel, conversa_permissoes, conversa_verificar, curvas, db, decisoes, decisoes_ao_vivo, delegacao, drenagem, eficiencia, entrega, errada, espera_nota, grafo_plano_revisao, esteira, esteira_stream, externo, fatos, ficha, forja, gargalos, grafo, graph, hooks, leases, mecanismos, memory, metrics, notas_gerente, nucleo, nucleo_conectoma, nucleo_fluxo, observability, projetos, provas, registro, regras, regressao, replicas, repo_vvpost, rodadas, saida_sombra, saidas, servico, sintetico_busca, sintetico_nucleo, sintetico_real, sintetico_trajetos, sonho, status, teto_turnos, tickets, trackers, turnos, webhook_espera
 from .contexto import api as contexto_api, bracos as contexto_bracos, indice as contexto_indice
 
 
@@ -141,6 +141,7 @@ app.include_router(projetos.router)
 app.include_router(externo.router)
 app.include_router(conversa_painel.router)
 app.include_router(conversa_anexos.router)
+app.include_router(conversa_permissoes.router)
 app.include_router(conversa_verificar.router)
 app.include_router(canal.router)
 app.include_router(canal_retencao.router)
