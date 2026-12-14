@@ -106,6 +106,7 @@ ENGENHARIA = {
     "alerta_parado.py": "TICK_S SEM_EVENTO_MIN TENTATIVAS_MAX ESPACO_MIN WORKER_ESPERA_MIN REINICIOS_MAX JANELA_RECUPERACAO_H JANELA_FALHA_H",
     "recuperacao_worker.py": "SUMIU_H",
     "parada.py": "INICIO_S FALHAS_DISJUNTOR",
+    "central.py": "FRENTES_SIMULTANEAS FRENTES_POR_HORA TENTATIVAS DISJUNTOR",
     "agenda.py": "TICK_S",
     "deploy_actions.py": "TICK_S CABECAS_S PROCURA_MIN",
     "deploy_kubernetes.py": "TICK_S CABECAS_S ROLLOUT_MAX_MIN",

@@ -414,3 +414,22 @@ O vvbuilder-community é a base deste repositório, ligado por merge: o que é c
 documentação) muda lá primeiro e chega aqui por `scripts/community-puxar.sh`, que faz o merge do `community/main` e
 devolve para `community/` o que lá fica na raiz (licença, `VERSION`, CI). O caminho de volta é `scripts/community.sh
 <pasta>`: monta a árvore do community com os arquivos daqui menos `scripts/community.excluir`.
+
+## Travas da central do VVPost (central.py)
+
+A central do VVPost é autônoma: abre frentes, aprova e junta entregas sem perguntar. O freio não depende do modelo: o que
+chega com `origem: "central"` (execução), `por: "central"` (conversa) ou `by: "central"` (Retomar) passa por tetos fixos
+no orquestrador, que nenhuma chamada muda.
+
+| Trava | Valor | O que acontece |
+| --- | --- | --- |
+| Frentes da central abertas ao mesmo tempo | 4 (`central.FRENTES_SIMULTANEAS`) | 429 ao abrir a quinta; as da pessoa não contam |
+| Frentes que a central abre numa hora | 12 (`central.FRENTES_POR_HORA`) | 429 |
+| Vezes que a central põe a mesma execução de volta na fila | 3 (`central.TENTATIVAS`) | 429; o Retomar da central nunca reabre o disjuntor da cadeia (`parada.py`), só o da pessoa |
+| Disjuntor | 3 frentes seguidas da central terminadas em falha (`central.DISJUNTOR`) | 423 em toda frente nova da central até uma pessoa rearmar (`POST /api/central/rearmar`); a central recebe 403 se tentar |
+| Reservadas à pessoa | liberar tudo numa conversa, decidir a ferramenta pedida pelo agente da conversa | 403 com o motivo |
+
+`GET /api/central/travas` diz o que vale agora: frentes abertas e na hora, falhas seguidas, se o disjuntor está aberto, os
+tetos e as reservadas. A regra que a pessoa disser no chat da central ("no máximo 2 frentes", "não junte nada até eu
+ver") é gravada e aplicada do lado do VVPost, que só aperta estes tetos. Vem da pesquisa sobre o Claude Code de 14/12
+(C1, C5 e C6).

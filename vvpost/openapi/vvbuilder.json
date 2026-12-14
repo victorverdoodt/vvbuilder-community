@@ -1939,6 +1939,18 @@
             ],
             "title": "Max Fixes"
           },
+          "origem": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origem"
+          },
           "repo": {
             "title": "Repo",
             "type": "string"
@@ -2884,6 +2896,18 @@
         "title": "QuemDispara",
         "type": "object"
       },
+      "Rearme": {
+        "properties": {
+          "by": {
+            "default": "painel",
+            "maxLength": 120,
+            "title": "By",
+            "type": "string"
+          }
+        },
+        "title": "Rearme",
+        "type": "object"
+      },
       "RecursoInput": {
         "description": "O gerente atende um pedido da esteira (faltantes.py): registra um recurso (tipo e ref) ou decide sem registrar.",
         "properties": {
@@ -3340,6 +3364,12 @@
       },
       "RetryInput": {
         "properties": {
+          "by": {
+            "default": "painel",
+            "maxLength": 120,
+            "title": "By",
+            "type": "string"
+          },
           "mais_fixes": {
             "default": 0,
             "maximum": 10.0,
@@ -5822,6 +5852,67 @@
           }
         },
         "summary": "Overview"
+      }
+    },
+    "/api/central/rearmar": {
+      "post": {
+        "description": "A pessoa rearma o disjuntor: as falhas de antes deixam de contar. A central não rearma o próprio disjuntor.",
+        "operationId": "rearmar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Rearme"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rearmar"
+      }
+    },
+    "/api/central/travas": {
+      "get": {
+        "description": "O que vale para a central agora: frentes abertas e na hora, falhas seguidas, os tetos e o que fica com a pessoa.",
+        "operationId": "get_travas",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Travas"
       }
     },
     "/api/clients": {
@@ -10998,7 +11089,7 @@
     },
     "/api/jobs/{job_id}/retry": {
       "post": {
-        "description": "O Retomar do painel: é a pessoa, então também reabre o disjuntor da cadeia do job (parada.py).",
+        "description": "O Retomar do painel: é a pessoa, então também reabre o disjuntor da cadeia do job (parada.py). A central do VVPost\nnão é a pessoa: tem teto de tentativas (central.py) e não reabre disjuntor nenhum.",
         "operationId": "retry",
         "parameters": [
           {
