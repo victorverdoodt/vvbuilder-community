@@ -37,6 +37,17 @@ class AmbienteDoGate3(unittest.TestCase):
             self.assertIn("BASE_URL=http://127.0.0.1:5123", args)
             self.assertNotIn("NAO_URL=http://127.0.0.1:5123", args)
 
+    def test_regressao_token_na_linha_do_conector_obk_nao_vira_url(self):
+        # O passo spec converte o workspace para .obk com o conector numa linha só: o API_TOKEN da mesma linha recebia o
+        # endereço da aplicação e os cenários com token davam 401 (smoke do braço dos ganchos, 14/12).
+        ws = tempfile.mkdtemp()
+        os.makedirs(os.path.join(ws, "connectors"))
+        with open(os.path.join(ws, "connectors", "loja.obk"), "w") as f:
+            f.write('connector loja config={"baseUrl":"{{LOJA_URL}}/v1","auth":{"type":"bearer","token":"{{API_TOKEN}}"}}\n'
+                    'base_url = {{OUTRA_URL}}\n')
+        self.assertEqual(ambiente_gate.variaveis_de_url(ws), ["BASE_URL", "LOJA_URL", "OUTRA_URL"])
+        self.assertNotIn("API_TOKEN=http://127.0.0.1:5123", ambiente_gate.argumentos(ws, 5123))
+
     def test_ambiente_que_falta_roda_no_local_sem_gravar_nada(self):
         ws = workspace(("staging", "local"))
         logs = []

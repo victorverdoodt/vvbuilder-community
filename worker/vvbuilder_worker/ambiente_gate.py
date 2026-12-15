@@ -20,6 +20,9 @@ from typing import Any, Callable, Iterator
 PADRAO = "BASE_URL"
 _VAR = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 _BASE = re.compile(r"base[_-]?url", re.I)
+# No .obk o conector pode vir numa linha só (config={"baseUrl":"{{BASE_URL}}","auth":{"token":"{{API_TOKEN}}"}}, a
+# conversão do passo spec): só o valor do baseUrl conta, não as outras variáveis da linha.
+_BASE_VALOR = re.compile(r"""base[_-]?url["']?\s*[:=]?\s*["']?((?:\{\{[^}]*\}\}|[^"',\s{}])+)""", re.I)
 _PULAR = {"node_modules", "environments", "docs"}
 
 
@@ -64,7 +67,7 @@ def variaveis_de_url(ws: str) -> list[str]:
                         textos = list(_textos(json.load(f)))
                 elif n.endswith(".obk"):
                     with open(caminho, encoding="utf-8") as f:
-                        textos = [l for l in f.read().splitlines() if _BASE.search(l)]
+                        textos = [m.group(1) for l in f.read().splitlines() for m in _BASE_VALOR.finditer(l)]
                 else:
                     continue
             except (OSError, ValueError):

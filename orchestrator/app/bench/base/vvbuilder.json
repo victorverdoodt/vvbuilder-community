@@ -1,0 +1,14 @@
+{
+  "test": {
+    "command": ["npm", "test", "--silent"],
+    "grupos": [
+      { "nome": "loja", "command": ["node", "--test"], "depende": ["src/**", "test/**", "package.json"] }
+    ]
+  },
+  "app": {
+    "command": ["npm", "start", "--silent"],
+    "env": { "PORT": "{{port}}", "HOST": "0.0.0.0" },
+    "health": "/health",
+    "startTimeoutSeconds": 30
+  }
+}
