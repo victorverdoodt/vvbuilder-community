@@ -71,6 +71,7 @@ ENGENHARIA = {
     "canal_espera.py": "POR_PASSO ESPERA_MAX_S DELEGACAO_MAX_S CHAMADA_MAX_S PEDIDO_MAX",
     "canal_retencao.py": "DIAS LOTE",
     "relay_fila.py": "ESPERA_MAX_S ESPERA_PADRAO_S INTERVALO_S PARADA_MIN TERMINOU_MIN RETENCAO_DIAS INICIO_DO_PEDIDO SAIDA_MAX",
+    "relay_regras.py": "ITENS_MAX ITEM_MAX INSTRUCOES_MAX",
     "origem_repo.py": "LIMITES",
     "roteador.py": "USO_SEM_LEITURA",
     "regras.py": "MAX_REGRAS MAX_ALVOS",
