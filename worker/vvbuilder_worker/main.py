@@ -26,7 +26,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import agent_keys, agente_remoto, ajuste, vagas_conversa, audio, autenticacao, clis, cache_gates, canal, carga, codigo, conexao, disco, drenagem, extensoes, gateway, limites, login_cli, machine, mcps, notas_gerente, observe, passo_conversa, ponte, preparo, repo_vvpost, rodada, sandbox, segredos_vvpost, servico_projeto, steps, visao
+from . import agent_keys, agente_remoto, ajuste, vagas_conversa, audio, autenticacao, clis, cache_gates, canal, carga, codigo, conexao, disco, drenagem, extensoes, gateway, limites, login_cli, machine, mcps, notas_gerente, observe, passo_conversa, ponte, preparo, relay_portao, repo_vvpost, rodada, sandbox, segredos_vvpost, servico_projeto, steps, visao
 from .agents import capabilities
 from .util import Cancelled, HttpError, Pausado, TaskLog, arquivo_de_pausa, http_json, onde_falhou, use_cloud, use_job, use_retomada, watch_cancel, watch_pause
 
@@ -667,6 +667,7 @@ def main() -> int:
     # A busca do MCP codigo (codigo_mcp.py) passa pelo portão até o índice do orquestrador (orchestrator/app/codigo.py).
     gateway.buscar_codigo = lambda pedido: api("POST", "/codigo/buscar", pedido)
     gateway.canal = canal_do_portao
+    relay_portao.ligar(api_bruto, _passo_do_job)  # a fila do kit cli-relay, com o passo de cada job
     gateway.start()
     if ponte.ligada() and machine.installed():
         ponte.start()

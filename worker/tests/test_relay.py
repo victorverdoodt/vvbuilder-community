@@ -1,23 +1,28 @@
-"""O kit cli-relay: o relay ACP fala com o cliente ACP do worker (acp_cliente.py) e com um hub de mentira.
+"""O kit cli-relay: o relay ACP fala com o cliente ACP do worker (acp_cliente.py) e com uma fila de mentira.
 
-O hub entrega as ações como o chat pediria (listar, ler, trocar, rodar, ler fora do repositório, entregar); o teste
-confere o que chega ao hub, o arquivo mudado no repositório e os eventos que o worker lê (acp.AcpStream). O manifesto do
-kit entra na lista de CLIs com o adaptador acp.
+A fila (HubFalso, com as rotas /relay/tarefas... que o RELAY_URL dos testes aponta) entrega as ações como o chat pediria
+(listar, ler, trocar, rodar, ler fora do repositório, entregar); o teste confere o que chega a ela, o arquivo mudado no
+repositório e os eventos que o worker lê (acp.AcpStream). No worker, o kit chega à fila do orquestrador pelo portão
+(VVBUILDER_RELAY_URL, relay_portao.py): Portao passa pelo portão de verdade. O manifesto do kit entra na lista de CLIs
+com o adaptador acp.
 
     cd worker && python3 -m unittest discover tests
 """
 
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
+import urllib.request
 from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from vvbuilder_worker import acp, clis
+from vvbuilder_worker import acp, clis, gateway, relay_portao
 
 RAIZ = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", ".."))
 RELAY = os.path.join(RAIZ, "kits", "cli-relay", "acp_relay.py")
@@ -131,11 +136,12 @@ class Relay(unittest.TestCase):
     def tearDown(self):
         self.dir.cleanup()
 
-    def rodar(self, acoes, esquece=0, mcp=None, env_extra=None):
-        hub = HubFalso(acoes, esquece)
+    def rodar(self, acoes, esquece=0, mcp=None, env_extra=None, hub=None):
+        hub = hub or HubFalso(acoes, esquece)
         self.addCleanup(hub.fechar)
         cfg = {"comando": [sys.executable, RELAY], "cwd": self.repo, "mcp": mcp or {}, "modelo": None, "retomar": None}
-        env = {**os.environ, "RELAY_URL": hub.url, "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1", **(env_extra or {})}
+        ambiente = {k: v for k, v in os.environ.items() if k not in ("RELAY_URL", "CHATGPT_RELAY_URL", "VVBUILDER_RELAY_URL")}
+        env = {**ambiente, "RELAY_URL": hub.url, "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1", **(env_extra or {})}
         r = subprocess.run([sys.executable, CLIENTE, json.dumps(cfg), "Implemente soma."], capture_output=True, text=True,
                            timeout=60, env=env)
         return hub, r
@@ -262,6 +268,123 @@ class Relay(unittest.TestCase):
         for valor, esperado in (("", 7200), ("0", 0), ("-5", 0), ("x", 7200), ("900", 900)):
             with mock.patch.dict(os.environ, {"RELAY_OCIOSO_S": valor}):
                 self.assertEqual(acp_relay.prazo_ocioso(), esperado, valor)
+
+
+def _kit():
+    sys.path.insert(0, os.path.dirname(RELAY))
+    try:
+        import acp_relay
+    finally:
+        sys.path.remove(os.path.dirname(RELAY))
+    return acp_relay
+
+
+class Endereco(unittest.TestCase):
+    """A fila vem do portão (VVBUILDER_RELAY_URL); RELAY_URL só nos testes; sem nenhum, o passo falha com o motivo."""
+
+    def test_portao_primeiro(self):
+        kit = _kit()
+        with mock.patch.dict(os.environ, {"VVBUILDER_RELAY_URL": "http://portao:8399/relay/tok/", "RELAY_URL": "http://teste:1"}):
+            self.assertEqual(kit.hub(), "http://portao:8399/relay/tok")
+        with mock.patch.dict(os.environ, {"VVBUILDER_RELAY_URL": "", "RELAY_URL": "http://teste:1/"}):
+            self.assertEqual(kit.hub(), "http://teste:1/relay")
+
+    def test_sem_fila_falha_com_o_motivo(self):
+        kit = _kit()
+        with mock.patch.dict(os.environ, {"VVBUILDER_RELAY_URL": "", "RELAY_URL": "", "CHATGPT_RELAY_URL": ""}):
+            with self.assertRaises(RuntimeError) as e:
+                kit.hub()
+        self.assertIn("VVBUILDER_RELAY_URL", str(e.exception))
+        with open(RELAY, encoding="utf-8") as f:
+            self.assertNotIn("astra-hub", f.read())  # nenhum hub padrão
+
+    def test_o_sandbox_recebe_a_rota_do_portao(self):
+        env = gateway.sandbox_env(7, "http://portao:8399")
+        token = env["VVBUILDER_CANAL_URL"].rsplit("/", 1)[1]
+        self.assertEqual(env["VVBUILDER_RELAY_URL"], f"http://portao:8399/relay/{token}")
+        self.assertEqual(gateway.job_of(token), 7)
+
+
+class Portao(unittest.TestCase):
+    """O kit passa pelo portão de verdade: o job vem do token, o passo vem do worker, e o 204 da espera chega como veio."""
+
+    def setUp(self):
+        self.pedidos = []
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.porta = s.getsockname()[1]
+        antes = gateway._server
+        gateway._server = None
+        gateway.start(self.porta)
+        self.addCleanup(lambda: (gateway._server.shutdown(), gateway._server.server_close(), setattr(gateway, "_server", antes)))
+        self.token = gateway.issue(7)
+
+    def ligar(self, hub):
+        """O repasse do worker (main.api_bruto) de mentira: /relay/<job>/... vai à fila falsa como /relay/..."""
+        def api(metodo, caminho, corpo, tipo, timeout):
+            self.pedidos.append((metodo, caminho, timeout))
+            job, _, resto = caminho[len("/relay/"):].partition("/")
+            self.assertEqual(job, "7")
+            req = urllib.request.Request(f"{hub.url}/relay/{resto}", data=corpo, method=metodo, headers={"Content-Type": tipo})
+            try:
+                with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=timeout) as r:
+                    return r.status, r.read(), r.headers.get("Content-Type") or tipo
+            except urllib.error.HTTPError as e:
+                return e.code, e.read(), "application/json"
+        antes = (relay_portao._api, relay_portao._passos)
+        relay_portao.ligar(api, {7: "fix-1"})
+        self.addCleanup(lambda: relay_portao.ligar(*antes))
+
+    def test_o_kit_trabalha_pelo_portao(self):
+        repo = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(repo, ignore_errors=True))
+        with open(os.path.join(repo, "a.txt"), "w") as f:
+            f.write("oi\n")
+        hub = HubFalso([{"id": "1", "tipo": "ler", "args": {"caminho": "a.txt"}}, {"id": "2", "tipo": "entregar", "args": {"resumo": "fim"}}])
+        self.addCleanup(hub.fechar)
+        self.ligar(hub)
+        cfg = {"comando": [sys.executable, RELAY], "cwd": repo, "mcp": {}, "modelo": None, "retomar": None}
+        ambiente = {k: v for k, v in os.environ.items() if k not in ("RELAY_URL", "CHATGPT_RELAY_URL")}
+        env = {**ambiente, "VVBUILDER_RELAY_URL": f"http://127.0.0.1:{self.porta}/relay/{self.token}", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
+        r = subprocess.run([sys.executable, CLIENTE, json.dumps(cfg), "Leia a.txt."], capture_output=True, text=True, timeout=60, env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(hub.publicadas[0]["passo"], "fix-1")  # o passo do worker, não o do kit
+        self.assertEqual(hub.publicadas[0]["prompt"], "Leia a.txt.")
+        self.assertIn("1\toi", {x["acao"]: x for x in hub.resultados}["1"]["saida"])
+        self.assertTrue(any(m == "GET" and "/acao?espera=" in c and t > 30 for m, c, t in self.pedidos))
+
+    def test_204_passa_sem_corpo(self):
+        hub = HubFalso([])
+        self.addCleanup(hub.fechar)
+        self.ligar(hub)
+        req = urllib.request.Request(f"http://127.0.0.1:{self.porta}/relay/{self.token}/tarefas/s1/acao?espera=1")
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=10) as r:
+            self.assertEqual((r.status, r.read()), (204, b""))
+
+    def test_rotas_e_token(self):
+        for rota in ("tarefas", "tarefas/abc-1/acao", "tarefas/abc/acao?espera=25", "tarefas/abc/resultado", "tarefas/abc/encerrar"):
+            self.assertTrue(relay_portao.ROTA.match(rota), rota)
+        for rota in ("tarefas/../x", "tarefas/a/acao?espera=1&x=2", "estado", "tarefas/a/apagar", "../canal/tok/mensagens"):
+            self.assertFalse(relay_portao.ROTA.match(rota), rota)
+        abrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+        for caminho, codigo in (("/relay/errado/tarefas", 401), (f"/relay/{self.token}/estado", 404)):
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                abrir(urllib.request.Request(f"http://127.0.0.1:{self.porta}{caminho}", data=b"{}", method="POST"), timeout=10)
+            self.assertEqual(e.exception.code, codigo)
+
+    def test_metodo_errado_e_publicacao_com_o_passo(self):
+        chamadas = []
+        antes = (relay_portao._api, relay_portao._passos)
+        relay_portao.ligar(lambda *a, **k: chamadas.append((a, k)) or (200, b"{}", "application/json"), {7: "code"})
+        self.addCleanup(lambda: relay_portao.ligar(*antes))
+        self.assertEqual(relay_portao.repasse(7, "POST", "tarefas/a/acao", b"")[0], 405)
+        self.assertEqual(relay_portao.repasse(7, "GET", "tarefas", b"")[0], 405)
+        self.assertEqual(relay_portao.repasse(7, "POST", "tarefas", b"[1]")[0], 400)
+        relay_portao.repasse(7, "POST", "tarefas", json.dumps({"id": "s1", "passo": "plan-9"}).encode())
+        (metodo, caminho, corpo, tipo), k = chamadas[0]
+        self.assertEqual((metodo, caminho, json.loads(corpo)["passo"]), ("POST", "/relay/7/tarefas", "code"))
+        relay_portao.repasse(7, "GET", "tarefas/s1/acao?espera=25", b"")
+        self.assertEqual((chamadas[1][0][1], chamadas[1][0][2]), ("/relay/7/tarefas/s1/acao?espera=25", None))
 
 
 class Conduzido(unittest.TestCase):

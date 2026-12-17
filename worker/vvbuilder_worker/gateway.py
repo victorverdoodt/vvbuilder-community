@@ -28,7 +28,7 @@ from typing import Callable
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import agent_keys, audio, extensoes, filtro_saida, limites, login_cli, medidor, visao, web
+from . import agent_keys, audio, extensoes, filtro_saida, limites, login_cli, medidor, relay_portao, visao, web
 
 PORT = int(os.environ.get("VVBUILDER_GATEWAY_PORT") or "8399")
 
@@ -47,18 +47,14 @@ PROVIDERS: dict[str, tuple[str, tuple[str, ...]]] = {
 }
 
 # Pedidos por minuto por provedor, para não estourar o limite do plano grátis (o da NVIDIA é 40 por minuto): o portão
-# segura o pedido até caber na janela de 60 s, em vez de o provedor responder 429. Provedor -> (variável que troca, padrão);
-# 0 tira o limite.
+# segura o pedido até caber na janela de 60 s, em vez do 429. Provedor -> (variável que troca, padrão); 0 tira o limite.
 RITMO = {"nvidia": ("VVBUILDER_RPM_NVIDIA", 35)}
 _janela: dict[str, list[float]] = {}
 _janela_lock = threading.Lock()
-# O limite é da chave, não do worker: duas máquinas com a mesma chave somam os pedidos, e o ritmo de cada uma não vê o da
-# outra (benchmark A+B de 08/11: operador e PC na mesma chave da NVIDIA, um 429 matou a continuação de um código certo).
-# No 429 de um provedor com RITMO, o portão pausa todos os pedidos dele neste worker e repete o mesmo pedido, em vez de
-# devolver o 429 à CLI: ESPERAS_429 esperas crescentes (o Retry-After, quando vem e é maior), depois passa o 429 adiante.
-# A espera leva ±JITTER_429 de ruído, para as máquinas que levaram o 429 juntas não voltarem juntas, e a soma não passa de
-# TOTAL_429 s: a conexão da CLI fica aberta esperando, e o cliente que desiste pelo próprio timeout e repete por conta
-# própria soma de novo os pedidos.
+# O limite é da chave: duas máquinas com a mesma chave somam os pedidos (benchmark A+B de 08/11: um 429 matou a
+# continuação de um código certo). No 429 de um provedor com RITMO, o portão pausa os pedidos dele neste worker e repete
+# o pedido: ESPERAS_429 crescentes (ou o Retry-After maior), ±JITTER_429 de ruído para as máquinas não voltarem juntas, e
+# no máximo TOTAL_429 s (a CLI que desiste pelo próprio timeout repete e soma); depois, o 429 segue à CLI.
 ESPERAS_429 = (15.0, 30.0, 60.0, 60.0)
 JITTER_429 = 0.2
 TOTAL_429 = 240.0
@@ -363,6 +359,8 @@ def sandbox_env(job_id: int, base: str) -> dict[str, str]:
     env["VVBUILDER_CODIGO_URL"] = f"{base}/codigo/{token}"
     # O MCP canal (canal_mcp.py) lê e escreve no canal do job pela rota /canal do portão, que repassa ao orquestrador.
     env["VVBUILDER_CANAL_URL"] = f"{base}/canal/{token}"
+    # O kit cli-relay pega as ações do chat pela rota /relay (relay_portao.py).
+    env["VVBUILDER_RELAY_URL"] = f"{base}/relay/{token}"
     # O MCP web (web_mcp.py) lê a internet pela rota /web do portão (web.py), quando o mecanismo "web" está ligado.
     env["VVBUILDER_WEB_URL"] = f"{base}/web/{token}"
     # O MCP audio (audio_mcp.py) pede voz e música pela rota /audio do portão (audio.py), só com alguma chave no worker.
@@ -533,20 +531,21 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._json(200, out or {})
 
-    # ------------------------------------------------------------ o canal do job (canal_mcp.py)
-    def _canal(self) -> None:
-        token, _, rota = self.path[len("/canal/"):].partition("/")
+    # ------------------------------------------------------------ o canal do job (canal_mcp.py) e a fila do relay
+    def _canal(self, nome: str = "canal") -> None:
+        token, _, rota = self.path[len(nome) + 2:].partition("/")
         job = job_of(token)
-        if job is None or not CANAL_ROTA.match(rota):
-            self._json(401 if job is None else 404, {"erro": "token do job inválido ou vencido" if job is None else "rota do canal desconhecida"})
+        rotas, repasse = (CANAL_ROTA, canal) if nome == "canal" else (relay_portao.ROTA, relay_portao.repasse)
+        if job is None or not rotas.match(rota):
+            self._json(401 if job is None else 404, {"erro": "token do job inválido ou vencido" if job is None else f"rota do {nome} desconhecida"})
             return
         length = int(self.headers.get("Content-Length") or 0)
-        if length > CANAL_MAX or canal is None:
-            self._json(413 if length > CANAL_MAX else 503, {"erro": "arquivo grande demais" if length > CANAL_MAX else "o canal não está ligado neste worker"})
+        if length > CANAL_MAX or repasse is None:
+            self._json(413 if length > CANAL_MAX else 503, {"erro": "arquivo grande demais" if length > CANAL_MAX else f"o {nome} não está ligado"})
             return
         try:
             # O pedido de aprovação aberto cede a vaga do login até a pessoa decidir (login_cli.vaga_da_permissao).
-            status, corpo, tipo = login_cli.vaga_da_permissao(job, rota, canal(job, self.command, rota, self.rfile.read(length) if length else b""))
+            status, corpo, tipo = login_cli.vaga_da_permissao(job, rota, repasse(job, self.command, rota, self.rfile.read(length) if length else b""))
         except Exception as e:  # noqa: BLE001 - o MCP recebe o erro e segue
             self._json(502, {"erro": f"o canal falhou: {e}"})
             return
@@ -623,8 +622,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/web/"):
             self._web()
             return
-        if self.path.startswith("/canal/"):
-            self._canal()
+        if self.path.startswith(("/canal/", "/relay/")):
+            self._canal(self.path.split("/")[1])
             return
         if self.path.startswith("/audio/"):
             self._audio()

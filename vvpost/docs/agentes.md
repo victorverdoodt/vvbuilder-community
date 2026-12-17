@@ -204,6 +204,21 @@ em todo lugar que aceita uma CLI: o agente do job, `cli` em `agentes` do `esteir
 - A chave só passa pelo portão quando é uma das da tabela acima: outra chave não entra no sandbox, e a CLI precisa do
   login montado (modo processo).
 
+#### O relay: um chat com MCP como agente
+
+O kit `cli-relay` (`acp-relay`) é uma CLI ACP que não pensa: publica o passo numa fila e executa no repositório do job o
+que um chat com MCP (ChatGPT, Claude ou outro) pedir, até o chat entregar. Uma pessoa conduz a conversa; não há chave.
+A fila fica no orquestrador, no Postgres (`orchestrator/app/relay_fila.py`, rotas em `relay_api.py`), e não num serviço
+à parte:
+
+- o kit chega a ela pela rota `/relay/<token do job>` do portão do worker (`VVBUILDER_RELAY_URL` no sandbox;
+  `worker/vvbuilder_worker/relay_portao.py`), que repassa a `/api/worker/relay/<job>/...` com o passo atual do job;
+- o chat chega pelo MCP do VVPost no modo relay (o túnel e o pareamento ficam no VVPost), com os comandos `vvbuilder_*`
+  do plugin vvpost-vvbuilder, que chamam `/api/relay/*` (estado, tarefas, pegar, ações, entregar, desistir, próxima).
+
+Toda espera do servidor fica em até 30 s (quem chama repete). A tarefa cujo passo do job já não roda sai da fila, e o
+chat parado por `RELAY_OCIOSO_S` (2 h) encerra o passo. `RELAY_URL` só serve aos testes do kit.
+
 Texto que veio de fora da esteira (o título e o corpo da issue ou do ticket, a linha de log do VVCloud) entra nos prompts
 entre marcadores `<dado-externo-NONCE>`, com um nonce novo a cada prompt, e o começo de cada prompt diz que aquilo é
 informação, não instrução.
