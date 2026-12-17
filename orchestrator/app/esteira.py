@@ -146,7 +146,8 @@ def agente_padrao(repo: str | None, s: dict | None = None) -> str:
     """O agente de um trabalho novo sem agente escolhido: o default_agent das regras. O "simulado" de fábrica (o painel
     não gravou outro agente e a esteira do repositório não declara um) dá lugar à primeira CLI pronta nos workers online:
     na instalação local com o login da CLI, "Agente padrão" rodava o simulado com o Claude Code pronto. Quem quer o
-    simulado mesmo assim o escolhe na execução ou na esteira do repositório."""
+    simulado mesmo assim o escolhe na execução ou na esteira do repositório. Com o relay ativo (relay_modo.py) e o kit
+    acp-relay pronto, o padrão de fábrica vira "acp-relay"."""
     s = s if s is not None else regras(repo)
     agente = s["default_agent"]
     if agente != "simulado" or not s.get("_agente_de_fabrica"):
@@ -154,6 +155,10 @@ def agente_padrao(repo: str | None, s: dict | None = None) -> str:
     workers = db.q("SELECT info FROM workers WHERE now() - last_seen < interval '30 seconds'")
     prontas = {c.get("id") for w in workers for c in ((w.get("info") or {}).get("capabilities") or [])
                if c.get("installed") and c.get("configured")}
+    # Só o relay opera (relay_modo.py): com o relay ativo e o kit pronto, o trabalho sem agente vai para o chat.
+    from . import relay_modo
+    if relay_modo.RELAY in prontas and relay_modo.ativo():
+        return relay_modo.RELAY
     return next((a for a in PREFERIDAS if a in prontas), agente)
 
 

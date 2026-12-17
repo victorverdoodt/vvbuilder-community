@@ -77,7 +77,9 @@ def revisor_passadas(job: dict) -> int | str:
 def reviewer_for(job: dict) -> dict | None:
     """O agente do Revisor: o das regras (reviewer_agent) ou, em "auto", uma CLI pronta diferente da que escreveu o
     código; sem outra, a mesma numa sessão nova (sem nada do que ela fez). "off" desliga. Job de projeto (projetos.py):
-    o agente e o modelo do projeto, numa sessão nova, para o projeto inteiro ficar no modelo que ele escolheu."""
+    o agente e o modelo do projeto, numa sessão nova, para o projeto inteiro ficar no modelo que ele escolheu. Com o relay
+    ativo (relay_modo.py), o "auto" é o relay; no projeto, o roteador decide (roteador.escolher vai ao relay quando o
+    agente do projeto é auto ou o próprio relay)."""
     s = esteira.regras(job["repo"])
     choice = str(s.get("reviewer_agent") or "auto")
     if choice == "off":
@@ -100,6 +102,10 @@ def reviewer_for(job: dict) -> dict | None:
         return graph.revisor_roteado(job, coder) or {"agent": job["agent"], "model": ticket.get("model"), "same": True}
     if choice != "auto":
         return {"agent": choice, "model": s.get("reviewer_model") or None, "same": choice == job["agent"]}
+    # Só o relay opera (relay_modo.py): com o relay ativo e o kit pronto, o Revisor "auto" também vai para o chat.
+    from . import relay_modo
+    if relay_modo.automatico():
+        return {"agent": relay_modo.RELAY, "same": job["agent"] == relay_modo.RELAY}
     if job["agent"] == roteador.AUTO:
         # O roteador: os candidatos do Revisor e depois o nível médio, de preferência outra CLI que não a do último
         # Coder ou Fixer, senão outro modelo.

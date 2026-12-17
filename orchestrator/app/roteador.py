@@ -45,7 +45,7 @@ from __future__ import annotations
 import re
 import time
 
-from . import contas as contas_mod, cotas, db, limites, regras
+from . import contas as contas_mod, cotas, db, limites, regras, relay_modo
 
 AUTO = "auto"
 NIVEIS = ("simples", "media", "complexa", "maxima")
@@ -449,11 +449,16 @@ def escolher(job: dict, nivel: str, motivo: str, evitar: set | None = None, outr
     "nunca" das regras que casaram tiram candidatos de tudo. chave: a chave do passo (a rodada do Fixer); explica: a
     lista que recebe o porquê de cada regra (o Simular); teste: regras e grupos que ainda não foram gravados, por cima;
     ctx_extra: {ticket, cliente} no lugar dos do banco."""
+    caps = prontos(job.get("id")) if caps is None else caps
+    # Só o relay opera (relay_modo.py): com o relay ativo e o kit pronto, o "auto" vai para o chat em todas as etapas. O
+    # job com outra CLI (o Revisor do projeto passa por aqui com o agente do projeto) fica com os candidatos.
+    if job.get("agent") in (AUTO, relay_modo.RELAY) and not teste and (relay_modo.RELAY, None) not in (evitar or set()) \
+            and not any(r[0] == relay_modo.RELAY for r in recusados or ()) and relay_modo.automatico(caps):
+        return {"agent": relay_modo.RELAY, "model": None, "nivel": _norm(nivel), "motivo": f"{motivo}; o relay está ativo (relay_modo)"}
     cfg = config(job.get("repo"), job.get("id"))
     if teste:
         cfg = {**cfg, "grupos": {**cfg["grupos"], **(teste.get("grupos") or {})},
                "regras": [*(teste.get("regras") or []), *cfg["regras"]]}
-    caps = prontos(job.get("id")) if caps is None else caps
     recusados = recusados or set()
     contas = {conta(r[0], r[1]) for r in recusados if len(r) == 2}
     # O recusado com conta ("modelo@conta") tira só aquela conta; o sem conta, o candidato padrão.
