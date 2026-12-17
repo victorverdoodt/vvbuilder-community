@@ -58,6 +58,60 @@ def texto(sessao, t, tipo="agent_message_chunk"):
     aviso(sessao, {"sessionUpdate": tipo, "content": {"type": "text", "text": t}})
 
 
+# ---- os MCPs do passo (o do VVPost, o canal...): o relay é o cliente deles e repassa ao ChatGPT ----------------------
+
+SERVIDORES = {}  # nome -> {"command", "args", "env"} vindos do session/new
+_clientes = {}
+
+
+class McpCliente:
+    """Cliente MCP por stdio, só o necessário: initialize, tools/list e tools/call."""
+
+    def __init__(self, cfg, raiz):
+        env = {**os.environ, **{str(e.get("name")): str(e.get("value")) for e in cfg.get("env") or [] if isinstance(e, dict)}}
+        self.proc = subprocess.Popen([cfg["command"], *(cfg.get("args") or [])], cwd=raiz, env=env, stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        self.n = 0
+        self.pedir("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                  "clientInfo": {"name": "chatgpt-relay", "version": "0.1.0"}})
+        self.proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
+        self.proc.stdin.flush()
+        self.ferramentas = self.pedir("tools/list", {}).get("tools") or []
+
+    def pedir(self, metodo, params):
+        self.n += 1
+        meu = self.n
+        self.proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": meu, "method": metodo, "params": params}) + "\n")
+        self.proc.stdin.flush()
+        for linha in self.proc.stdout:
+            try:
+                msg = json.loads(linha)
+            except ValueError:
+                continue
+            if isinstance(msg, dict) and msg.get("id") == meu and "method" not in msg:
+                if "error" in msg:
+                    raise RuntimeError(json.dumps(msg["error"], ensure_ascii=False)[:1000])
+                return msg.get("result") or {}
+        raise RuntimeError(f"o servidor MCP fechou (código {self.proc.wait()})")
+
+
+def _cliente(nome, raiz):
+    if nome not in SERVIDORES:
+        raise ValueError(f"servidor MCP desconhecido: {nome}; os deste passo: {', '.join(SERVIDORES) or 'nenhum'}")
+    if nome not in _clientes or _clientes[nome].proc.poll() is not None:
+        _clientes[nome] = McpCliente(SERVIDORES[nome], raiz)
+    return _clientes[nome]
+
+
+def _conteudo(resultado):
+    partes = []
+    for c in resultado.get("content") or []:
+        partes.append(str(c.get("text")) if c.get("type") == "text" else f"[{c.get('type')}]")
+    if resultado.get("structuredContent") and not partes:
+        partes.append(json.dumps(resultado["structuredContent"], ensure_ascii=False))
+    return ("FALHOU: " if resultado.get("isError") else "") + "\n".join(partes)
+
+
 # ---- as ações, executadas no repositório do job -------------------------------------------------------------------
 
 def _dentro(raiz, caminho):
@@ -118,6 +172,31 @@ def executar(raiz, acao):
             return _corta(f"código de saída {r.returncode}\n--- saída\n{r.stdout}\n--- erros\n{r.stderr}")
         except subprocess.TimeoutExpired as e:
             return _corta(f"passou de {limite} s e foi parado\n--- saída\n{e.stdout or ''}\n--- erros\n{e.stderr or ''}")
+    if tipo == "mcp_listar":
+        nomes = [a["servidor"]] if a.get("servidor") else list(SERVIDORES)
+        if not nomes:
+            return "Este passo não tem servidores MCP."
+        linhas = []
+        for nome in nomes:
+            try:
+                c = _cliente(nome, raiz)
+                linhas.append(f"## {nome}")
+                linhas += [f"- {f.get('name')}: {' '.join(str(f.get('description') or '').split())[:250]}" for f in c.ferramentas]
+            except Exception as e:  # noqa: BLE001
+                linhas.append(f"## {nome}: não abriu ({e})")
+        return _corta("\n".join(linhas), 40_000)
+    if tipo == "mcp_esquema":
+        c = _cliente(str(a.get("servidor") or ""), raiz)
+        f = next((f for f in c.ferramentas if f.get("name") == a.get("ferramenta")), None)
+        if f is None:
+            raise ValueError("ferramenta desconhecida nesse servidor")
+        return _corta(json.dumps({"description": f.get("description"), "inputSchema": f.get("inputSchema")}, ensure_ascii=False), 40_000)
+    if tipo == "mcp_chamar":
+        c = _cliente(str(a.get("servidor") or ""), raiz)
+        argumentos = a.get("argumentos") or {}
+        if isinstance(argumentos, str):
+            argumentos = json.loads(argumentos or "{}")
+        return _corta(_conteudo(c.pedir("tools/call", {"name": a.get("ferramenta"), "arguments": argumentos})))
     raise ValueError(f"ação desconhecida: {tipo}")
 
 
@@ -125,7 +204,8 @@ def executar(raiz, acao):
 
 def turno(sessao, raiz, prompt):
     # A tarefa do hub tem o id da sessão: uma retomada (session/load) continua a mesma tarefa, com o que já foi feito.
-    tarefa = _http("POST", "/relay/tarefas", {"id": sessao, "prompt": prompt, "repo": os.path.basename(raiz)})["id"]
+    tarefa = _http("POST", "/relay/tarefas", {"id": sessao, "prompt": prompt, "repo": os.path.basename(raiz),
+                                              "mcps": list(SERVIDORES)})["id"]
     texto(sessao, f"Passo publicado no hub como tarefa {tarefa}. Esperando o ChatGPT pegar.\n", "agent_thought_chunk")
     ultimo = time.monotonic()
     while not cancelado.is_set():
@@ -134,7 +214,8 @@ def turno(sessao, raiz, prompt):
         except urllib.error.HTTPError as e:
             acao = None
             if e.code == 404:  # o hub reiniciou e esqueceu a tarefa: publica de novo, com o mesmo id
-                _http("POST", "/relay/tarefas", {"id": sessao, "prompt": prompt, "repo": os.path.basename(raiz)})
+                _http("POST", "/relay/tarefas", {"id": sessao, "prompt": prompt, "repo": os.path.basename(raiz),
+                                                 "mcps": list(SERVIDORES)})
                 texto(sessao, "o hub reiniciou; passo publicado de novo\n", "agent_thought_chunk")
             else:
                 time.sleep(5)
@@ -174,6 +255,13 @@ def turno(sessao, raiz, prompt):
     return "cancelled"
 
 
+def _guardar_mcps(lista):
+    """Os servidores MCP stdio que o worker deu ao passo (session/new): o relay os abre quando o ChatGPT pede."""
+    for s in lista or []:
+        if isinstance(s, dict) and s.get("name") and s.get("command"):
+            SERVIDORES[str(s["name"])] = {"command": s["command"], "args": list(s.get("args") or []), "env": s.get("env") or []}
+
+
 def _leitor(fila):
     """Lê a entrada numa linha própria: o session/cancel chega enquanto o turno espera o ChatGPT."""
     for linha in sys.stdin:
@@ -205,10 +293,12 @@ def main():
         elif metodo == "session/new":
             sid = uuid.uuid4().hex
             sessoes[sid] = {"cwd": os.path.realpath(params.get("cwd") or ".")}
+            _guardar_mcps(params.get("mcpServers"))
             enviar({"id": mid, "result": {"sessionId": sid}})
         elif metodo == "session/load":
             sid = str(params.get("sessionId") or "")
             sessoes[sid] = {"cwd": os.path.realpath(params.get("cwd") or ".")}
+            _guardar_mcps(params.get("mcpServers"))
             enviar({"id": mid, "result": {}})
         elif metodo == "session/prompt":
             sid = params.get("sessionId")

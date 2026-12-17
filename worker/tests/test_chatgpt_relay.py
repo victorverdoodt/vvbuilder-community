@@ -23,6 +23,23 @@ RELAY = os.path.join(RAIZ, "kits", "cli-chatgpt-relay", "chatgpt_relay.py")
 CLIENTE = os.path.join(RAIZ, "worker", "vvbuilder_worker", "acp_cliente.py")
 
 
+MCP_FALSO = r'''
+import json, os, sys
+for linha in sys.stdin:
+    m = json.loads(linha)
+    if "id" not in m:
+        continue
+    if m["method"] == "initialize":
+        r = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "falso", "version": "1"}}
+    elif m["method"] == "tools/list":
+        r = {"tools": [{"name": "eco", "description": "repete o texto",
+                        "inputSchema": {"type": "object", "properties": {"texto": {"type": "string"}}}}]}
+    else:
+        r = {"content": [{"type": "text", "text": os.environ["ECO_PREFIXO"] + m["params"]["arguments"]["texto"]}]}
+    print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
+'''
+
+
 class HubFalso:
     def __init__(self, acoes, esquece=0):
         self.acoes, self.publicadas, self.resultados, self.esquece = list(acoes), [], [], esquece
@@ -77,10 +94,10 @@ class Relay(unittest.TestCase):
     def tearDown(self):
         self.dir.cleanup()
 
-    def rodar(self, acoes, esquece=0):
+    def rodar(self, acoes, esquece=0, mcp=None):
         hub = HubFalso(acoes, esquece)
         self.addCleanup(hub.fechar)
-        cfg = {"comando": [sys.executable, RELAY], "cwd": self.repo, "mcp": {}, "modelo": None, "retomar": None}
+        cfg = {"comando": [sys.executable, RELAY], "cwd": self.repo, "mcp": mcp or {}, "modelo": None, "retomar": None}
         env = {**os.environ, "CHATGPT_RELAY_URL": hub.url, "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
         r = subprocess.run([sys.executable, CLIENTE, json.dumps(cfg), "Implemente soma."], capture_output=True, text=True,
                            timeout=60, env=env)
@@ -119,6 +136,26 @@ class Relay(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertFalse(hub.resultados[0]["ok"])
         self.assertIn("0 vez", hub.resultados[0]["saida"])
+
+    def test_o_chatgpt_usa_os_mcps_do_passo(self):
+        servidor = os.path.join(self.dir.name, "mcp_falso.py")
+        with open(servidor, "w") as f:
+            f.write(MCP_FALSO)
+        hub, r = self.rodar([
+            {"id": "1", "tipo": "mcp_listar", "args": {}},
+            {"id": "2", "tipo": "mcp_esquema", "args": {"servidor": "vvpost", "ferramenta": "eco"}},
+            {"id": "3", "tipo": "mcp_chamar", "args": {"servidor": "vvpost", "ferramenta": "eco", "argumentos": {"texto": "oi"}}},
+            {"id": "4", "tipo": "mcp_chamar", "args": {"servidor": "outro", "ferramenta": "eco"}},
+            {"id": "5", "tipo": "entregar", "args": {"resumo": "fim"}},
+        ], mcp={"vvpost": {"command": sys.executable, "args": [servidor], "env": {"ECO_PREFIXO": "vvpost:"}}})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(hub.publicadas[0]["mcps"], ["vvpost"])
+        por_acao = {x["acao"]: x for x in hub.resultados}
+        self.assertIn("- eco: repete o texto", por_acao["1"]["saida"])
+        self.assertIn('"texto"', por_acao["2"]["saida"])
+        self.assertEqual(por_acao["3"]["saida"], "vvpost:oi")
+        self.assertFalse(por_acao["4"]["ok"])
+        self.assertIn("desconhecido", por_acao["4"]["saida"])
 
     def test_hub_reiniciado_recebe_o_passo_de_novo(self):
         hub, r = self.rodar([{"id": "1", "tipo": "entregar", "args": {"resumo": "fim"}}], esquece=1)
