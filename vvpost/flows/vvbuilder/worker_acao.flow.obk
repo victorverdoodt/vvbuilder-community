@@ -1,0 +1,11 @@
+openbackend 1 worker_acao
+
+flow vvbuilder.worker_acao "Worker Acao" extends=vvbuilder order=275
+  node request "Request" type=request
+    request method=GET url=/api/worker/relay/{job_id}/tarefas/{tarefa_id}/acao
+      param "espera"
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/worker/relay/{job_id}/tarefas/{tarefa_id}/acao" hash=c5f62d9335e98277 operationId=worker_acao

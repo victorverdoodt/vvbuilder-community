@@ -1,0 +1,7 @@
+openbackend 1 relay_estado
+
+flow vvbuilder.relay_estado "Relay Estado" extends=vvbuilder order=270
+  node request "Request" type=request request={"method":"GET","url":"/api/relay/estado"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/relay/estado" hash=617ef55bb8a41e3d operationId=relay_estado

@@ -1,0 +1,7 @@
+openbackend 1 Entregar
+
+schema title=Entregar type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"060758f641248f1e"}
+  properties
+    espera anyOf=[{"type":"number"},{"type":"null"}] title=Espera
+    resumo default="" maxLength=200000 title=Resumo type=string
+    tarefa_id anyOf=[{"maxLength":80,"type":"string"},{"type":"null"}] title="Tarefa Id"

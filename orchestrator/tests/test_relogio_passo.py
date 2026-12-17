@@ -13,7 +13,7 @@ from app import graph
 JOB = {"id": 5, "title": "t", "issue": "i", "repo": "r", "agent": "opencode"}
 
 
-def rodar(status_em, timeout_s=3600, passo=600):
+def rodar(status_em, timeout_s=3600, passo=600, workers=(), job=JOB):
     """Roda o _dispatch com um relógio falso: cada espera avança `passo` s, e status_em(t) diz o status da task em t."""
     relogio = [0.0]
 
@@ -24,14 +24,14 @@ def rodar(status_em, timeout_s=3600, passo=600):
 
     espera = mock.Mock()
     espera.wait.side_effect = lambda s: relogio.__setitem__(0, relogio[0] + passo)
-    with mock.patch.object(graph.db, "one", side_effect=one), mock.patch.object(graph.db, "q"), \
+    with mock.patch.object(graph.db, "one", side_effect=one), mock.patch.object(graph.db, "q", side_effect=lambda sql, *a: list(workers) if "FROM workers" in sql else None), \
          mock.patch.object(graph.db, "set_job"), mock.patch.object(graph.db, "job_rodando", return_value=True), mock.patch.object(graph.db, "event"), \
          mock.patch.object(graph, "extra_do_passo", return_value=({}, {})), \
          mock.patch.object(graph.cotas, "do_passo"), mock.patch.object(graph.budget, "step_failed", return_value=False), \
          mock.patch.object(graph.time, "monotonic", side_effect=lambda: relogio[0]), \
          mock.patch.object(graph.replicas, "task_waiter") as w, mock.patch.object(graph.replicas, "lost", return_value=False):
         w.return_value.__enter__.return_value = espera
-        return graph._dispatch(JOB, "code", "code", {}, timeout_s), relogio[0]
+        return graph._dispatch(job, "code", "code", {}, timeout_s), relogio[0]
 
 
 class RelogioDoPasso(unittest.TestCase):
@@ -57,6 +57,31 @@ class RelogioDoPasso(unittest.TestCase):
             pass
         self.assertLessEqual(max(relogio), 13200 + 1200 + 600)
         self.assertGreaterEqual(max(relogio), 13200 + 1200 - 600)
+
+
+RELAY = [{"info": {"capabilities": [{"id": "acp-relay", "conduzido": True, "teto_s": 28800}, {"id": "opencode"}]}}]
+
+
+class PassoConduzido(unittest.TestCase):
+    """O relay (uma pessoa conduz o chat que age no repositório) tem o teto que o worker anuncia, não o do passo."""
+
+    def test_o_relay_espera_o_teto_do_worker(self):
+        job = {**JOB, "agent": "acp-relay"}
+        r, _ = rodar(lambda t: "running" if t < 20000 else "done", workers=RELAY, job=job)
+        self.assertEqual(r, {"ok": 1})
+        with self.assertRaisesRegex(graph.StepFailed, "sem resposta do worker em 29700 s"):
+            rodar(lambda t: "running", workers=RELAY, job=job)
+
+    def test_outro_agente_fica_com_o_tempo_do_passo(self):
+        with self.assertRaisesRegex(graph.StepFailed, "sem resposta do worker em 3600 s"):
+            rodar(lambda t: "running", workers=RELAY)
+
+    def test_teto_conduzido(self):
+        from app import grafo_despacho
+        with mock.patch.object(grafo_despacho.db, "q", return_value=RELAY):
+            self.assertEqual(grafo_despacho.teto_conduzido(["acp-relay", "x"]), 28800)
+            self.assertIsNone(grafo_despacho.teto_conduzido(["opencode"]))
+            self.assertIsNone(grafo_despacho.teto_conduzido([]))
 
 
 if __name__ == "__main__":

@@ -6,12 +6,13 @@ import base64
 import os
 import re
 from datetime import timezone
+from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from . import agent_keys, assumir, budget, central, cotas, db, diagnostico, extensoes, limites, esteira, metrics, observability, parada, passagem, projetos, replicas, roteador, saidas, tickets
-from . import central_brief, conducao, notas_diff, notas_gerente
+from . import central_brief, conducao, notas_diff, notas_gerente, origem_repo
 from .api_worker import ORDEM
 
 router = APIRouter()
@@ -26,8 +27,12 @@ class JobInput(BaseModel):
     require_approval: bool | None = None
     # Modo de investigação (mecanismos.py): o REA e o kit de PS1 no agente, só com modelo DeepSeek.
     investigacao: bool = False
-    # Quem abriu: "central" quando foi a central do VVPost (central.py: tetos e disjuntor só para ela).
-    origem: str | None = Field(default=None, max_length=120)
+    # Quem abriu: "central" quando foi a central do VVPost (central.py: tetos e disjuntor só para ela). Ou, como objeto
+    # {caminho, remoto, projeto}, o repositório aberto no VVPost (origem_repo.py): fica no ticket e volta como `origem`.
+    origem: Annotated[str, Field(max_length=120)] | dict | None = None
+
+    def quem(self) -> str | None:
+        return self.origem if isinstance(self.origem, str) else None
 
 
 class Decision(BaseModel):
@@ -73,8 +78,8 @@ def state():
 def create_job(body: JobInput):
     if db.one("SELECT 1 FROM repos WHERE name = %s", body.repo) is None:
         raise HTTPException(400, f"Repositório {body.repo} não está cadastrado.")
-    central.exigir_abrir(body.origem)
-    area = central_brief.exigir(body.issue, body.origem)
+    central.exigir_abrir(body.quem())
+    area = central_brief.exigir(body.issue, body.quem())
     irmas, sobreposicoes = [], []
     if area is not None:
         irmas = central_brief.irmas(body.repo)
@@ -83,11 +88,11 @@ def create_job(body: JobInput):
     agent = body.agent or esteira.agente_padrao(body.repo, s)
     max_fixes = s["max_fixes"] if body.max_fixes is None else body.max_fixes
     approval = s["require_approval"] if body.require_approval is None else body.require_approval
-    origem = central.origem_de(body.origem)
+    origem = central.origem_de(body.quem())
+    ticket = {**({"investigacao": True} if body.investigacao else {}), **({"area": area} if area else {}),
+              **({"origem": o} if (o := origem_repo.limpar(body.origem)) else {})}
     job = db.one("INSERT INTO jobs (title, issue, repo, agent, max_fixes, require_approval, ticket, origem) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
-                 body.title, body.issue, body.repo, agent, max_fixes, approval,
-                 db.j({**({"investigacao": True} if body.investigacao else {}), **({"area": area} if area else {})}) if body.investigacao or area else None,
-                 origem)
+                 body.title, body.issue, body.repo, agent, max_fixes, approval, db.j(ticket) if ticket else None, origem)
     assert job is not None
     db.event(job["id"], "info", f"Job criado {'pela central do VVPost' if origem else 'no painel'}: {body.title} ({body.repo}, agente {agent})"
              + (", no modo de investigação" if body.investigacao else ""))
@@ -103,7 +108,7 @@ def list_jobs():
     usage = observability.jobs_usage([j["id"] for j in jobs])
     for j in jobs:
         u = usage.get(j["id"]) or {}
-        j.update({k: u.get(k) for k in ("cost_usd", "tokens_in", "tokens_out", "duration_s")})
+        j.update({k: u.get(k) for k in ("cost_usd", "tokens_in", "tokens_out", "duration_s")}, origem=origem_repo.do_ticket(j["ticket"]))
     return jobs
 
 
@@ -124,7 +129,7 @@ def page_jobs(page: int = 0, size: int = 20, status: str = "", repo: str = "", q
     usage = observability.jobs_usage([j["id"] for j in jobs])
     for j in jobs:
         u = usage.get(j["id"]) or {}
-        j.update({k: u.get(k) for k in ("cost_usd", "tokens_in", "tokens_out", "duration_s")})
+        j.update({k: u.get(k) for k in ("cost_usd", "tokens_in", "tokens_out", "duration_s")}, origem=origem_repo.do_ticket(j["ticket"]))
     counts = {r["status"]: r["n"] for r in db.q("SELECT status, count(*) AS n FROM jobs GROUP BY status")}
     repos = [r["repo"] for r in db.q("SELECT DISTINCT repo FROM jobs ORDER BY 1")]
     return {"total": total["n"] if total else 0, "page": page, "size": size, "rows": jobs, "counts": counts, "repos": repos}
@@ -198,7 +203,12 @@ def get_job(job_id: int, after: int = 0):
     events = db.q("SELECT id, at, step, kind, text FROM job_events WHERE job_id = %s AND id > %s ORDER BY id LIMIT 2000", job_id, after)
     tasks = db.q("SELECT id, key, step, status, worker, error, created_at, claimed_at, finished_at FROM tasks WHERE job_id = %s ORDER BY id", job_id)
     artifacts = db.q(f"SELECT id, name, kind, {TAMANHO} AS size FROM artifacts WHERE job_id = %s ORDER BY id", job_id)
-    return {"job": job, "events": events, "tasks": tasks, "artifacts": artifacts}
+    # O repositório de onde o job veio (origem_repo.py), no alto e no job; no job, no lugar do texto da coluna origem
+    # ("central") só quando há o objeto.
+    origem = origem_repo.do_ticket(job.get("ticket"))
+    if origem is not None:
+        job["origem"] = origem
+    return {"job": job, "events": events, "tasks": tasks, "artifacts": artifacts, "origem": origem}
 
 
 MIDIA_TIPOS = ("image/gif", "image/png", "video/mp4", "video/webm")

@@ -1,0 +1,11 @@
+openbackend 1 worker_encerrar
+
+flow vvbuilder.worker_encerrar "Worker Encerrar" extends=vvbuilder order=276
+  node request "Request" type=request
+    request method=POST url=/api/worker/relay/{job_id}/tarefas/{tarefa_id}/encerrar body={"motivo":"","tarefa_id":"string"}
+      bodySchema: Motivo
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/worker/relay/{job_id}/tarefas/{tarefa_id}/encerrar" hash=c1e814b11a731e30 operationId=worker_encerrar

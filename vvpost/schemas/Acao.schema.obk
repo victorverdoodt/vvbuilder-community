@@ -1,0 +1,8 @@
+openbackend 1 Acao
+
+schema required=["tipo"] title=Acao type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"9b00db85f7e8228a"}
+  properties
+    args additionalProperties=true title=Args type=object
+    espera anyOf=[{"type":"number"},{"type":"null"}] title=Espera
+    tarefa_id anyOf=[{"maxLength":80,"type":"string"},{"type":"null"}] title="Tarefa Id"
+    tipo maxLength=40 title=Tipo type=string

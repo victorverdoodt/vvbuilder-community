@@ -13,6 +13,9 @@ nova entra com um kit novo, sem mudar o motor. O $WORKER_DATA/acp.json de antes 
         "comando": ["qwen", "--acp"], "modelo": ["--model", "{model}"],   # só no acp
         "chaves": ["ANTHROPIC_API_KEY"],     # as variáveis que a CLI lê do ambiente (presente = configurada)
         "credenciais": [".claude/.credentials.json"],   # o arquivo de login, relativo ao HOME
+        "sem_credencial": false,             # true: pronta só por estar instalada (o relay, sem chave nem login)
+        "conduzido": false,                  # true: uma pessoa conduz a CLI (o relay); o prazo é a atividade, não a parede
+        "teto_s": 28800,                     # com "conduzido": o teto do passo (600 s a 7 dias; padrão 8 h)
         "login": {"pasta": ".claude", "variavel": "CLAUDE_CONFIG_DIR", "raiz": false, "hosts": [...], "tira": [...],
                   "entrar": "claude auth login", "risco": ""},
         "autenticacao": [ ...as formas de entrar, ver autenticacao.py... ]}}
@@ -67,6 +70,9 @@ def validar(cid: str, m: dict, origem: str = "") -> dict | None:
         "comando": comando, "modelo": _textos(m.get("modelo"), 120, 8),
         "chaves": [v for v in _textos(m.get("chaves"), 64) if VAR.match(v)],
         "credenciais": _textos(m.get("credenciais"), 200, 8),
+        "sem_credencial": m.get("sem_credencial") is True,
+        "conduzido": m.get("conduzido") is True,
+        "teto_s": min(max(m["teto_s"], 600), 7 * 86400) if isinstance(m.get("teto_s"), int) and not isinstance(m.get("teto_s"), bool) else None,
         "login": {"pasta": pasta, "variavel": variavel if VAR.match(variavel) else "", "raiz": bool(lg.get("raiz")),
                   "hosts": _textos(lg.get("hosts"), 120), "tira": [v for v in _textos(lg.get("tira"), 64) if VAR.match(v)],
                   "entrar": _texto(lg.get("entrar"), 300), "risco": _texto(lg.get("risco"), 400)} if pasta else None,
@@ -127,6 +133,28 @@ def todas(recarregar: bool = False) -> dict[str, dict]:
 def de(agent_id: str) -> dict | None:
     """O manifesto da CLI; a do acp.json que entrou depois da leitura (o arquivo mudou) também vale."""
     return todas().get(agent_id) or (do_acp_json().get(agent_id) if agent_id.startswith("acp-") else None)
+
+
+# A CLI conduzida (o relay: uma pessoa conduz um chat que age no repositório) não tem o tempo de parede de um agente:
+# quem trabalha é a conversa, no ritmo dela. O relay para sozinho quando o chat fica parado (RELAY_OCIOSO_S), e o passo
+# dela tem só o teto do manifesto ("teto_s", padrão 8 h).
+CONDUZIDO_TETO_S = 8 * 3600
+
+
+def conduzido(agent_id: str | None) -> bool:
+    m = de(agent_id) if agent_id else None
+    return bool(m and m.get("conduzido"))
+
+
+def teto_conduzido(agent_id: str | None = None) -> int:
+    m = de(agent_id) if agent_id else None
+    return int((m or {}).get("teto_s") or CONDUZIDO_TETO_S)
+
+
+def teto_do_passo(task: dict, padrao: int) -> int:
+    """O tempo máximo do passo no contêiner: o padrão, ou, com um agente do passo conduzido, o teto dele mais 10 min."""
+    agentes = [a for a in ((task.get("job") or {}).get("agent"), (task.get("reviewer") or {}).get("agent")) if isinstance(a, str)]
+    return max([padrao] + [teto_conduzido(a) + 600 for a in agentes if conduzido(a)])
 
 
 def adaptador(agent_id: str) -> str | None:

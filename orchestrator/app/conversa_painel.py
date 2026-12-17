@@ -35,7 +35,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from . import central, conversa_anexos, conversa_permissoes, db, esteira, replicas, roteador
+from . import central, conversa_anexos, conversa_permissoes, db, esteira, origem_repo, replicas, roteador
 
 router = APIRouter()
 
@@ -96,6 +96,8 @@ class ConversaInput(BaseModel):
     aprovar_ferramentas: bool = False
     # Os arquivos da primeira mensagem (conversa_anexos.py): os sha256 do POST /api/conversas/anexos.
     anexos: list[str] = Field(default_factory=list, max_length=conversa_anexos.POR_MENSAGEM)
+    # O repositório aberto no VVPost (origem_repo.py): fica no ticket, e o job em que a conversa virar o leva junto.
+    origem: dict | None = None
 
 
 class MensagemInput(BaseModel):
@@ -138,7 +140,8 @@ def criar(body: ConversaInput) -> dict:
     job = db.one("""INSERT INTO jobs (title, issue, repo, agent, max_fixes, require_approval, status, ticket, origem)
                     VALUES (%s, %s, %s, %s, 0, true, 'conversa', %s, %s) RETURNING id""",
                  f"[conversa] {titulo}"[:200], "(conversa do painel)", body.repo, agente,
-                 db.j({"kind": KIND, "modo": body.modo, "por": body.por, **({"aprovar_ferramentas": True} if body.aprovar_ferramentas else {})}),
+                 db.j({"kind": KIND, "modo": body.modo, "por": body.por, **({"aprovar_ferramentas": True} if body.aprovar_ferramentas else {}),
+                       **({"origem": o} if (o := origem_repo.limpar(body.origem)) else {})}),
                  central.origem_de(body.por))
     assert job is not None
     db.event(job["id"], "info", f"Conversa aberta no painel por {body.por} ({body.repo}, agente {agente}, modo {body.modo}"
@@ -324,7 +327,8 @@ def virar_job(job_id: int, body: VirarJobInput) -> dict:
     pedido = body.pedido.strip() or pedido_da_conversa(job_id, (conv["result"] or {}).get("diff_stat") or "")
     novo = db.one("INSERT INTO jobs (title, issue, repo, agent, max_fixes, require_approval, ticket) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
                   titulo, pedido, conv["repo"], agente, int(s["max_fixes"]), bool(s["require_approval"]),
-                  db.j({"kind": "conversa_job", "conversa": job_id, "por": body.por}))
+                  db.j({"kind": "conversa_job", "conversa": job_id, "por": body.por,
+                        **({"origem": o} if (o := origem_repo.do_ticket(conv["ticket"])) else {})}))
     assert novo is not None
     # O checkpoint da conversa (a base e o patch do último turno de edição) vira o do job: o primeiro passo refaz a pasta dele.
     cp = db.q("""INSERT INTO job_checkpoints (job_id, base, ref, patch, merge_head, task_key, worker, updated_at)
@@ -354,7 +358,7 @@ def visao(job: dict, mensagens: bool = True) -> dict:
            "diff_stat": (job["result"] or {}).get("diff_stat") or "", "criada": job["created_at"], "atualizada": job["updated_at"],
            "automatico": job["agent"] == roteador.AUTO, "virou_job": (job["result"] or {}).get("virou_job"),
            "aprovar_ferramentas": bool((job["ticket"] or {}).get("aprovar_ferramentas")),
-           "override": (job["ticket"] or {}).get("override")}
+           "override": (job["ticket"] or {}).get("override"), "origem": origem_repo.do_ticket(job["ticket"])}
     if mensagens:
         out["mensagens"] = db.q("SELECT id, turno, autor, texto, por, info, at FROM conversa_mensagens WHERE job_id = %s ORDER BY id", job["id"])
         # O que o agente pediu para usar e espera a pessoa: aprovar ou negar em POST .../permissoes/{id}.

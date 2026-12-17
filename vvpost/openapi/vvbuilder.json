@@ -1,6 +1,48 @@
 {
   "components": {
     "schemas": {
+      "Acao": {
+        "properties": {
+          "args": {
+            "additionalProperties": true,
+            "title": "Args",
+            "type": "object"
+          },
+          "espera": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Espera"
+          },
+          "tarefa_id": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tarefa Id"
+          },
+          "tipo": {
+            "maxLength": 40,
+            "title": "Tipo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tipo"
+        ],
+        "title": "Acao",
+        "type": "object"
+      },
       "AgendaInput": {
         "properties": {
           "agent": {
@@ -1206,6 +1248,18 @@
             "title": "Modo",
             "type": "string"
           },
+          "origem": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origem"
+          },
           "por": {
             "default": "painel",
             "maxLength": 120,
@@ -1328,6 +1382,41 @@
           "base"
         ],
         "title": "Devolucao",
+        "type": "object"
+      },
+      "Entregar": {
+        "properties": {
+          "espera": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Espera"
+          },
+          "resumo": {
+            "default": "",
+            "maxLength": 200000,
+            "title": "Resumo",
+            "type": "string"
+          },
+          "tarefa_id": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tarefa Id"
+          }
+        },
+        "title": "Entregar",
         "type": "object"
       },
       "Esperar": {
@@ -1946,6 +2035,10 @@
                 "type": "string"
               },
               {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
                 "type": "null"
               }
             ],
@@ -2086,6 +2179,30 @@
           "motivo"
         ],
         "title": "Marca",
+        "type": "object"
+      },
+      "Motivo": {
+        "properties": {
+          "motivo": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Motivo",
+            "type": "string"
+          },
+          "tarefa_id": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tarefa Id"
+          }
+        },
+        "title": "Motivo",
         "type": "object"
       },
       "Nota": {
@@ -2386,6 +2503,24 @@
           "acao"
         ],
         "title": "PedidoInput",
+        "type": "object"
+      },
+      "Pegar": {
+        "properties": {
+          "tarefa_id": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tarefa Id"
+          }
+        },
+        "title": "Pegar",
         "type": "object"
       },
       "PerguntaInput": {
@@ -2902,6 +3037,56 @@
         "title": "PropostaInput",
         "type": "object"
       },
+      "Publicar": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "pattern": "^[\\w-]{1,80}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "mcps": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Mcps",
+            "type": "array"
+          },
+          "passo": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passo"
+          },
+          "prompt": {
+            "default": "",
+            "maxLength": 4000000,
+            "title": "Prompt",
+            "type": "string"
+          },
+          "repo": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Repo",
+            "type": "string"
+          }
+        },
+        "title": "Publicar",
+        "type": "object"
+      },
       "Quem": {
         "properties": {
           "by": {
@@ -3372,6 +3557,29 @@
           "resposta"
         ],
         "title": "RespostaInput",
+        "type": "object"
+      },
+      "Resultado": {
+        "properties": {
+          "acao": {
+            "maxLength": 80,
+            "title": "Acao",
+            "type": "string"
+          },
+          "ok": {
+            "default": false,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "saida": {
+            "default": "",
+            "title": "Saida"
+          }
+        },
+        "required": [
+          "acao"
+        ],
+        "title": "Resultado",
         "type": "object"
       },
       "RetencaoInput": {
@@ -13075,6 +13283,302 @@
         "summary": "Simular"
       }
     },
+    "/api/relay/acoes": {
+      "post": {
+        "operationId": "relay_acoes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Acao"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Relay Acoes"
+      }
+    },
+    "/api/relay/acoes/{acao_id}": {
+      "get": {
+        "operationId": "relay_aguardar",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "acao_id",
+            "required": true,
+            "schema": {
+              "title": "Acao Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "espera",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Espera"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Relay Aguardar"
+      }
+    },
+    "/api/relay/desistir": {
+      "post": {
+        "operationId": "relay_desistir",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Motivo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Relay Desistir"
+      }
+    },
+    "/api/relay/entregar": {
+      "post": {
+        "operationId": "relay_entregar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Entregar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Relay Entregar"
+      }
+    },
+    "/api/relay/estado": {
+      "get": {
+        "operationId": "relay_estado",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Relay Estado"
+      }
+    },
+    "/api/relay/pegar": {
+      "post": {
+        "operationId": "relay_pegar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Pegar"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Relay Pegar"
+      }
+    },
+    "/api/relay/proxima": {
+      "get": {
+        "operationId": "relay_proxima",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "espera",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Espera"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exceto",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Exceto"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Relay Proxima"
+      }
+    },
+    "/api/relay/tarefas": {
+      "get": {
+        "operationId": "relay_tarefas",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Relay Tarefas"
+      }
+    },
     "/api/repos": {
       "get": {
         "operationId": "list_repos",
@@ -15461,6 +15965,227 @@
           }
         },
         "summary": "Worker Feito"
+      }
+    },
+    "/api/worker/relay/{job_id}/tarefas": {
+      "post": {
+        "operationId": "worker_publicar",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Publicar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Worker Publicar"
+      }
+    },
+    "/api/worker/relay/{job_id}/tarefas/{tarefa_id}/acao": {
+      "get": {
+        "operationId": "worker_acao",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tarefa_id",
+            "required": true,
+            "schema": {
+              "title": "Tarefa Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "espera",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Espera"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Worker Acao"
+      }
+    },
+    "/api/worker/relay/{job_id}/tarefas/{tarefa_id}/encerrar": {
+      "post": {
+        "operationId": "worker_encerrar",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tarefa_id",
+            "required": true,
+            "schema": {
+              "title": "Tarefa Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Motivo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Worker Encerrar"
+      }
+    },
+    "/api/worker/relay/{job_id}/tarefas/{tarefa_id}/resultado": {
+      "post": {
+        "operationId": "worker_resultado",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tarefa_id",
+            "required": true,
+            "schema": {
+              "title": "Tarefa Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Resultado"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Worker Resultado"
       }
     },
     "/api/worker/repos/{nome}/bundles": {

@@ -1,0 +1,34 @@
+{
+  "id": "cli-relay",
+  "nome": "Relay (chat com MCP)",
+  "versao": "0.3.0",
+  "descricao": "Um chat com MCP personalizado (ChatGPT, Claude ou outro cliente MCP) como agente do VVBuilder: o relay publica o passo na fila do orquestrador e executa no repositório o que o chat pedir pelo MCP do VVPost (modo relay). Uma pessoa conduz a conversa. Nenhuma chave e nenhum serviço à parte: a fila fica no orquestrador, e o relay chega a ela pelo portão do worker.",
+  "instalar": {
+    "script": "acp_relay.py"
+  },
+  "clis": {
+    "acp-relay": {
+      "rotulo": "Relay (chat com MCP, conduzido por você)",
+      "ordem": 90,
+      "adaptador": "acp",
+      "binario": "acp-relay",
+      "comando": [
+        "acp-relay"
+      ],
+      "chaves": [],
+      "credenciais": [],
+      "sem_credencial": true,
+      "conduzido": true,
+      "teto_s": 28800,
+      "autenticacao": [
+        {
+          "id": "hub",
+          "rotulo": "Chat pelo MCP do VVPost (modo relay)",
+          "forma": "direto",
+          "cobranca": "assinatura",
+          "descricao": "Nenhuma chave, campo ou serviço à parte: o chat chega à fila do relay pelo MCP do VVPost (modo relay), e o relay, pelo portão do worker até o orquestrador. Quem gasta é a conversa no chat, que você conduz."
+        }
+      ]
+    }
+  }
+}
