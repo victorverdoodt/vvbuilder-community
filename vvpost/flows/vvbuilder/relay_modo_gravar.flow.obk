@@ -1,0 +1,11 @@
+openbackend 1 relay_modo_gravar
+
+flow vvbuilder.relay_modo_gravar "Relay Modo Gravar" description="Grava a regra relay_modo (auto, ligado, desligado) e devolve o modo e se o relay está ativo." extends=vvbuilder order=279
+  node request "Request" type=request
+    request method=POST url=/api/relay/modo body={"modo":"auto"}
+      bodySchema: Modo
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/relay/modo" hash=902aab50914a8c17 operationId=relay_modo_gravar

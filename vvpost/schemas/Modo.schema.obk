@@ -1,0 +1,5 @@
+openbackend 1 Modo
+
+schema required=["modo"] title=Modo type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"f657a1d7c051e5ae"}
+  properties
+    modo examples=["auto"] pattern=^(auto|ligado|desligado)$ title=Modo type=string

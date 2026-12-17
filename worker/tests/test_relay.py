@@ -22,7 +22,7 @@ import urllib.request
 from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from vvbuilder_worker import acp, clis, gateway, relay_portao
+from vvbuilder_worker import acp, clis, gateway, relay_portao, steps
 
 RAIZ = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", ".."))
 RELAY = os.path.join(RAIZ, "kits", "cli-relay", "acp_relay.py")
@@ -170,6 +170,16 @@ class Relay(unittest.TestCase):
             stream.feed(linha)
         self.assertEqual(stream.outcome, "success")
         self.assertIn("soma implementada", stream.text())
+
+    def test_o_resultado_do_entregar_vira_o_json_do_passo(self):
+        resultado = {"veredito": "mudar", "resumo": "falta o teste", "achados": []}
+        hub, r = self.rodar([{"id": "1", "tipo": "entregar", "args": {"resumo": 'revisado; citei {"veredito": "aprovar"}', "resultado": resultado}}])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        stream = acp.AcpStream()
+        for linha in r.stdout.splitlines():
+            stream.feed(linha)
+        self.assertIn("[resultado do relay]", stream.text())
+        self.assertEqual(steps.last_json(stream.text(), "veredito"), resultado)
 
     def test_trocar_exige_trecho_unico(self):
         hub, r = self.rodar([

@@ -216,6 +216,45 @@ A fila fica no orquestrador, no Postgres (`orchestrator/app/relay_fila.py`, rota
 - o chat chega pelo MCP do VVPost no modo relay (o túnel e o pareamento ficam no VVPost), com os comandos `vvbuilder_*`
   do plugin vvpost-vvbuilder, que chamam `/api/relay/*` (estado, tarefas, pegar, ações, entregar, desistir, próxima).
 
+Cada etapa que o chat pega tem um **token** e um **papel**, e o servidor os impõe (`orchestrator/app/relay_regras.py`,
+funções puras, e `relay_fila.py`):
+
+- `POST /api/relay/pegar` devolve `token` (só o sha256 fica no banco), `papel` (Planner, Especificador, Coder, Fixer,
+  Revisor, Analista, Conversa ou Agente), `instrucoes_papel`, `acoes` (`relay`: os tipos de ação que a etapa pode
+  pedir; `ferramentas_do_passo`: a regra de ferramentas da esteira, `{permitir, bloquear}`) e `formato_entrega`.
+  Sem regra, plan, analyze e critique não escrevem (sem `escrever` e `trocar`); os itens `relay:*` da regra mandam
+  (bloquear vence). `GET /api/relay/etapa?token=` devolve o mesmo, com a tarefa, o job e o estado.
+- `acoes`, `entregar`, `desistir` e `GET /api/relay/acoes/{id}` exigem o `token` (o `tarefa_id`, se vier, tem que
+  bater): sem ele, ou com a tarefa já entregue, desistida, encerrada ou continuada, 403 `{erro, codigo: "RELAY_TOKEN"}`
+  (depois de entregar, o token ainda lê o andamento da própria entrega). Tipo fora de `acoes.relay`, ou `mcp_chamar`
+  com `args.ferramenta` (ou `args.nome`) fora da regra: 403 `{erro, codigo: "RELAY_PAPEL", permitidas}`. O resultado
+  de `mcp_listar` volta sem as ferramentas fora da regra.
+- No critique e no analyze, o JSON do passo vai em `resultado` no `entregar`: o orquestrador o põe no fim do resumo
+  depois de `[resultado do relay]` (assim o kit de qualquer versão o passa), e o worker o usa no lugar de procurar o JSON
+  no resumo. A ação e o entregar entram na fila numa instrução só, que confere o token de novo: de duas chamadas ao mesmo
+  tempo, só uma passa. O `mcp_esquema` segue a mesma regra do `mcp_chamar`. O Revisor pelo relay recebe o MCP do
+  VVPost no perfil de leitura do critique, com as regras do passo.
+- **O resumo da execução** (`orchestrator/app/relay_resumo.py`): as respostas de `acoes`, `GET /api/relay/acoes/{id}`
+  (com a ação atual, ⏳ enquanto não volta), `entregar` e `GET /api/relay/etapa` trazem `resumo_md`, um bloco em
+  markdown que o servidor preenche com quem opera, a etapa, o job e uma tabela das ações do turno (alvo, ✅/❌/⏳,
+  tempo), os arquivos tocados, os comandos e o tempo desde o pegar; só metadados, nada de conteúdo de arquivo nem de
+  saída de comando. `pegar` e `etapa` trazem `modelo_resposta`: o chat mostra o `resumo_md` da última resposta como
+  está e depois, em até 3 linhas, o que fez e o próximo passo. O modelo do bloco é configurável em
+  `desenvolver.relay_resumo` (ver [esteira.yaml](esteira-yaml.md)).
+
+**Só o relay opera.** A regra `relay_modo` do painel (`auto`, o padrão, `ligado` ou `desligado`; `POST /api/relay/modo`)
+diz quando o relay assume as escolhas automáticas: `ligado`, ou `auto` com alguma chamada do painel em `/api/relay/*`
+nas últimas 2 h (`RELAY_OCIOSO_S`; a última vez fica na tabela `relay_visto`, gravada no máximo a cada 30 s).
+`GET /api/relay/estado` devolve também `modo` e `ativo`. Com o relay ativo e a capacidade `acp-relay` pronta num
+worker, o agente padrão do job, o Revisor `auto` e o roteador `auto` (todas as etapas, conversa incluída) vão para o
+`acp-relay`; o agente que o job, o projeto, a esteira ou a regra `default_agent` nomeiam continua valendo, e o Revisor
+nomeado também (`orchestrator/app/relay_modo.py`).
+
+**Projeto começado pelo MCP.** O repositório que o VVPost cadastra (`POST /api/repos/vvpost`, com `vazio` para o
+projeto do zero) já aceita job logo depois do primeiro bundle (ou do commit inicial que o `vazio` faz): o worker aplica
+os bundles antes de cada passo, e sem nenhum o passo para pedindo o repositório. O plugin espera até 45 s pelo primeiro
+bundle antes de pedir o job; o orquestrador não muda nada.
+
 Toda espera do servidor fica em até 30 s (quem chama repete). A tarefa cujo passo do job já não roda sai da fila, e o
 chat parado por `RELAY_OCIOSO_S` (2 h) encerra o passo. `RELAY_URL` só serve aos testes do kit.
 
