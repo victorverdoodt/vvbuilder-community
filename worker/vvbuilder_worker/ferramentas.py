@@ -13,6 +13,11 @@ fixa: o que cada papel usa de fato. O que ficou de fora e era usado aparece no u
 Com o mecanismo "ferramentas_evidencia", o orquestrador manda no passo a lista do registro (mecanismos.evidencia: as
 ferramentas que as execuções do mesmo passo no repositório chamaram em ao menos 5% delas) e a lista do papel fica só com
 essas e o NUCLEO do papel. Sem a lista (pouco registro, ou o mecanismo desligado), a do papel inteira.
+
+As regras do esteira.yaml (desenvolver.ferramentas; o orquestrador manda a do passo em task["ferramentas"], {permitir,
+bloquear}) passam por cima da tabela no MCP do VVPost (mcp_tools_regra): o --tools vira os itens de permitir (ou o perfil
+do papel com os extras, quando permitir não vem) e cada item de bloquear com "-" na frente. Os itens relay: são da fila do
+relay (o orquestrador confere), não do VVPost. Só com o mcp.js que conhece curingas e negação (steps.mcp_server).
 """
 
 from __future__ import annotations
@@ -95,3 +100,27 @@ def mcp_tools(step: str | None, conhece) -> str | None:
     if p is None:
         return None
     return ",".join([MCP_PERFIL[p], *(n for n in MCP_EXTRAS.get(p, ()) if conhece(n))])
+
+
+def _de_ferramenta(lista) -> list[str]:
+    return [str(x) for x in lista or [] if not str(x).startswith("relay:")]
+
+
+def _exato(item: str) -> bool:
+    """Um nome de ferramenta sem curinga (nem perfil, nem plugin:): o mcp.js recusa o que não conhece e não sobe."""
+    return "*" not in item and not item.startswith("plugin:") and item not in ("leitura", "contrato", "docs", "plugins", "tudo")
+
+
+def mcp_tools_regra(step: str | None, conhece, regra: dict, do_papel_ligado: bool = True) -> str:
+    """O --tools do MCP do VVPost com a regra do passo: permitir (ou, sem ele, o perfil do papel com os extras; sem papel ou
+    com o mecanismo desligado, tudo) e cada bloquear com "-" na frente, que vence. O nome exato que o mcp.js não conhece
+    sai (ele derrubaria o MCP); um permitir que fica vazio assim não vira a tabela: vira nada ("-*")."""
+    p = papel(step)
+    permitir = _de_ferramenta(regra.get("permitir"))
+    if permitir:
+        base = [x for x in permitir if not _exato(x) or conhece(x)] or ["-*"]
+    elif p and do_papel_ligado:
+        base = [MCP_PERFIL[p], *(n for n in MCP_EXTRAS.get(p, ()) if conhece(n))]
+    else:
+        base = ["*"]
+    return ",".join(dict.fromkeys([*base, *("-" + x for x in _de_ferramenta(regra.get("bloquear")))]))

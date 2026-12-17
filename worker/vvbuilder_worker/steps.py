@@ -128,8 +128,12 @@ def mcp_server(task: dict, repo: str, log: Log) -> dict | None:
     # perguntar o que falta (a central, pelo canal). Só com o mcp.js que conhece a flag.
     if mcp_conhece("--profile <papel>"):
         args += ["--profile", "worker"]
-    # Só as ferramentas do VVPost que o papel do passo usa (ferramentas.py), quando o mcp.js conhece o --tools.
-    if mecanismos.ligado(task, "ferramentas") and mcp_has_tools() and (perfil := ferramentas.mcp_tools(task.get("step"), mcp_tem_ferramenta)):
+    # Só as ferramentas do VVPost que o papel do passo usa (ferramentas.py), quando o mcp.js conhece o --tools. Com as
+    # regras do passo (esteira.yaml, desenvolver.ferramentas), elas mandam, quando o mcp.js conhece curingas e negação.
+    regra = task.get("ferramentas") if isinstance(task.get("ferramentas"), dict) else None
+    if regra and mcp_has_tools() and mcp_conhece("curingas"):
+        args += ["--tools", ferramentas.mcp_tools_regra(task.get("step"), mcp_tem_ferramenta, regra, mecanismos.ligado(task, "ferramentas"))]
+    elif mecanismos.ligado(task, "ferramentas") and mcp_has_tools() and (perfil := ferramentas.mcp_tools(task.get("step"), mcp_tem_ferramenta)):
         args += ["--tools", perfil]
     # O tools/list curto e o describe_tool (vvpost-community #147), quando o mcp.js conhece a flag.
     if mecanismos.ligado(task, "mcp_enxuto") and mcp_conhece("--enxuto "):

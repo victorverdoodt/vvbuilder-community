@@ -16,6 +16,9 @@ Sem o chat responder, o relay manda um "pensamento" a cada BATIMENTO_S para o wo
 (agente_parado.py). O prazo do passo é a atividade do chat, não o relógio: o kit marca a CLI como "conduzido", e o worker
 troca o tempo de parede pelo teto dela ("teto_s" no kit.json, 8 h). Cada ação do chat renova o prazo; o chat parado por
 RELAY_OCIOSO_S (padrão 2 h, 0 desliga) encerra o passo, e a tarefa sai da fila (encerrar).
+
+O entregar do chat pode trazer `resultado` (o JSON do passo do Revisor e da análise): ele vai no fim da resposta depois de
+MARCA_RESULTADO, e o worker o usa no lugar de procurar o JSON no resumo.
 """
 
 import json
@@ -30,7 +33,7 @@ import urllib.request
 import uuid
 
 VERSAO = 1
-VERSAO_RELAY = "0.3.0"
+VERSAO_RELAY = "0.4.0"
 ESPERA_S = 25
 BATIMENTO_S = 300
 SAIDA_MAX = 60_000
@@ -370,7 +373,7 @@ def turno(sessao, raiz, prompt):
         if acao.get("tipo") == "entregar":
             resumo = str((acao.get("args") or {}).get("resumo") or "")
             _http("POST", f"/tarefas/{tarefa}/resultado", {"acao": acao["id"], "ok": True, "saida": "entregue"})
-            texto(sessao, resumo)
+            texto(sessao, resumo + resultado_do_chat((acao.get("args") or {}).get("resultado")))
             return "end_turn"
         if acao.get("tipo") == "desistir":
             _http("POST", f"/tarefas/{tarefa}/resultado", {"acao": acao["id"], "ok": True, "saida": "encerrado"})
@@ -391,6 +394,15 @@ def turno(sessao, raiz, prompt):
         ultimo = atividade = time.monotonic()
     encerrar(tarefa, "o passo foi cancelado na esteira")
     return "cancelled"
+
+
+# O resultado do entregar (o JSON do passo, critique e analyze) vai no fim da resposta depois desta marca: o worker o usa no
+# lugar do JSON que procuraria no resumo (passo_codigo.last_json, MARCA_RESULTADO_RELAY).
+MARCA_RESULTADO = "[resultado do relay]"
+
+
+def resultado_do_chat(resultado) -> str:
+    return f"\n\n{MARCA_RESULTADO}\n{json.dumps(resultado, ensure_ascii=False)}" if isinstance(resultado, dict) else ""
 
 
 def titulo(acao) -> str:

@@ -12,9 +12,22 @@ from typing import Callable
 from . import caderno, ciclo_curto, conflito_gerente, ganchos, entrada, manifest, mapa, mecanismos, notas_gerente, passagem, rodada, simulated, steps, trechos
 
 
+# O kit cli-relay põe o `resultado` do entregar (o JSON do passo que o chat mandou, relay_fila no orquestrador) depois
+# desta marca, no fim da resposta: ele vale no lugar do JSON procurado no texto.
+MARCA_RESULTADO_RELAY = "[resultado do relay]"
+
+
 def last_json(text: str, field: str = "bug") -> dict:
-    """O último objeto JSON da resposta do agente (pode vir com texto ou cerca de código em volta)."""
+    """O último objeto JSON da resposta do agente (pode vir com texto ou cerca de código em volta). Com o resultado do
+    relay (MARCA_RESULTADO_RELAY), é ele, como veio: o formato o passo confere depois."""
     dec = json.JSONDecoder()
+    if (i := text.rfind(MARCA_RESULTADO_RELAY)) >= 0:
+        try:
+            obj, _ = dec.raw_decode(text[i + len(MARCA_RESULTADO_RELAY):].lstrip())
+        except ValueError:
+            obj = None
+        if isinstance(obj, dict):
+            return obj
     found: dict = {}
     text = text[-30000:]
     for i, ch in enumerate(text):

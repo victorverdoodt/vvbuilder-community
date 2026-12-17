@@ -11,6 +11,10 @@ import subprocess
 from . import cobertura, conflito_gerente, esquemas, guia, mapa, mecanismos, notas_gerente, passagem, revisao, simulated, steps, visao
 
 
+# O kit cli-relay (kits/cli-relay): um chat com MCP conduz o passo.
+RELAY = "acp-relay"
+
+
 # ---------------------------------------------------------------- passos do agente
 
 def step_plan(task: dict, log: steps.Log) -> dict:
@@ -118,7 +122,10 @@ def _revisar(agent: str, who: dict, task: dict, prompt: str, repo: str, log: ste
         teto = int(task.get("revisor_leve_turnos") or 12)
         limits = {**(limits or {}), "max_turns": min(int((limits or {}).get("max_turns") or teto), teto)}
     # O Revisor também consulta o oráculo do projeto (rodar o jogo para ver a tela que o item diz mudar); o leve só lê o diff.
-    code, out = steps.run_agent(agent, notas_gerente.com_notas(prompt, task), repo, None, log, timeout=timeout, model=who.get("model"), limits=limits,
+    # O Revisor pelo relay (um chat conduz) recebe o MCP do VVPost no perfil de leitura do critique, com as regras do passo,
+    # como o Planner: o chat lê o contrato e os cenários pelas ações mcp_* da etapa.
+    mcp = steps.mcp_server({**task, "step": "critique"}, repo, log) if agent == RELAY else None
+    code, out = steps.run_agent(agent, notas_gerente.com_notas(prompt, task), repo, mcp, log, timeout=timeout, model=who.get("model"), limits=limits,
                           **({"effort": who["esforco"]} if who.get("esforco") else {}), externos=None if leve else steps.mcp_externos(task),
                           step=steps.tools_step(task, "critique-leve" if leve else "critique"), envelope=steps.envelope_step(task),
                           schema=esquemas.de(schema), **({"continuar": False} if leve else {}))
