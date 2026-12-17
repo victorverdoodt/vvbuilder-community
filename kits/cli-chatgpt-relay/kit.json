@@ -24,7 +24,7 @@
           "rotulo": "Hub do relay nesta máquina",
           "forma": "direto",
           "cobranca": "assinatura",
-          "descricao": "O ChatGPT trabalha pelo hub (plugin vvpost-chatgpt-relay). Nenhuma chave: quem gasta é a conversa do ChatGPT, que você conduz.",
+          "descricao": "O ChatGPT trabalha pelo hub (o hub vem neste plugin, vvpost-vvbuilder-chatgpt-relay). Nenhuma chave: quem gasta é a conversa do ChatGPT, que você conduz.",
           "campos": [
             {
               "var": "CHATGPT_RELAY_URL",
