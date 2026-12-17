@@ -159,6 +159,48 @@ class Kit(unittest.TestCase):
             self.assertNotIn("kit", mcps.do_passo({**task, "mcp_desligados": ["kit"], "mecanismos": {"sob_demanda": False}}))
 
 
+    def test_o_kit_entra_no_relay_com_a_regra_do_passo(self):
+        from unittest import mock
+        regra = {"permitir": ["plugin:vvpost-ferramenta-blender/*"], "bloquear": []}
+        task = {"job": {"id": 7, "agent": "acp-relay"}, "step": "code", "ferramentas": regra}
+        with mock.patch.object(mcps, "_kit_na_maquina", return_value=True), mock.patch.dict(os.environ, {"VVBUILDER_MCPS": ""}), \
+             mock.patch("vvbuilder_worker.clis.conduzido", side_effect=lambda a: a == "acp-relay"):
+            kit = mcps.do_passo(task)["kit"]
+            self.assertEqual(json.loads(kit["env"]["VVBUILDER_KIT_REGRA"]), regra)
+            self.assertNotIn("kit", mcps.do_passo({**task, "job": {"id": 7, "agent": "claude-code"}}))
+            self.assertNotIn("VVBUILDER_KIT_REGRA", mcps.do_passo({**task, "ferramentas": None})["kit"]["env"])
+
+    def test_o_kit_aplica_a_regra_do_passo_pelo_plugin(self):
+        from unittest import mock
+        from vvbuilder_worker import kit_mcp
+        with tempfile.TemporaryDirectory() as d:
+            for nome in ("vv-blender", "ffmpeg"):
+                with open(os.path.join(d, nome), "w") as f:
+                    f.write(f"#!/bin/sh\necho {nome} \"$@\" > saida.txt\n")
+                os.chmod(os.path.join(d, nome), 0o755)
+            kit = {"vv-blender": {"uso": "render: PNG", "kit": "blender", "plugin": "vvpost-ferramenta-blender", "caminho": None},
+                   "ffmpeg": {"uso": "converte", "kit": "midia", "plugin": "vvpost-ferramenta-midia", "caminho": os.path.join(d, "ffmpeg")}}
+            regra = {"permitir": ["plugin:vvpost-ferramenta-blender/*"], "bloquear": []}
+            with mock.patch.object(kit_mcp, "KIT", kit), mock.patch.object(kit_mcp, "REGRA", regra), \
+                 mock.patch.dict(os.environ, {"PATH": d + os.pathsep + os.environ.get("PATH", "")}):
+                self.assertEqual(kit_mcp.disponiveis(), {"vv-blender": "render: PNG"})
+                lista = kit_mcp.ferramentas({}, d)
+                self.assertIn("- vv-blender (plugin vvpost-ferramenta-blender): render: PNG", lista)
+                self.assertIn("1 ferramenta(s) de kit fora das regras", lista)
+                self.assertEqual(kit_mcp._ferramentas_mcp()[0]["inputSchema"]["properties"]["ferramenta"]["enum"], ["vv-blender"])
+                with self.assertRaisesRegex(ValueError, "fora das regras deste passo"):
+                    kit_mcp.executar({"ferramenta": "ffmpeg"}, d)
+                self.assertTrue(kit_mcp.executar({"ferramenta": "vv-blender", "argumentos": ["render", "a.obj"]}, d).startswith("saída 0"))
+                with open(os.path.join(d, "saida.txt")) as f:
+                    self.assertEqual(f.read().strip(), "vv-blender render a.obj")
+            # Sem regra, o do caminho absoluto (fora do PATH) também roda; regra que não se lê não libera nada.
+            with mock.patch.object(kit_mcp, "KIT", kit), mock.patch.object(kit_mcp, "REGRA", None):
+                self.assertIn("ffmpeg", kit_mcp.disponiveis())
+                self.assertTrue(kit_mcp.executar({"ferramenta": "ffmpeg"}, d).startswith("saída 0"))
+            with mock.patch.dict(os.environ, {"VVBUILDER_KIT_REGRA": "{quebrada"}):
+                self.assertFalse(kit_mcp.kits.permitido("vv-blender", "vvpost-ferramenta-blender", kit_mcp._regra()))
+
+
 class Processo(unittest.TestCase):
     """O passo (inside.py) pede a execução e lê a saída que volta pela entrada, como de um Popen."""
 

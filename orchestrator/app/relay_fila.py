@@ -81,6 +81,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS relay_tarefas_token ON relay_tarefas (token_sh
 ALTER TABLE relay_tarefas ADD COLUMN IF NOT EXISTS resumo_modelo text;
 ALTER TABLE relay_tarefas ADD COLUMN IF NOT EXISTS pegada timestamptz;
 ALTER TABLE relay_acoes ADD COLUMN IF NOT EXISTS terminada timestamptz;
+-- As ferramentas de kit da máquina do passo (o worker as manda na publicação, relay_portao.kits_do_relay): a regra da
+-- esteira por plugin (relay_regras.kit_permitido) confere as chamadas ao MCP kit, e a etapa lista as que o chat pode usar.
+ALTER TABLE relay_tarefas ADD COLUMN IF NOT EXISTS kits jsonb;
 """
 
 # A espera mais longa de um pedido (o kit, o chat e a próxima tarefa repetem a chamada): um pedido não segura o
@@ -101,6 +104,9 @@ ABERTAS = ("esperando", "em_andamento")
 INICIO_DO_PEDIDO = 240
 CONTINUACAO = "\n\n--- continuação ---\n"
 SAIDA_MAX = 400_000
+# O ler de uma imagem volta com ela em base64 depois desta marca (kits/cli-relay/acp_relay.py, IMAGEM_MAX de 1 MB).
+MARCA_IMAGEM = "[vvrelay:imagem]"
+IMAGEM_SAIDA_MAX = 1_500_000
 # O JSON do passo (critique, analyze) no fim do resumo do entregar: a mesma marca do kit (acp_relay.MARCA_RESULTADO) e do worker.
 MARCA_RESULTADO = "[resultado do relay]"
 ID = re.compile(r"^[\w-]{1,80}$")
@@ -174,17 +180,20 @@ MODELO_DO_PASSO = """(SELECT CASE WHEN step = 'gates' THEN payload->'revisor'->>
                       FROM tasks WHERE job_id = %s AND key = %s)"""
 
 
-def publicar(job_id: int, tarefa_id: str | None, prompt: str, repo: str, mcps: list[str], passo: str | None) -> dict:
+def publicar(job_id: int, tarefa_id: str | None, prompt: str, repo: str, mcps: list[str], passo: str | None,
+             kits: list[dict] | None = None) -> dict:
     """O kit publica o passo. O mesmo id de novo: nada muda enquanto a tarefa está aberta no mesmo passo; fechada (ou
-    aberta num passo que não é mais o do job), é a continuação."""
+    aberta num passo que não é mais o do job), é a continuação. `kits`: as ferramentas de kit da máquina, que o portão do
+    worker põe (None: um worker mais antigo, sem a lista)."""
+    kits_j = db.j(kits) if kits is not None else None
     tid = tarefa_id or uuid.uuid4().hex
     if not ID.match(tid):
         raise Erro(400, "id de tarefa inválido")
     db.q("DELETE FROM relay_tarefas WHERE estado NOT IN ('esperando', 'em_andamento') AND ultima < now() - make_interval(days => %s)",
          RETENCAO_DIAS)
-    nova = db.one(f"""INSERT INTO relay_tarefas (id, job_id, passo, prompt, repo, mcps, resumo_modelo)
-                      VALUES (%s, %s, %s, %s, %s, %s, {MODELO_DO_PASSO})
-                      ON CONFLICT (id) DO NOTHING RETURNING id""", tid, job_id, passo, prompt, repo, db.j(mcps), job_id, passo)
+    nova = db.one(f"""INSERT INTO relay_tarefas (id, job_id, passo, prompt, repo, mcps, kits, resumo_modelo)
+                      VALUES (%s, %s, %s, %s, %s, %s, %s, {MODELO_DO_PASSO})
+                      ON CONFLICT (id) DO NOTHING RETURNING id""", tid, job_id, passo, prompt, repo, db.j(mcps), kits_j, job_id, passo)
     if nova is not None:
         return {"id": tid}
     t = db.one("SELECT id, job_id, estado, passo FROM relay_tarefas WHERE id = %s", tid)
@@ -198,9 +207,9 @@ def publicar(job_id: int, tarefa_id: str | None, prompt: str, repo: str, mcps: l
             WHERE tarefa_id = %s AND estado IN ('fila', 'rodando')""", tid)
     # O token do turno anterior não vale no novo: quem pegar a continuação recebe outro.
     db.q(f"""UPDATE relay_tarefas SET prompt = prompt || %s, estado = 'esperando', passo = coalesce(%s, passo),
-               repo = coalesce(nullif(%s, ''), repo), mcps = %s, motivo = NULL, token_sha = NULL, criada = now(), ultima = now(),
-               pegada = NULL, resumo_modelo = {MODELO_DO_PASSO} WHERE id = %s""",
-         CONTINUACAO + prompt, passo, repo, db.j(mcps), job_id, passo or t["passo"], tid)
+               repo = coalesce(nullif(%s, ''), repo), mcps = %s, kits = %s, motivo = NULL, token_sha = NULL, criada = now(),
+               ultima = now(), pegada = NULL, resumo_modelo = {MODELO_DO_PASSO} WHERE id = %s""",
+         CONTINUACAO + prompt, passo, repo, db.j(mcps), kits_j, job_id, passo or t["passo"], tid)
     return {"id": tid}
 
 
@@ -220,9 +229,22 @@ def resultado(job_id: int, tarefa_id: str, acao: str, ok: bool, saida: str) -> d
     _do_job(job_id, tarefa_id)
     db.q("""UPDATE relay_acoes SET estado = 'pronta', ok = %s, saida = %s, terminada = now()
             WHERE id = %s AND tarefa_id = %s AND estado IN ('fila', 'rodando')""",
-         bool(ok), str(saida or "")[:SAIDA_MAX], str(acao), tarefa_id)
+         bool(ok), _cortar_saida(str(saida or "")), str(acao), tarefa_id)
     db.q("UPDATE relay_tarefas SET ultima = now() WHERE id = %s", tarefa_id)
     return {"ok": True}
+
+
+def _cortar_saida(saida: str) -> str:
+    """A saída até SAIDA_MAX; a do ler de uma imagem (o kit põe MARCA_IMAGEM e a imagem em base64 no fim) até
+    IMAGEM_SAIDA_MAX, ou sem a imagem, que cortada não abre."""
+    if len(saida) <= SAIDA_MAX:
+        return saida
+    antes, marca, _ = saida.partition(MARCA_IMAGEM)
+    if marca and len(saida) <= IMAGEM_SAIDA_MAX:
+        return saida
+    if marca:
+        return antes.rstrip() + " (a imagem passou do limite da fila e não volta ao chat)"
+    return saida[:SAIDA_MAX]
 
 
 def encerrar(job_id: int, tarefa_id: str, motivo: str) -> dict:
@@ -266,7 +288,7 @@ def tarefas() -> dict:
                          "esperando_ha_min": _minutos(r["esperando_s"])} for r in rows]}
 
 
-PEGAR = "RETURNING id, repo, job_id, passo, prompt, mcps"
+PEGAR = "RETURNING id, repo, job_id, passo, prompt, mcps, kits"
 
 
 def regra_do_passo(job_id: int, passo: str | None) -> tuple[str | None, dict | None]:
@@ -289,7 +311,8 @@ def pegar(tarefa_id: str | None = None) -> dict:
     # A hora do pegar fica a do primeiro chat do turno: a retomada do largado não zera o tempo da etapa.
     db.q("UPDATE relay_tarefas SET token_sha = %s, etapa = %s, ferramentas = %s, pegada = coalesce(pegada, now()) WHERE id = %s",
          _sha(token), etapa, db.j(regra) if regra else None, t["id"])
-    return {**t, "token": token, **relay_regras.da_etapa(etapa, regra), "modelo_resposta": relay_resumo.MODELO_RESPOSTA}
+    kits = t.pop("kits", None)
+    return {**t, "token": token, **relay_regras.da_etapa(etapa, regra, kits), "modelo_resposta": relay_resumo.MODELO_RESPOSTA}
 
 
 def _assumir(tarefa_id: str | None) -> dict:
@@ -314,7 +337,7 @@ def _da_etapa(token: str | None, tarefa_id: str | None = None) -> dict:
     """A tarefa do token, em andamento; o tarefa_id, quando vem, tem que ser o dela. Senão, 403 RELAY_TOKEN."""
     if not token:
         raise Erro(403, SEM_TOKEN, "RELAY_TOKEN")
-    t = db.one("SELECT id, job_id, repo, passo, estado, etapa, ferramentas FROM relay_tarefas WHERE token_sha = %s", _sha(str(token)))
+    t = db.one("SELECT id, job_id, repo, passo, estado, etapa, ferramentas, kits FROM relay_tarefas WHERE token_sha = %s", _sha(str(token)))
     if t is None or t["estado"] != "em_andamento" or (tarefa_id and tarefa_id != t["id"]):
         raise Erro(403, TOKEN_INVALIDO, "RELAY_TOKEN")
     return t
@@ -324,7 +347,7 @@ def etapa(token: str | None) -> dict:
     """GET /api/relay/etapa: o que a etapa do token é (o gate do VVPost monta as instruções com isto)."""
     t = _da_etapa(token)
     return {"tarefa_id": t["id"], "job_id": t["job_id"], "repo": t["repo"], "passo": t["passo"],
-            **relay_regras.da_etapa(t.get("etapa"), t.get("ferramentas")), "estado": t["estado"],
+            **relay_regras.da_etapa(t.get("etapa"), t.get("ferramentas"), t.get("kits")), "estado": t["estado"],
             "modelo_resposta": relay_resumo.MODELO_RESPOSTA, "resumo_md": resumo_da_etapa(t["id"])}
 
 
@@ -352,9 +375,30 @@ def conferir(t: dict, tipo: str, args: dict) -> None:
         # O kit lê o nome em args.ferramenta (acp_relay.executar); "nome" vale também. O esquema de uma ferramenta fora
         # da regra também não sai: a lista do mcp_listar já não a mostra.
         nome = str(args.get("ferramenta") or args.get("nome") or "")
-        if not relay_regras.ferramenta_permitida(nome, t.get("ferramentas")):
-            raise Erro(403, f"a ferramenta {nome or '(sem nome)'} está fora das regras deste passo ({papel})", "RELAY_PAPEL",
-                       permitidas=permitidas, ferramentas_do_passo=relay_regras.acoes(t.get("etapa"), t.get("ferramentas"))["ferramentas_do_passo"])
+        regra, kits = t.get("ferramentas"), t.get("kits")
+        fora = lambda alvo: Erro(403, f"a ferramenta {alvo} está fora das regras deste passo ({papel})", "RELAY_PAPEL",  # noqa: E731
+                                 permitidas=permitidas, ferramentas_do_passo=relay_regras.acoes(t.get("etapa"), regra, kits)["ferramentas_do_passo"])
+        if str(args.get("servidor") or "") == relay_regras.KIT and nome in relay_regras.KIT_FERRAMENTAS:
+            # O MCP kit: a regra vale pela ferramenta de kit (o executável e o plugin dele), não pelo nome executar.
+            if not relay_regras.kit_servidor_permitido(regra, kits):
+                raise fora(f"{nome} do kit")
+            if tipo == "mcp_chamar" and nome == "executar":
+                alvo = _ferramenta_do_kit(args.get("argumentos"))
+                if regra and not relay_regras.kit_permitido(alvo, relay_regras.plugin_do_kit(alvo, kits), regra):
+                    raise fora(f"de kit {alvo or '(sem nome)'}")
+            return
+        if not relay_regras.ferramenta_permitida(nome, regra):
+            raise fora(nome or "(sem nome)")
+
+
+def _ferramenta_do_kit(argumentos: Any) -> str:
+    """O executável que o chat pede ao executar do MCP kit (argumentos.ferramenta, em objeto ou em JSON em texto)."""
+    if isinstance(argumentos, str):
+        try:
+            argumentos = json.loads(argumentos or "{}")
+        except ValueError:
+            return ""
+    return str(argumentos.get("ferramenta") or "") if isinstance(argumentos, dict) else ""
 
 
 def _pedir(tarefa_id: str, token: str, tipo: str, args: dict, fecha: str | None = None) -> str:
@@ -374,12 +418,12 @@ def _ler(acao_id: str) -> dict | None:
     """O resultado pronto, uma vez só: quem lê marca entregue (de duas leituras ao mesmo tempo, só uma leva). A lista do
     mcp_listar volta sem as ferramentas que a regra do passo tira."""
     r = db.one("""UPDATE relay_acoes a SET estado = 'entregue' FROM relay_tarefas t
-                  WHERE a.id = %s AND a.estado = 'pronta' AND t.id = a.tarefa_id RETURNING a.ok, a.saida, a.tipo, t.ferramentas""", acao_id)
+                  WHERE a.id = %s AND a.estado = 'pronta' AND t.id = a.tarefa_id RETURNING a.ok, a.saida, a.tipo, t.ferramentas, t.kits""", acao_id)
     if r is None:
         return None
     saida = r["saida"] or ""
     if r.get("tipo") == "mcp_listar" and r["ok"]:
-        saida = relay_regras.filtrar_listagem(saida, r.get("ferramentas"))
+        saida = relay_regras.filtrar_listagem(saida, r.get("ferramentas"), r.get("kits"))
     return {"acao_id": acao_id, "pronta": True, "ok": bool(r["ok"]), "saida": saida}
 
 

@@ -190,6 +190,27 @@ class TokenEPapel(unittest.TestCase):
             asyncio.run(fila.acao("tk", None, "mcp_esquema", {"servidor": "vvpost", "ferramenta": "execute_flow"}))
         self.assertEqual(e.exception.corpo()["codigo"], "RELAY_PAPEL")
 
+    def test_mcp_chamar_do_kit_pela_regra_do_plugin(self):
+        kits = [{"ferramenta": "vv-blender", "plugin": "vvpost-ferramenta-blender", "uso": "render"},
+                {"ferramenta": "ffmpeg", "plugin": "vvpost-ferramenta-midia", "uso": "converte"}]
+        t = {**ANDAMENTO, "etapa": "code", "ferramentas": {"permitir": ["plugin:vvpost-ferramenta-blender/*"], "bloquear": []}, "kits": kits}
+        # O ffmpeg, de um plugin fora da regra, nem entra na fila; o argumento pode vir em JSON em texto.
+        for argumentos in ({"ferramenta": "ffmpeg", "argumentos": ["-i", "a.mp4"]}, '{"ferramenta": "ffmpeg"}'):
+            with mock.patch.object(fila.db, "one", return_value=t), mock.patch.object(fila.db, "q") as q, self.assertRaises(fila.Erro) as e:
+                asyncio.run(fila.acao("tk", None, "mcp_chamar", {"servidor": "kit", "ferramenta": "executar", "argumentos": argumentos}))
+            self.assertEqual(e.exception.corpo()["codigo"], "RELAY_PAPEL")
+            self.assertIn("ffmpeg", e.exception.corpo()["erro"])
+            self.assertEqual([k["ferramenta"] for k in e.exception.corpo()["ferramentas_do_passo"]["kits"]], ["vv-blender"])
+        # O vv-blender entra; o ferramentas (a lista) e o esquema do executar também.
+        for tipo, args in (("mcp_chamar", {"servidor": "kit", "ferramenta": "executar", "argumentos": {"ferramenta": "vv-blender"}}),
+                           ("mcp_chamar", {"servidor": "kit", "ferramenta": "ferramentas"}),
+                           ("mcp_esquema", {"servidor": "kit", "ferramenta": "executar"})):
+            fila.conferir(t, tipo, args)
+        # Sem ferramenta de kit liberada, nem a lista do kit.
+        sem = {**t, "ferramentas": {"permitir": ["leitura"], "bloquear": []}}
+        with self.assertRaises(fila.Erro):
+            fila.conferir(sem, "mcp_chamar", {"servidor": "kit", "ferramenta": "ferramentas"})
+
     def test_quem_perde_a_corrida_com_o_entregar_leva_403(self):
         # A instrução que põe na fila confere o token e o em_andamento de novo: sem linha, a tarefa já saiu dele.
         with mock.patch.object(fila.db, "one", side_effect=[ANDAMENTO, None]), mock.patch.object(fila.db, "q"), self.assertRaises(fila.Erro) as e:
@@ -205,6 +226,21 @@ class TokenEPapel(unittest.TestCase):
             r = fila._ler("a1")
         self.assertIn("get_source", r["saida"])
         self.assertNotIn("execute_flow", r["saida"])
+
+    def test_a_imagem_do_ler_passa_do_limite_de_texto_ate_o_dela(self):
+        img = "imagem: a.png (9 bytes)\n" + fila.MARCA_IMAGEM + "data:image/png;base64," + "A" * (fila.SAIDA_MAX + 10)
+        self.assertEqual(fila._cortar_saida(img), img)
+        grande = "imagem: a.png\n" + fila.MARCA_IMAGEM + "A" * fila.IMAGEM_SAIDA_MAX
+        self.assertEqual(fila._cortar_saida(grande), "imagem: a.png (a imagem passou do limite da fila e não volta ao chat)")
+        self.assertEqual(len(fila._cortar_saida("x" * (fila.SAIDA_MAX + 5))), fila.SAIDA_MAX)
+
+    def test_publicar_guarda_os_kits_do_worker(self):
+        kits = [{"ferramenta": "vv-blender", "plugin": "vvpost-ferramenta-blender", "kit": "blender", "uso": "render"}]
+        with mock.patch.object(fila.db, "q"), mock.patch.object(fila.db, "one", return_value={"id": "s1"}) as one, \
+             mock.patch.object(fila.db, "j", side_effect=lambda v: v):
+            fila.publicar(7, "s1", "Faça X.", "api", ["vvpost"], "code", kits)
+        self.assertIn("kits", one.call_args.args[0])
+        self.assertIn(kits, one.call_args.args)
 
     def test_entregar_leva_o_resultado_ao_kit(self):
         respostas = [ANDAMENTO, {"id": "a1"}, {"ok": True, "saida": "entregue", "tipo": "entregar", "ferramentas": None}, None]
@@ -362,6 +398,27 @@ class NoBanco(unittest.TestCase):
             fila.etapa(tk)  # o token do turno anterior não vale
         self.assertEqual(fila.desistir(de_novo["token"], "s1", "impossível"), {"ok": True})
         self.assertEqual(asyncio.run(fila.proxima_acao(self.job, "s1", 1))["tipo"], "desistir")
+
+    def test_kits_do_worker_pela_regra_do_plugin(self):
+        self.db.q("UPDATE tasks SET payload = %s WHERE job_id = %s",
+                  self.db.j({"ferramentas": {"permitir": ["plugin:vvpost-ferramenta-blender/*", "leitura"], "bloquear": []}}), self.job)
+        kits = [{"ferramenta": "vv-blender", "plugin": "vvpost-ferramenta-blender", "kit": "blender", "uso": "render"},
+                {"ferramenta": "ffmpeg", "plugin": "vvpost-ferramenta-midia", "kit": "midia", "uso": "converte"}]
+        fila.publicar(self.job, "s1", "Renderize.", "api", ["kit"], "code", kits)
+        pega = fila.pegar("s1")
+        self.assertNotIn("kits", pega)
+        self.assertEqual([k["ferramenta"] for k in pega["acoes"]["ferramentas_do_passo"]["kits"]], ["vv-blender"])
+        self.assertEqual(fila.etapa(pega["token"])["acoes"]["ferramentas_do_passo"]["kits"][0]["plugin"], "vvpost-ferramenta-blender")
+        with self.assertRaises(fila.Erro) as e:
+            asyncio.run(fila.acao(pega["token"], None, "mcp_chamar",
+                                  {"servidor": "kit", "ferramenta": "executar", "argumentos": {"ferramenta": "ffmpeg"}}, 0))
+        self.assertEqual(e.exception.codigo, "RELAY_PAPEL")
+        chamada = {"servidor": "kit", "ferramenta": "executar", "argumentos": {"ferramenta": "vv-blender", "argumentos": ["versao"]}}
+
+        async def os_dois():
+            return await asyncio.gather(fila.acao(pega["token"], None, "mcp_chamar", chamada, 5), self.kit("s1", lambda a: "saída 0"))
+        r, acao = asyncio.run(os_dois())
+        self.assertEqual((r["ok"], acao["args"]), (True, chamada))
 
     def test_papel_e_regra_do_payload_do_passo(self):
         self.db.q("""UPDATE tasks SET key = 'plan', step = 'plan', payload = %s WHERE job_id = %s""",
