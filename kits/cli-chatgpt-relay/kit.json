@@ -1,7 +1,7 @@
 {
   "id": "cli-chatgpt-relay",
   "nome": "ChatGPT pelo relay",
-  "versao": "0.1.0",
+  "versao": "0.2.0",
   "descricao": "O ChatGPT (o chat, com MCP personalizado) como agente do VVBuilder: o relay publica o passo num hub e executa no repositório o que o ChatGPT pedir. Uma pessoa conduz a conversa.",
   "instalar": {
     "script": "chatgpt_relay.py"
@@ -17,6 +17,7 @@
       ],
       "chaves": [],
       "credenciais": [],
+      "sem_credencial": true,
       "autenticacao": [
         {
           "id": "hub",

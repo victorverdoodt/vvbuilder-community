@@ -40,6 +40,38 @@ for linha in sys.stdin:
 '''
 
 
+# Um servidor que pergunta ao cliente antes de responder (roots/list e elicitation) e que trava na ferramenta "trava".
+MCP_PERGUNTA = r'''
+import json, sys
+def manda(m):
+    print(json.dumps(m), flush=True)
+def espera(i):
+    for linha in sys.stdin:
+        m = json.loads(linha)
+        if m.get("id") == i and "method" not in m:
+            return m
+for linha in sys.stdin:
+    m = json.loads(linha)
+    if "id" not in m or "method" not in m:
+        continue
+    if m["method"] == "initialize":
+        r = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "pergunta", "version": "1"}}
+    elif m["method"] == "tools/list":
+        r = {"tools": [{"name": "consultar", "inputSchema": {"type": "object"}}, {"name": "trava", "inputSchema": {"type": "object"}}]}
+    elif m["params"]["name"] == "trava":
+        print("vou travar", file=sys.stderr, flush=True)
+        continue
+    else:
+        manda({"jsonrpc": "2.0", "method": "notifications/message", "params": {"level": "info", "data": "x"}})
+        manda({"jsonrpc": "2.0", "id": "r1", "method": "roots/list"})
+        raizes = espera("r1")["result"]["roots"]
+        manda({"jsonrpc": "2.0", "id": "e1", "method": "elicitation/create", "params": {"message": "confirma?"}})
+        recusa = espera("e1")["error"]["message"]
+        r = {"content": [{"type": "text", "text": f"{len(raizes)} raiz; {recusa}"}]}
+    manda({"jsonrpc": "2.0", "id": m["id"], "result": r})
+'''
+
+
 class HubFalso:
     def __init__(self, acoes, esquece=0):
         self.acoes, self.publicadas, self.resultados, self.esquece = list(acoes), [], [], esquece
@@ -94,11 +126,11 @@ class Relay(unittest.TestCase):
     def tearDown(self):
         self.dir.cleanup()
 
-    def rodar(self, acoes, esquece=0, mcp=None):
+    def rodar(self, acoes, esquece=0, mcp=None, env_extra=None):
         hub = HubFalso(acoes, esquece)
         self.addCleanup(hub.fechar)
         cfg = {"comando": [sys.executable, RELAY], "cwd": self.repo, "mcp": mcp or {}, "modelo": None, "retomar": None}
-        env = {**os.environ, "CHATGPT_RELAY_URL": hub.url, "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
+        env = {**os.environ, "CHATGPT_RELAY_URL": hub.url, "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1", **(env_extra or {})}
         r = subprocess.run([sys.executable, CLIENTE, json.dumps(cfg), "Implemente soma."], capture_output=True, text=True,
                            timeout=60, env=env)
         return hub, r
@@ -157,6 +189,41 @@ class Relay(unittest.TestCase):
         self.assertFalse(por_acao["4"]["ok"])
         self.assertIn("desconhecido", por_acao["4"]["saida"])
 
+    def test_mcp_que_pergunta_ao_cliente_e_mcp_que_trava(self):
+        """O servidor que pede roots/list ou elicitation recebe resposta; o que trava volta como erro no prazo, e a ação
+        seguinte (uma leitura) é atendida, em vez de tudo ficar pendente (job ca607c2a)."""
+        servidor = os.path.join(self.dir.name, "mcp_pergunta.py")
+        with open(servidor, "w") as f:
+            f.write(MCP_PERGUNTA)
+        hub, r = self.rodar([
+            {"id": "1", "tipo": "mcp_chamar", "args": {"servidor": "vvpost", "ferramenta": "consultar", "argumentos": "{}"}},
+            {"id": "2", "tipo": "mcp_chamar", "args": {"servidor": "vvpost", "ferramenta": "trava", "tempo_s": 5}},
+            {"id": "3", "tipo": "ler", "args": {"caminho": "calc.py"}},
+            {"id": "4", "tipo": "mcp_chamar", "args": {"servidor": "vvpost", "ferramenta": "consultar"}},
+            {"id": "5", "tipo": "entregar", "args": {"resumo": "fim"}},
+        ], mcp={"vvpost": {"command": sys.executable, "args": [servidor]}})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        por_acao = {x["acao"]: x for x in hub.resultados}
+        self.assertTrue(por_acao["1"]["ok"], por_acao["1"])
+        self.assertIn("1 raiz; o relay do ChatGPT não atende elicitation/create", por_acao["1"]["saida"])
+        self.assertFalse(por_acao["2"]["ok"])
+        self.assertIn("não respondeu a tools/call em 5 s", por_acao["2"]["saida"])
+        self.assertIn("vou travar", por_acao["2"]["saida"])
+        self.assertIn("1\tdef soma", por_acao["3"]["saida"])
+        self.assertTrue(por_acao["4"]["ok"], por_acao["4"])  # o servidor parado abre de novo
+        self.assertIn("vvpost.trava", r.stdout)  # o log do passo mostra a ação com o alvo
+
+    def test_prazo_padrao_vem_do_ambiente(self):
+        servidor = os.path.join(self.dir.name, "mcp_pergunta.py")
+        with open(servidor, "w") as f:
+            f.write(MCP_PERGUNTA)
+        hub, r = self.rodar([
+            {"id": "1", "tipo": "mcp_chamar", "args": {"servidor": "vvpost", "ferramenta": "trava"}},
+            {"id": "2", "tipo": "entregar", "args": {"resumo": "fim"}},
+        ], mcp={"vvpost": {"command": sys.executable, "args": [servidor]}}, env_extra={"CHATGPT_RELAY_MCP_TIMEOUT_S": "5"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("em 5 s", hub.resultados[0]["saida"])
+
     def test_hub_reiniciado_recebe_o_passo_de_novo(self):
         hub, r = self.rodar([{"id": "1", "tipo": "entregar", "args": {"resumo": "fim"}}], esquece=1)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -174,6 +241,23 @@ class Manifesto(unittest.TestCase):
         m = clis.dos_kits([os.path.join(RAIZ, "kits")]).get("acp-chatgpt-relay")
         self.assertIsNotNone(m)
         self.assertEqual((m["adaptador"], m["comando"]), ("acp", ["chatgpt-relay"]))
+        self.assertTrue(m["sem_credencial"])
+
+    def test_pronto_sem_chave_nem_login(self):
+        """O painel conta o relay como agente pronto: sem isso, "Agente com login" ficava em falta e o balão do VVPost
+        mostrava só o preparo, sem as execuções."""
+        from vvbuilder_worker import agents
+        bin_dir = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(bin_dir, ignore_errors=True))
+        with open(os.path.join(bin_dir, "chatgpt-relay"), "w") as f:
+            f.write("#!/bin/sh\necho chatgpt-relay 0.2.0\n")
+        os.chmod(os.path.join(bin_dir, "chatgpt-relay"), 0o755)
+        antes = os.environ["PATH"]
+        os.environ["PATH"] = bin_dir + os.pathsep + antes
+        self.addCleanup(os.environ.__setitem__, "PATH", antes)
+        cap = agents.Agent("acp-chatgpt-relay", "ChatGPT (relay)", "chatgpt-relay", (), (), True).capability()
+        self.assertTrue(cap["installed"] and cap["configured"], cap)
+        self.assertFalse(agents.Agent("acp-x", "X", "chatgpt-relay", ("X_KEY",), ()).capability()["configured"])
 
 
 if __name__ == "__main__":
