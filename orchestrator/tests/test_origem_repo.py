@@ -41,6 +41,7 @@ class Rotas(unittest.TestCase):
         body = api_jobs.JobInput(title="Salas", issue="faça salas", repo="api", **kw)
         with mock.patch.object(api_jobs.db, "one", side_effect=[{"?column?": 1}, {"id": 21}]) as one, \
                 mock.patch.object(api_jobs.central, "exigir_abrir") as exigir, \
+                mock.patch.object(api_jobs.central_brief, "exigir", return_value=None), \
                 mock.patch.object(api_jobs.esteira, "regras", return_value={"max_fixes": 2, "require_approval": True}), \
                 mock.patch.object(api_jobs.esteira, "agente_padrao", return_value="claude-code"), \
                 mock.patch.object(api_jobs.db, "event"), mock.patch.object(api_jobs.conducao, "start"):
