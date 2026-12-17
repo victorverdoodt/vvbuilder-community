@@ -361,6 +361,10 @@ def extra_do_passo(job: dict, ticket: dict, key: str, step: str, extra: dict, ro
                 extra["ferramentas_evidencia"] = lista
         except Exception as e:
             db.log("ferramentas", f"job #{job['id']}: evidência não calculada: {e}", "warn")
+    # As regras de ferramentas da etapa (esteira.yaml, desenvolver.ferramentas): o worker monta com elas o --tools do MCP do
+    # VVPost, e a fila do relay confere cada ação do chat contra elas (relay_regras.py). Sem regra, a chave não vai.
+    if step in graph.GUARDA_STEPS and (regra := ferramentas_do_passo(job, key, step)):
+        extra["ferramentas"] = regra
     # O envelope da guarda contra o agente em círculo (mecanismos.envelope): o que os jobs entregues deste passo fizeram.
     if mec.get("guarda") and step in graph.GUARDA_STEPS:
         try:
@@ -368,6 +372,17 @@ def extra_do_passo(job: dict, ticket: dict, key: str, step: str, extra: dict, ro
         except Exception as e:
             db.log("guarda", f"job #{job['id']}: envelope não calculado: {e}", "warn")
     return model, extra
+
+
+def ferramentas_do_passo(job: dict, key: str, step: str) -> dict | None:
+    """A regra efetiva de ferramentas do passo (relay_regras.regra_efetiva) pelas regras do repositório; None sem regra.
+    O passo spec roda como step code com a chave spec: a etapa sai da chave."""
+    from . import relay_regras
+    try:
+        return relay_regras.regra_efetiva(esteira.regras(job.get("repo")).get("ferramentas"), relay_regras.etapa(key, step))
+    except Exception as e:  # noqa: BLE001 - sem as regras lidas, o passo segue com a tabela de cada papel
+        db.log("ferramentas", f"job #{job.get('id')}: regras de ferramentas não lidas: {e}", "warn")
+        return None
 
 
 def modo_do_cache(job: dict, ticket: dict, key: str) -> str:

@@ -70,6 +70,8 @@ def campos(spec: dict) -> dict:
         r["mecanismos"] = d["mecanismos"]
     if "workers" in d:
         r["workers"] = d["workers"]
+    if "ferramentas" in d:
+        r["ferramentas"] = d["ferramentas"]
     if d.get("revisao") == "humana":
         r.update(require_approval=True, auto_approve_score=101)
     elif d.get("revisao") == "automatica":
@@ -136,6 +138,8 @@ def de_banco(row: dict) -> tuple[dict, list[str]]:
         d["mecanismos"] = {k: bool(v) for k, v in reg["mecanismos"].items()}
     if isinstance(reg.get("workers"), list) and reg["workers"]:
         d["workers"] = [str(n) for n in reg["workers"]]
+    if isinstance(reg.get("ferramentas"), dict) and reg["ferramentas"]:
+        d["ferramentas"] = reg["ferramentas"]
     if "require_approval" in reg or "auto_approve_score" in reg:
         if reg.get("require_approval", s["require_approval"]) or int(reg.get("auto_approve_score", s["auto_approve_score"])) > 100:
             d["revisao"] = "humana"
@@ -504,7 +508,7 @@ def para_yaml(doc: dict) -> str:
             if nome == "desenvolver" and valor:
                 l.append("      - desenvolver:")
                 for k in ("agente", "revisor", "revisor_passadas", "cache_gates", "correcoes", "revisao", "score_minimo",
-                          "sem_produto", "mecanismos", "workers"):
+                          "sem_produto", "mecanismos", "workers", "ferramentas"):
                     if k == "agente" and k in valor:
                         l.append(f"          agente: {esteira._esc(valor['agente']['nome'])}  # um nome de agentes ou a CLI direto")
                     elif k == "revisor" and k in valor:
@@ -514,6 +518,11 @@ def para_yaml(doc: dict) -> str:
                         l.append(f"          mecanismos: {esteira._inline(valor[k])}  # liga ou desliga um mecanismo só neste repositório")
                     elif k == "workers" and k in valor:
                         l.append(f"          workers: [{', '.join(esteira._esc(n) for n in valor[k])}]  # só estes workers pegam passo deste repositório")
+                    elif k == "ferramentas" and k in valor:
+                        l.append("          ferramentas:  # por etapa (todos, plan, spec, code, fix, critique, analyze, conversa): permitir e "
+                                 "bloquear, com curingas; bloquear vence, e sem regra vale a tabela de cada papel")
+                        for etapa, regra in valor[k].items():
+                            l.append(f"            {etapa}: {esteira._inline(regra)}")
                     elif k in valor:
                         nota = {"revisao": "  # humana | automatica (a partir de score_minimo)", "correcoes": "  # rodadas de auto-correção (0 a 5)",
                                 "revisor_passadas": "  # 1 | 2 | auto (uma só em diff pequeno, sem gate nem infraestrutura)"}.get(k, "")
