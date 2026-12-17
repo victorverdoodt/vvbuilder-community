@@ -131,6 +131,13 @@ def turno(sessao, raiz, prompt):
     while not cancelado.is_set():
         try:
             acao = _http("GET", f"/relay/tarefas/{tarefa}/acao?espera={ESPERA_S}", timeout=ESPERA_S + 30)
+        except urllib.error.HTTPError as e:
+            acao = None
+            if e.code == 404:  # o hub reiniciou e esqueceu a tarefa: publica de novo, com o mesmo id
+                _http("POST", "/relay/tarefas", {"id": sessao, "prompt": prompt, "repo": os.path.basename(raiz)})
+                texto(sessao, "o hub reiniciou; passo publicado de novo\n", "agent_thought_chunk")
+            else:
+                time.sleep(5)
         except (urllib.error.URLError, OSError, ValueError) as e:
             acao = None
             texto(sessao, f"o hub não respondeu ({e}); tentando de novo\n", "agent_thought_chunk")

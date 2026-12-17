@@ -24,8 +24,8 @@ CLIENTE = os.path.join(RAIZ, "worker", "vvbuilder_worker", "acp_cliente.py")
 
 
 class HubFalso:
-    def __init__(self, acoes):
-        self.acoes, self.publicadas, self.resultados = list(acoes), [], []
+    def __init__(self, acoes, esquece=0):
+        self.acoes, self.publicadas, self.resultados, self.esquece = list(acoes), [], [], esquece
         hub = self
 
         class H(BaseHTTPRequestHandler):
@@ -51,6 +51,9 @@ class HubFalso:
                 return self._json(200, {"ok": True})
 
             def do_GET(self):
+                if hub.esquece:  # o hub reiniciou: a tarefa sumiu
+                    hub.esquece -= 1
+                    return self._json(404, {"erro": "tarefa desconhecida"})
                 if hub.acoes:
                     return self._json(200, hub.acoes.pop(0))
                 return self._json(204)
@@ -74,8 +77,8 @@ class Relay(unittest.TestCase):
     def tearDown(self):
         self.dir.cleanup()
 
-    def rodar(self, acoes):
-        hub = HubFalso(acoes)
+    def rodar(self, acoes, esquece=0):
+        hub = HubFalso(acoes, esquece)
         self.addCleanup(hub.fechar)
         cfg = {"comando": [sys.executable, RELAY], "cwd": self.repo, "mcp": {}, "modelo": None, "retomar": None}
         env = {**os.environ, "CHATGPT_RELAY_URL": hub.url, "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
@@ -116,6 +119,12 @@ class Relay(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertFalse(hub.resultados[0]["ok"])
         self.assertIn("0 vez", hub.resultados[0]["saida"])
+
+    def test_hub_reiniciado_recebe_o_passo_de_novo(self):
+        hub, r = self.rodar([{"id": "1", "tipo": "entregar", "args": {"resumo": "fim"}}], esquece=1)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(len(hub.publicadas), 2)
+        self.assertEqual(hub.publicadas[0]["id"], hub.publicadas[1]["id"])
 
     def test_desistir_vira_recusa(self):
         _, r = self.rodar([{"id": "1", "tipo": "desistir", "args": {"motivo": "pedido impossível"}}])
