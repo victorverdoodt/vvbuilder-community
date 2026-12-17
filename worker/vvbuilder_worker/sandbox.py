@@ -35,7 +35,7 @@ import threading
 import time
 from typing import Any, Callable
 
-from . import agente_remoto, ajuste, caderno, config_cli, entrada, filtro_saida, gateway, login_cli, mecanismos, ponte, preparo, vagas, web, workspace
+from . import agente_remoto, ajuste, caderno, clis, config_cli, entrada, filtro_saida, gateway, login_cli, mecanismos, ponte, preparo, vagas, web, workspace
 from .util import Cancelled, Pausado, arquivo_de_cancelamento, arquivo_de_pausa, cancelled
 
 MODE = os.environ.get("VVBUILDER_SANDBOX", "auto").strip().lower()
@@ -698,7 +698,8 @@ def _run_step(job_id: int, task: dict, log: Callable[[str], None], upload: Calla
     threading.Thread(target=writer, daemon=True).start()
     t = threading.Thread(target=reader, daemon=True)
     t.start()
-    deadline = time.monotonic() + STEP_TIMEOUT_S
+    teto = clis.teto_do_passo(task, STEP_TIMEOUT_S)  # a CLI conduzida (o relay) ganha o teto dela
+    deadline = time.monotonic() + teto
     stopped = None
     pausa_desde = None
     cancel_desde = None
@@ -713,7 +714,7 @@ def _run_step(job_id: int, task: dict, log: Callable[[str], None], upload: Calla
             if cancel_desde is not None and time.monotonic() - cancel_desde > CANCEL_GRACA_S:
                 stopped = "cancelado"
             elif time.monotonic() > deadline:
-                stopped = f"tempo esgotado ({STEP_TIMEOUT_S} s)"
+                stopped = f"tempo esgotado ({teto} s)"
             elif pausa_desde is not None and time.monotonic() - pausa_desde > PAUSA_GRACA_S:
                 stopped = "pausado"
             if stopped:

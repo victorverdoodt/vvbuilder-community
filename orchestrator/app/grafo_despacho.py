@@ -397,6 +397,18 @@ def sem_cota_agora(job: dict, model: dict) -> str | None:
     return f"provedor: {agente}" + (f" ({modelo})" if modelo else "") + f" recusou: cota esgotada ({prov} já está marcado sem cota)"
 
 
+def teto_conduzido(agentes) -> int | None:
+    """O maior teto que os workers vivos dão a uma das CLIs conduzidas (capability "conduzido", com "teto_s"), ou None
+    quando nenhuma das CLIs é conduzida."""
+    ids = set(agentes)
+    if not ids:
+        return None
+    tetos = [int(c.get("teto_s") or 0) for r in db.q("SELECT info FROM workers WHERE last_seen > now() - interval '10 minutes'") or []
+             for c in ((r.get("info") or {}).get("capabilities") or []) if isinstance(r, dict)
+             if isinstance(c, dict) and c.get("id") in ids and c.get("conduzido")]
+    return max(tetos) if tetos and max(tetos) > 0 else None
+
+
 def _dispatch(job: dict, key: str, step: str, extra: dict | None, timeout_s: int, rota: dict | None = None) -> dict:
     if (db.one("SELECT status FROM jobs WHERE id = %s", job["id"]) or {}).get("status") == "cancelled":
         raise graph.Cancelled(key)
@@ -426,6 +438,13 @@ def _dispatch(job: dict, key: str, step: str, extra: dict | None, timeout_s: int
              "AND status = 'queued'", job["id"], key)
         raise graph.Cancelled(key)
     db.event(job["id"], "step", f"{key}: na fila do execution plane", key)
+    # O agente conduzido (o relay: uma pessoa conduz um chat que age no repositório) trabalha no ritmo da conversa: o
+    # worker dá ao passo o teto dele (clis.teto_conduzido) e o relay para sozinho quando o chat fica parado; aqui o
+    # tempo limite acompanha esse teto, com a mesma folga de 5 min para a fila e a volta do resultado.
+    agentes = [model.get("agent") or job.get("agent"), ((extra or {}).get("reviewer") or {}).get("agent")]
+    if (teto := teto_conduzido(a for a in agentes if isinstance(a, str))) and teto + 900 > timeout_s:
+        timeout_s = teto + 900
+        db.event(job["id"], "info", f"{key}: agente conduzido por uma pessoa; tempo limite do passo {timeout_s} s", key)
     # O relógio do "sem resposta" só anda com o passo nas mãos de um worker (status running): o tempo na fila, esperando
     # vaga numa lane ou devolvido pela drenagem ou pelo lease, fica de fora (DW3, job 375: 6300 s na fila viraram falha).
     restante, antes, rodando = float(timeout_s), time.monotonic(), False

@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from vvbuilder_worker import acp, clis
@@ -75,6 +76,7 @@ for linha in sys.stdin:
 class HubFalso:
     def __init__(self, acoes, esquece=0):
         self.acoes, self.publicadas, self.resultados, self.esquece = list(acoes), [], [], esquece
+        self.encerradas = []
         hub = self
 
         class H(BaseHTTPRequestHandler):
@@ -96,6 +98,9 @@ class HubFalso:
                 if self.path == "/relay/tarefas":
                     hub.publicadas.append(corpo)
                     return self._json(200, {"id": corpo["id"]})
+                if self.path.endswith("/encerrar"):
+                    hub.encerradas.append(corpo)
+                    return self._json(200, {"ok": True})
                 hub.resultados.append(corpo)
                 return self._json(200, {"ok": True})
 
@@ -234,6 +239,76 @@ class Relay(unittest.TestCase):
         _, r = self.rodar([{"id": "1", "tipo": "desistir", "args": {"motivo": "pedido impossível"}}])
         self.assertEqual(r.returncode, 1)
         self.assertIn("refusal", r.stdout)
+
+    def test_chat_parado_encerra_o_passo_e_tira_a_tarefa_do_hub(self):
+        hub, r = self.rodar([], env_extra={"RELAY_OCIOSO_S": "2"})
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("2 s sem agir", r.stdout)
+        self.assertEqual([e["motivo"] for e in hub.encerradas], ["o chat ficou 2 s sem agir"])
+
+    def test_cada_acao_do_chat_renova_o_prazo(self):
+        # Três ações de 1,5 s com o prazo de 2 s: 4,5 s no total, e o passo entrega, porque cada ação renova o prazo e o
+        # tempo que ela roda não conta como o chat parado.
+        dorme = {"comando": "python3 -c 'import time; time.sleep(1.5)'"}
+        hub, r = self.rodar([{"id": str(i), "tipo": "rodar", "args": dorme} for i in range(3)]
+                            + [{"id": "9", "tipo": "entregar", "args": {"resumo": "fim"}}], env_extra={"RELAY_OCIOSO_S": "2"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(hub.encerradas, [])
+
+    def test_prazo_ocioso_padrao_e_desligado(self):
+        sys.path.insert(0, os.path.dirname(RELAY))
+        self.addCleanup(sys.path.remove, os.path.dirname(RELAY))
+        import acp_relay
+        for valor, esperado in (("", 7200), ("0", 0), ("-5", 0), ("x", 7200), ("900", 900)):
+            with mock.patch.dict(os.environ, {"RELAY_OCIOSO_S": valor}):
+                self.assertEqual(acp_relay.prazo_ocioso(), esperado, valor)
+
+
+class Conduzido(unittest.TestCase):
+    """O relay trabalha no ritmo da conversa: o tempo do passo é a atividade do chat, não o relógio da esteira."""
+
+    def test_o_kit_marca_o_relay_como_conduzido(self):
+        self.assertTrue(clis.dos_kits([os.path.join(RAIZ, "kits")])["acp-relay"]["conduzido"])
+        self.assertFalse(clis.validar("x", {"adaptador": "acp", "comando": ["x"]})["conduzido"])
+
+    def test_teto_do_manifesto(self):
+        self.assertEqual(clis.dos_kits([os.path.join(RAIZ, "kits")])["acp-relay"]["teto_s"], 8 * 3600)
+        base = {"adaptador": "acp", "comando": ["x"], "conduzido": True}
+        self.assertEqual(clis.validar("x", {**base, "teto_s": 60})["teto_s"], 600)
+        self.assertIsNone(clis.validar("x", {**base, "teto_s": "1h"})["teto_s"])
+
+    def test_o_passo_do_relay_ganha_o_teto_no_contencor(self):
+        from vvbuilder_worker import sandbox
+        with mock.patch.object(clis, "conduzido", side_effect=lambda a: a == "acp-relay"):
+            teto = lambda t: clis.teto_do_passo(t, sandbox.STEP_TIMEOUT_S)
+            self.assertEqual(teto({"job": {"agent": "acp-relay"}}), 8 * 3600 + 600)
+            self.assertEqual(teto({"job": {"agent": "claude-code"}, "reviewer": {"agent": "acp-relay"}}), 8 * 3600 + 600)
+            self.assertEqual(teto({"job": {"agent": "claude-code"}}), sandbox.STEP_TIMEOUT_S)
+
+    def test_a_execucao_do_relay_nao_tem_o_tempo_de_parede(self):
+        from vvbuilder_worker import agents
+        prazos = []
+
+        def tentativa(agent_id, prompt, repo, mcp, log, timeout, *a, **kw):
+            prazos.append(timeout)
+            return 0, "ok", "", None
+
+        for agente in ("acp-relay", "claude-code"):
+            with mock.patch.object(clis, "conduzido", side_effect=lambda a: a == "acp-relay"), \
+                 mock.patch.object(agents, "_attempt", side_effect=tentativa), \
+                 mock.patch.object(agents, "tomar_retomada", return_value=None):
+                try:
+                    agents._executar(agente, "p", "/tmp", None, lambda _l: None, timeout=1500, continuar=False)
+                except Exception:
+                    pass
+        self.assertGreater(prazos[0], 8 * 3600 - 60)
+        self.assertLessEqual(prazos[1], 1500)
+
+    def test_o_orquestrador_sabe_do_teto_pela_capability(self):
+        from vvbuilder_worker import agents
+        with mock.patch.object(clis, "conduzido", return_value=True), mock.patch("shutil.which", return_value=None):
+            cap = agents.Agent("acp-relay", "Relay", "acp-relay", (), (), True).capability()
+        self.assertEqual((cap["conduzido"], cap["teto_s"]), (True, clis.teto_conduzido("acp-relay")))
 
 
 class Manifesto(unittest.TestCase):

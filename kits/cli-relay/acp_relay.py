@@ -9,7 +9,9 @@ sobe este programa ao lado do passo e fala JSON-RPC pela entrada e saída padrã
 Só biblioteca padrão. O hub fica em RELAY_URL (CHATGPT_RELAY_URL, o nome antigo, ainda vale; a forma "direto" do
 kit põe o endereço e libera o host no portão).
 Sem o chat responder, o relay manda um "pensamento" a cada BATIMENTO_S para o worker não dar a CLI como travada
-(agente_parado.py), e o passo continua sujeito ao tempo de parede da esteira (com retomada por session/load).
+(agente_parado.py). O prazo do passo é a atividade do chat, não o relógio: o kit marca a CLI como "conduzido", e o worker
+troca o tempo de parede pelo teto dela ("teto_s" no kit.json, 8 h). Cada ação do chat renova o prazo; o chat parado por
+RELAY_OCIOSO_S (padrão 2 h, 0 desliga) encerra o passo, e a tarefa sai da fila do hub.
 """
 
 import json
@@ -35,6 +37,8 @@ RODAR_MAX_S = 600
 CHAMADA_MCP_S = 180
 CHAMADA_MCP_MAX_S = 1800
 PARTIDA_MCP_S = 60
+# O chat sem pedir nada por tanto tempo (desde a publicação ou a última ação) encerra o passo. Uma ação rodando não conta.
+OCIOSO_S = 2 * 3600
 # Enquanto uma ação roda, o relay avisa o worker de tempos em tempos (o log mostra, e o agente_parado não a dá por presa).
 AINDA_RODANDO_S = 60
 
@@ -60,6 +64,23 @@ def prazo_mcp() -> int:
         return min(max(int(valor or CHAMADA_MCP_S), 5), CHAMADA_MCP_MAX_S)
     except ValueError:
         return CHAMADA_MCP_S
+
+
+def prazo_ocioso() -> int:
+    """RELAY_OCIOSO_S em segundos; 0 desliga (o passo fica só com o teto do worker)."""
+    try:
+        valor = int(os.environ.get("RELAY_OCIOSO_S") or OCIOSO_S)
+        return 0 if valor <= 0 else valor
+    except ValueError:
+        return OCIOSO_S
+
+
+def encerrar(tarefa, motivo):
+    """Tira a tarefa da fila do hub (o passo acabou sem entregar); falhar aqui não muda nada no passo."""
+    try:
+        _http("POST", f"/relay/tarefas/{tarefa}/encerrar", {"motivo": motivo}, timeout=10)
+    except (urllib.error.URLError, OSError, ValueError):
+        pass
 
 
 def enviar(msg):
@@ -305,8 +326,15 @@ def turno(sessao, raiz, prompt):
     tarefa = _http("POST", "/relay/tarefas", {"id": sessao, "prompt": prompt, "repo": os.path.basename(raiz),
                                               "mcps": list(SERVIDORES)})["id"]
     texto(sessao, f"Passo publicado no hub como tarefa {tarefa}. Esperando o chat pegar.\n", "agent_thought_chunk")
-    ultimo = time.monotonic()
+    ultimo = atividade = time.monotonic()
+    ocioso = prazo_ocioso()
     while not cancelado.is_set():
+        if ocioso and time.monotonic() - atividade >= ocioso:
+            quanto = f"{ocioso // 60} min" if ocioso >= 120 else f"{ocioso} s"
+            encerrar(tarefa, f"o chat ficou {quanto} sem agir")
+            texto(sessao, f"O chat ficou {quanto} sem agir no passo (RELAY_OCIOSO_S); o passo foi encerrado e pode ser "
+                  "retomado na esteira.")
+            return "refusal"
         try:
             acao = _http("GET", f"/relay/tarefas/{tarefa}/acao?espera={ESPERA_S}", timeout=ESPERA_S + 30)
         except urllib.error.HTTPError as e:
@@ -326,7 +354,7 @@ def turno(sessao, raiz, prompt):
                 texto(sessao, "ainda esperando o chat\n", "agent_thought_chunk")
                 ultimo = time.monotonic()
             continue
-        ultimo = time.monotonic()
+        ultimo = atividade = time.monotonic()
         if acao.get("tipo") == "entregar":
             resumo = str((acao.get("args") or {}).get("resumo") or "")
             _http("POST", f"/relay/tarefas/{tarefa}/resultado", {"acao": acao["id"], "ok": True, "saida": "entregue"})
@@ -347,6 +375,9 @@ def turno(sessao, raiz, prompt):
             _http("POST", f"/relay/tarefas/{tarefa}/resultado", {"acao": acao["id"], "ok": ok, "saida": saida})
         except (urllib.error.URLError, OSError) as e:
             texto(sessao, f"não consegui devolver o resultado ao hub ({e})\n", "agent_thought_chunk")
+        # O prazo conta a partir do fim da ação: o tempo que ela rodou não é o chat parado.
+        ultimo = atividade = time.monotonic()
+    encerrar(tarefa, "o passo foi cancelado na esteira")
     return "cancelled"
 
 

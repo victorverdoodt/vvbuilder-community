@@ -18,6 +18,8 @@
       "chaves": [],
       "credenciais": [],
       "sem_credencial": true,
+      "conduzido": true,
+      "teto_s": 28800,
       "autenticacao": [
         {
           "id": "hub",

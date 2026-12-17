@@ -55,6 +55,8 @@ class Agent:
         cap = {"id": self.id, "label": self.label, "adaptador": clis.adaptador(self.id), "installed": bool(path), "configured": bool(key or login or self.sem_credencial), "version": version, "note": note,
                "keys": [k for k in self.keys if os.environ.get(k) and not login_cli.ligado(self.id)], "login": bool(login),
                **login_cli.capacidade(self.id)}
+        if clis.conduzido(self.id):  # o orquestrador espera o passo pelo teto da CLI conduzida (grafo_despacho.teto_conduzido)
+            cap.update(conduzido=True, teto_s=clis.teto_conduzido(self.id))
         if clis.adaptador(self.id) == "opencode" and path and (models := modelos_cli.opencode_models()):
             cap["models"] = models
         return cap
@@ -285,6 +287,10 @@ def _executar(agent_id: str, prompt: str, repo_dir: str, mcp: dict | None, log: 
         # Também na sessão retomada: o servidor pode não existir quando ela começou (o Fixer continua o Coder de antes do
         # oráculo, no DW3, e nunca soube dele).
         prompt, completo = mcps.com_notas(prompt, completo, extras, externos)
+    if clis.conduzido(agent_id):
+        # A CLI conduzida (o relay) trabalha no ritmo da conversa: em vez do tempo de parede do passo, o teto dela; o
+        # relay para sozinho quando o chat fica parado (RELAY_OCIOSO_S), e o agente_parado ainda pega o relay mudo.
+        timeout = max(timeout, clis.teto_conduzido(agent_id))
     deadline = time.monotonic() + timeout
     attempt = 0
     continuacoes = 0
