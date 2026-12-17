@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import re
 import secrets
 import time
@@ -100,6 +101,8 @@ ABERTAS = ("esperando", "em_andamento")
 INICIO_DO_PEDIDO = 240
 CONTINUACAO = "\n\n--- continuação ---\n"
 SAIDA_MAX = 400_000
+# O JSON do passo (critique, analyze) no fim do resumo do entregar: a mesma marca do kit (acp_relay.MARCA_RESULTADO) e do worker.
+MARCA_RESULTADO = "[resultado do relay]"
 ID = re.compile(r"^[\w-]{1,80}$")
 
 
@@ -345,18 +348,25 @@ def conferir(t: dict, tipo: str, args: dict) -> None:
     if tipo not in permitidas:
         raise Erro(403, f"o papel {papel} desta etapa não pode pedir {tipo}; os tipos permitidos: {', '.join(permitidas) or 'nenhum'}",
                    "RELAY_PAPEL", permitidas=permitidas)
-    if tipo == "mcp_chamar":
-        # O kit chama o nome em args.ferramenta (acp_relay.executar); "nome" vale também.
+    if tipo in ("mcp_chamar", "mcp_esquema"):
+        # O kit lê o nome em args.ferramenta (acp_relay.executar); "nome" vale também. O esquema de uma ferramenta fora
+        # da regra também não sai: a lista do mcp_listar já não a mostra.
         nome = str(args.get("ferramenta") or args.get("nome") or "")
         if not relay_regras.ferramenta_permitida(nome, t.get("ferramentas")):
             raise Erro(403, f"a ferramenta {nome or '(sem nome)'} está fora das regras deste passo ({papel})", "RELAY_PAPEL",
                        permitidas=permitidas, ferramentas_do_passo=relay_regras.acoes(t.get("etapa"), t.get("ferramentas"))["ferramentas_do_passo"])
 
 
-def _pedir(tarefa_id: str, tipo: str, args: dict) -> str:
+def _pedir(tarefa_id: str, token: str, tipo: str, args: dict, fecha: str | None = None) -> str:
+    """Põe a ação na fila numa instrução só, que confere de novo o token e o em_andamento (com `fecha`, já muda o estado):
+    duas chamadas ao mesmo tempo, ou uma ação que corre com o entregar, não passam as duas. Quem perde leva 403 RELAY_TOKEN."""
     aid = uuid.uuid4().hex[:12]
-    db.q("INSERT INTO relay_acoes (id, tarefa_id, tipo, args) VALUES (%s, %s, %s, %s)", aid, tarefa_id, tipo, db.j(args))
-    db.q("UPDATE relay_tarefas SET acoes = acoes + 1, ultima = now() WHERE id = %s", tarefa_id)
+    r = db.one("""WITH t AS (UPDATE relay_tarefas SET acoes = acoes + 1, ultima = now(), estado = coalesce(%s, estado)
+                             WHERE id = %s AND token_sha = %s AND estado = 'em_andamento' RETURNING id)
+                  INSERT INTO relay_acoes (id, tarefa_id, tipo, args) SELECT %s, id, %s, %s FROM t RETURNING id""",
+               fecha, tarefa_id, _sha(str(token)), aid, tipo, db.j(args))
+    if r is None:
+        raise Erro(403, TOKEN_INVALIDO, "RELAY_TOKEN")
     return aid
 
 
@@ -381,7 +391,7 @@ async def _resultado_da(acao_id: str, espera: Any) -> dict:
 def _iniciar(token: str | None, tarefa_id: str | None, tipo: str, args: dict) -> tuple[str, str]:
     t = _da_etapa(token, tarefa_id)
     conferir(t, tipo, args)
-    return t["id"], _pedir(t["id"], tipo, args)
+    return t["id"], _pedir(t["id"], str(token), tipo, args)
 
 
 async def _com_resumo(r: dict, tarefa_id: str) -> dict:
@@ -423,10 +433,11 @@ async def aguardar(token: str | None, acao_id: str, espera: Any = None) -> dict:
 
 def _iniciar_entrega(token: str | None, tarefa_id: str | None, resumo: str, resultado: dict | None) -> tuple[str, str]:
     t = _da_etapa(token, tarefa_id)
-    # O resultado (critique, analyze): o objeto JSON do passo, que o kit passa ao worker no lugar do JSON do resumo.
-    aid = _pedir(t["id"], "entregar", {"resumo": resumo, **({"resultado": resultado} if resultado is not None else {})})
-    db.q("UPDATE relay_tarefas SET estado = 'entregue' WHERE id = %s", t["id"])
-    return t["id"], aid
+    # O resultado (critique, analyze): o objeto JSON do passo vai no fim do resumo, depois da marca que o worker procura
+    # primeiro (steps.last_json). Assim o kit de qualquer versão o passa: o 0.3.0 só conhece o resumo.
+    if resultado is not None:
+        resumo = f"{resumo}\n\n{MARCA_RESULTADO}\n{json.dumps(resultado, ensure_ascii=False)}"
+    return t["id"], _pedir(t["id"], str(token), "entregar", {"resumo": resumo}, fecha="entregue")
 
 
 async def entregar(token: str | None, tarefa_id: str | None, resumo: str, resultado: dict | None = None, espera: Any = None) -> dict:
@@ -441,8 +452,7 @@ async def entregar(token: str | None, tarefa_id: str | None, resumo: str, result
 
 def desistir(token: str | None, tarefa_id: str | None, motivo: str) -> dict:
     t = _da_etapa(token, tarefa_id)
-    _pedir(t["id"], "desistir", {"motivo": motivo})
-    db.q("UPDATE relay_tarefas SET estado = 'desistiu' WHERE id = %s", t["id"])
+    _pedir(t["id"], str(token), "desistir", {"motivo": motivo}, fecha="desistiu")
     return {"ok": True}
 
 

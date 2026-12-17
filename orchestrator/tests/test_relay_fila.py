@@ -177,12 +177,26 @@ class TokenEPapel(unittest.TestCase):
         # O nome em "nome" vale também; a permitida entra na fila.
         with mock.patch.object(fila.db, "one", return_value=t), mock.patch.object(fila.db, "q"), self.assertRaises(fila.Erro):
             asyncio.run(fila.acao("tk", None, "mcp_chamar", {"servidor": "vvpost", "nome": "execute_flow"}))
-        respostas = [t, {"ok": True, "saida": "x", "tipo": "mcp_chamar", "ferramentas": t["ferramentas"]}, {**t, "criada": 0}]
-        with mock.patch.object(fila.db, "one", side_effect=lambda *a: respostas.pop(0)), mock.patch.object(fila.db, "q") as q:
+        respostas = [t, {"id": "a1"}, {"ok": True, "saida": "x", "tipo": "mcp_chamar", "ferramentas": t["ferramentas"]}, {**t, "criada": 0}]
+        with mock.patch.object(fila.db, "one", side_effect=lambda *a: respostas.pop(0)) as one, mock.patch.object(fila.db, "q"):
             r = asyncio.run(fila.acao("tk", None, "mcp_chamar", {"servidor": "vvpost", "ferramenta": "get_source"}, 1))
         self.assertTrue(r["pronta"])
         self.assertIn("**Operador:** relay · Coder · **Etapa:** plan · **Job:** #7 (api)", r["resumo_md"])
-        self.assertIn("INSERT INTO relay_acoes", q.call_args_list[0].args[0])
+        self.assertIn("INSERT INTO relay_acoes", one.call_args_list[1].args[0])
+
+    def test_mcp_esquema_fora_da_regra(self):
+        t = {**ANDAMENTO, "etapa": "code", "ferramentas": {"permitir": ["leitura"], "bloquear": []}}
+        with mock.patch.object(fila.db, "one", return_value=t), mock.patch.object(fila.db, "q"), self.assertRaises(fila.Erro) as e:
+            asyncio.run(fila.acao("tk", None, "mcp_esquema", {"servidor": "vvpost", "ferramenta": "execute_flow"}))
+        self.assertEqual(e.exception.corpo()["codigo"], "RELAY_PAPEL")
+
+    def test_quem_perde_a_corrida_com_o_entregar_leva_403(self):
+        # A instrução que põe na fila confere o token e o em_andamento de novo: sem linha, a tarefa já saiu dele.
+        with mock.patch.object(fila.db, "one", side_effect=[ANDAMENTO, None]), mock.patch.object(fila.db, "q"), self.assertRaises(fila.Erro) as e:
+            asyncio.run(fila.acao("tk", None, "ler", {"caminho": "x"}))
+        self.assertEqual((e.exception.status, e.exception.codigo), (403, "RELAY_TOKEN"))
+        with mock.patch.object(fila.db, "one", side_effect=[ANDAMENTO, None]), mock.patch.object(fila.db, "q"), self.assertRaises(fila.Erro):
+            fila.desistir("tk", None, "x")
 
     def test_mcp_listar_volta_filtrado(self):
         regra = {"permitir": ["leitura"], "bloquear": []}
@@ -193,11 +207,15 @@ class TokenEPapel(unittest.TestCase):
         self.assertNotIn("execute_flow", r["saida"])
 
     def test_entregar_leva_o_resultado_ao_kit(self):
-        respostas = [ANDAMENTO, {"ok": True, "saida": "entregue", "tipo": "entregar", "ferramentas": None}, None]
-        with mock.patch.object(fila.db, "one", side_effect=lambda *a: respostas.pop(0)), mock.patch.object(fila.db, "q") as q, \
+        respostas = [ANDAMENTO, {"id": "a1"}, {"ok": True, "saida": "entregue", "tipo": "entregar", "ferramentas": None}, None]
+        with mock.patch.object(fila.db, "one", side_effect=lambda *a: respostas.pop(0)) as one, mock.patch.object(fila.db, "q"), \
              mock.patch.object(fila.db, "j", side_effect=lambda v: v):
             asyncio.run(fila.entregar("tk", None, "Aprovado.", {"veredito": "aprovar", "achados": []}, 1))
-        self.assertEqual(q.call_args_list[0].args[4], {"resumo": "Aprovado.", "resultado": {"veredito": "aprovar", "achados": []}})
+        sql, fecha, *_, args = one.call_args_list[1].args
+        self.assertIn("estado = 'em_andamento'", sql)
+        self.assertEqual(fecha, "entregue")
+        # O JSON do passo vai no fim do resumo, depois da marca: o kit 0.3.0 (que só conhece o resumo) também o passa.
+        self.assertEqual(args, {"resumo": 'Aprovado.\n\n[resultado do relay]\n{"veredito": "aprovar", "achados": []}'})
         with self.assertRaises(fila.Erro) as e:
             asyncio.run(fila.entregar("tk", None, "x", ["não é objeto"]))
         self.assertEqual(e.exception.status, 400)

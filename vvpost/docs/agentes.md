@@ -229,8 +229,10 @@ funções puras, e `relay_fila.py`):
   (depois de entregar, o token ainda lê o andamento da própria entrega). Tipo fora de `acoes.relay`, ou `mcp_chamar`
   com `args.ferramenta` (ou `args.nome`) fora da regra: 403 `{erro, codigo: "RELAY_PAPEL", permitidas}`. O resultado
   de `mcp_listar` volta sem as ferramentas fora da regra.
-- No critique e no analyze, o JSON do passo vai em `resultado` no `entregar`: o kit o põe no fim da resposta depois de
-  `[resultado do relay]`, e o worker o usa no lugar de procurar o JSON no resumo. O Revisor pelo relay recebe o MCP do
+- No critique e no analyze, o JSON do passo vai em `resultado` no `entregar`: o orquestrador o põe no fim do resumo
+  depois de `[resultado do relay]` (assim o kit de qualquer versão o passa), e o worker o usa no lugar de procurar o JSON
+  no resumo. A ação e o entregar entram na fila numa instrução só, que confere o token de novo: de duas chamadas ao mesmo
+  tempo, só uma passa. O `mcp_esquema` segue a mesma regra do `mcp_chamar`. O Revisor pelo relay recebe o MCP do
   VVPost no perfil de leitura do critique, com as regras do passo.
 - **O resumo da execução** (`orchestrator/app/relay_resumo.py`): as respostas de `acoes`, `GET /api/relay/acoes/{id}`
   (com a ação atual, ⏳ enquanto não volta), `entregar` e `GET /api/relay/etapa` trazem `resumo_md`, um bloco em

@@ -18,7 +18,8 @@ troca o tempo de parede pelo teto dela ("teto_s" no kit.json, 8 h). Cada ação 
 RELAY_OCIOSO_S (padrão 2 h, 0 desliga) encerra o passo, e a tarefa sai da fila (encerrar).
 
 O entregar do chat pode trazer `resultado` (o JSON do passo do Revisor e da análise): ele vai no fim da resposta depois de
-MARCA_RESULTADO, e o worker o usa no lugar de procurar o JSON no resumo.
+MARCA_RESULTADO, e o worker o usa no lugar de procurar o JSON no resumo. O orquestrador de agora já o põe no resumo, com
+a marca, e não manda `resultado`; o campo fica para um orquestrador mais antigo.
 """
 
 import json

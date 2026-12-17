@@ -155,7 +155,7 @@ class Rotas(unittest.TestCase):
         t = {"id": "s1", "job_id": 7, "repo": "api", "passo": "code", "estado": "em_andamento", "etapa": "code", "ferramentas": None,
              "criada": 0, "na_etapa_s": 30, "resumo_modelo": None}
         acoes = [{"tipo": "ler", "args": {"caminho": "calc.py"}, "estado": "fila", "ok": None, "segundos": 0}]
-        with mock.patch.object(relay_fila.db, "one", side_effect=lambda sql, *a: t if sql.startswith("SELECT") else None), \
+        with mock.patch.object(relay_fila.db, "one", side_effect=lambda sql, *a: t if sql.startswith("SELECT") else {"id": "a1"} if sql.lstrip().startswith("WITH") else None), \
              mock.patch.object(relay_fila.db, "q", return_value=acoes), mock.patch.object(relay_fila.db, "j", side_effect=lambda v: v):
             respostas = [self.c.post("/api/relay/acoes", json={"token": "tk", "tipo": "ler", "args": {"caminho": "calc.py"}, "espera": 0}),
                          self.c.get("/api/relay/etapa", params={"token": "tk"}),
