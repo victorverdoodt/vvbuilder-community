@@ -1,0 +1,7 @@
+openbackend 1 Resultado
+
+schema required=["acao"] title=Resultado type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"f3f32cb1599069c6"}
+  properties
+    acao maxLength=80 title=Acao type=string
+    ok default=false title=Ok type=boolean
+    saida default="" title=Saida

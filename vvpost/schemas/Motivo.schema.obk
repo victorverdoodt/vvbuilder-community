@@ -1,0 +1,6 @@
+openbackend 1 Motivo
+
+schema title=Motivo type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"790badc2f471e8f4"}
+  properties
+    motivo default="" maxLength=4000 title=Motivo type=string
+    tarefa_id anyOf=[{"maxLength":80,"type":"string"},{"type":"null"}] title="Tarefa Id"

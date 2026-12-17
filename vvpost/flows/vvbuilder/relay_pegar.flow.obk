@@ -1,0 +1,11 @@
+openbackend 1 relay_pegar
+
+flow vvbuilder.relay_pegar "Relay Pegar" extends=vvbuilder order=271
+  node request "Request" type=request
+    request method=POST url=/api/relay/pegar body={"tarefa_id":"string"}
+      bodySchema: any json{"anyOf":[{"$ref":"schema:Pegar"},{"type":"null"}],"title":"Body"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/relay/pegar" hash=94754d15e992076f operationId=relay_pegar

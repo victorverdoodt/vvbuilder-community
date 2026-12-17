@@ -1,0 +1,7 @@
+openbackend 1 relay_tarefas
+
+flow vvbuilder.relay_tarefas "Relay Tarefas" extends=vvbuilder order=273
+  node request "Request" type=request request={"method":"GET","url":"/api/relay/tarefas"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  source operation="GET /api/relay/tarefas" hash=192529df7229cc3b operationId=relay_tarefas

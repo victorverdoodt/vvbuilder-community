@@ -1,0 +1,12 @@
+openbackend 1 relay_proxima
+
+flow vvbuilder.relay_proxima "Relay Proxima" extends=vvbuilder order=272
+  node request "Request" type=request
+    request method=GET url=/api/relay/proxima
+      param "espera"
+      param "exceto"
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="GET /api/relay/proxima" hash=a5bc2f8f560b1c60 operationId=relay_proxima

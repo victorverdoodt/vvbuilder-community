@@ -1,0 +1,11 @@
+openbackend 1 worker_publicar
+
+flow vvbuilder.worker_publicar "Worker Publicar" extends=vvbuilder order=274
+  node request "Request" type=request
+    request method=POST url=/api/worker/relay/{job_id}/tarefas body={"id":"string","mcps":["string"],"passo":"string","prompt":"","repo":""}
+      bodySchema: Publicar
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/worker/relay/{job_id}/tarefas" hash=989f5ac35d70366b operationId=worker_publicar
