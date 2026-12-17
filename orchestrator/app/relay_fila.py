@@ -16,17 +16,27 @@ continua a tarefa: depois de entregue, desistiu ou encerrada, o pedido novo vem 
 Uma ação (relay_acoes) é o que o chat pede ao repositório: fila (o chat pediu) -> rodando (o kit pegou) -> pronta (o kit
 devolveu o resultado) -> entregue (o chat leu; ler de novo dá 404). Os tipos passam direto ao kit (TIPOS, mais
 "entregar" e "desistir", que têm as rotas deles). Toda espera do servidor fica em ESPERA_MAX_S: quem chama repete.
+
+O token da etapa (Relay v2): pegar devolve um token novo (secrets.token_urlsafe; o banco guarda só o sha256) e o papel da
+etapa (relay_regras.py), e toda ação do chat numa tarefa em andamento (acoes, aguardar, entregar, desistir) vem com ele.
+O token identifica a tarefa: sem ele, ou com o de uma tarefa que já foi entregue, desistiu, foi encerrada ou foi pega de
+novo por outro chat, a resposta é 403 RELAY_TOKEN. O papel é imposto aqui, no servidor: o tipo de ação fora dos da etapa
+(o Planner não escreve) e a ferramenta de MCP fora das regras do passo (esteira.yaml, desenvolver.ferramentas, que o
+orquestrador gravou no payload do passo) dão 403 RELAY_PAPEL, e a lista do mcp_listar volta sem as ferramentas que a
+regra tira. A regra e a etapa ficam na tarefa desde o pegar (o payload do passo não muda enquanto ele roda).
 """
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import re
+import secrets
 import time
 import uuid
 from typing import Any, Callable
 
-from . import db
+from . import db, relay_regras
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS relay_tarefas (
@@ -55,6 +65,11 @@ CREATE TABLE IF NOT EXISTS relay_acoes (
   criada timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS relay_acoes_tarefa ON relay_acoes (tarefa_id, estado, seq);
+-- Relay v2: o sha256 do token da etapa (o token só sai no pegar), a etapa e a regra de ferramentas do passo.
+ALTER TABLE relay_tarefas ADD COLUMN IF NOT EXISTS token_sha text;
+ALTER TABLE relay_tarefas ADD COLUMN IF NOT EXISTS etapa text;
+ALTER TABLE relay_tarefas ADD COLUMN IF NOT EXISTS ferramentas jsonb;
+CREATE UNIQUE INDEX IF NOT EXISTS relay_tarefas_token ON relay_tarefas (token_sha);
 """
 
 # A espera mais longa de um pedido (o kit, o chat e a próxima tarefa repetem a chamada): um pedido não segura o
@@ -79,11 +94,24 @@ ID = re.compile(r"^[\w-]{1,80}$")
 
 
 class Erro(Exception):
-    """Um pedido que não pode ser atendido: vira {"erro": msg} com o status (relay_api.py)."""
+    """Um pedido que não pode ser atendido: vira {"erro": msg} com o status (relay_api.py), e o código e o que mais vier
+    (RELAY_TOKEN, RELAY_PAPEL com as permitidas)."""
 
-    def __init__(self, status: int, msg: str):
+    def __init__(self, status: int, msg: str, codigo: str | None = None, **extra: Any):
         super().__init__(msg)
-        self.status, self.msg = status, msg
+        self.status, self.msg, self.codigo, self.extra = status, msg, codigo, extra
+
+    def corpo(self) -> dict:
+        return {"erro": self.msg, **({"codigo": self.codigo} if self.codigo else {}), **self.extra}
+
+
+SEM_TOKEN = "falta o token da etapa: pegue a tarefa (pegar) e mande o token que ela devolve em cada ação"
+TOKEN_INVALIDO = ("token da etapa inválido: ele não existe, ou a tarefa já foi entregue, desistiu, foi encerrada ou foi pega "
+                  "de novo; pegue a tarefa outra vez para receber um token novo")
+
+
+def _sha(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
 
 
 def init() -> None:
@@ -148,8 +176,9 @@ def publicar(job_id: int, tarefa_id: str | None, prompt: str, repo: str, mcps: l
     # anterior deixou sem resposta não rodam mais: quem esperava por elas recebe a falha.
     db.q("""UPDATE relay_acoes SET estado = 'pronta', ok = false, saida = 'o passo recomeçou antes de a ação rodar'
             WHERE tarefa_id = %s AND estado IN ('fila', 'rodando')""", tid)
+    # O token do turno anterior não vale no novo: quem pegar a continuação recebe outro.
     db.q("""UPDATE relay_tarefas SET prompt = prompt || %s, estado = 'esperando', passo = coalesce(%s, passo),
-              repo = coalesce(nullif(%s, ''), repo), mcps = %s, motivo = NULL, criada = now(), ultima = now() WHERE id = %s""",
+              repo = coalesce(nullif(%s, ''), repo), mcps = %s, motivo = NULL, token_sha = NULL, criada = now(), ultima = now() WHERE id = %s""",
          CONTINUACAO + prompt, passo, repo, db.j(mcps), tid)
     return {"id": tid}
 
@@ -218,9 +247,29 @@ def tarefas() -> dict:
 PEGAR = "RETURNING id, repo, job_id, passo, prompt, mcps"
 
 
+def regra_do_passo(job_id: int, passo: str | None) -> tuple[str | None, dict | None]:
+    """A etapa (relay_regras.etapa) e a regra de ferramentas do passo, do payload que o orquestrador gravou: a do passo,
+    ou, no Revisor em paralelo com os gates, a do pedido dele (payload.revisor). Sem passo: sem etapa nem regra."""
+    if not passo:
+        return None, None
+    t = db.one("""SELECT step, payload->'ferramentas' AS ferramentas, payload->'revisor'->'ferramentas' AS do_revisor
+                  FROM tasks WHERE job_id = %s AND key = %s""", job_id, passo) or {}
+    regra = t.get("do_revisor") if t.get("step") == "gates" else t.get("ferramentas")
+    return relay_regras.etapa(passo, t.get("step")), regra if isinstance(regra, dict) else None
+
+
 def pegar(tarefa_id: str | None = None) -> dict:
-    """O chat assume um passo (em_andamento). Sem id, o mais antigo esperando; com id, também um em andamento (a
-    conferência agendada retoma o largado)."""
+    """O chat assume um passo (em_andamento) e recebe o token da etapa e o papel. Sem id, o mais antigo esperando; com id,
+    também um em andamento (a conferência agendada retoma o largado: o token antigo deixa de valer)."""
+    t = _assumir(tarefa_id)
+    etapa, regra = regra_do_passo(t["job_id"], t.get("passo"))
+    token = secrets.token_urlsafe(24)
+    db.q("UPDATE relay_tarefas SET token_sha = %s, etapa = %s, ferramentas = %s WHERE id = %s",
+         _sha(token), etapa, db.j(regra) if regra else None, t["id"])
+    return {**t, "token": token, **relay_regras.da_etapa(etapa, regra)}
+
+
+def _assumir(tarefa_id: str | None) -> dict:
     encerrar_mortas()
     if tarefa_id:
         t = db.one(f"UPDATE relay_tarefas SET estado = 'em_andamento', ultima = now() WHERE id = %s AND estado IN ('esperando', 'em_andamento') {PEGAR}",
@@ -238,17 +287,36 @@ def pegar(tarefa_id: str | None = None) -> dict:
     return t
 
 
-def _do_chat(tarefa_id: str | None) -> dict:
-    """A tarefa de uma ação do chat: a do id, ou, sem id, a em andamento mais recente. Fora de em_andamento: 409."""
-    if tarefa_id:
-        t = db.one("SELECT id, estado FROM relay_tarefas WHERE id = %s", tarefa_id)
-    else:
-        t = db.one("SELECT id, estado FROM relay_tarefas WHERE estado = 'em_andamento' ORDER BY ultima DESC LIMIT 1")
-    if t is None:
-        raise Erro(404, "Nenhuma tarefa em andamento." if not tarefa_id else f"Nenhuma tarefa {tarefa_id}.")
-    if t["estado"] != "em_andamento":
-        raise Erro(409, f"A tarefa {t['id']} está '{t['estado']}': pegue uma tarefa antes.")
+def _da_etapa(token: str | None, tarefa_id: str | None = None) -> dict:
+    """A tarefa do token, em andamento; o tarefa_id, quando vem, tem que ser o dela. Senão, 403 RELAY_TOKEN."""
+    if not token:
+        raise Erro(403, SEM_TOKEN, "RELAY_TOKEN")
+    t = db.one("SELECT id, job_id, repo, passo, estado, etapa, ferramentas FROM relay_tarefas WHERE token_sha = %s", _sha(str(token)))
+    if t is None or t["estado"] != "em_andamento" or (tarefa_id and tarefa_id != t["id"]):
+        raise Erro(403, TOKEN_INVALIDO, "RELAY_TOKEN")
     return t
+
+
+def etapa(token: str | None) -> dict:
+    """GET /api/relay/etapa: o que a etapa do token é (o gate do VVPost monta as instruções com isto)."""
+    t = _da_etapa(token)
+    return {"tarefa_id": t["id"], "job_id": t["job_id"], "repo": t["repo"], "passo": t["passo"],
+            **relay_regras.da_etapa(t.get("etapa"), t.get("ferramentas")), "estado": t["estado"]}
+
+
+def conferir(t: dict, tipo: str, args: dict) -> None:
+    """O papel no servidor: o tipo fora dos da etapa e a ferramenta de MCP fora da regra do passo dão 403 RELAY_PAPEL."""
+    permitidas = relay_regras.tipos_relay(t.get("etapa"), t.get("ferramentas"))
+    papel = relay_regras.papel(t.get("etapa"))
+    if tipo not in permitidas:
+        raise Erro(403, f"o papel {papel} desta etapa não pode pedir {tipo}; os tipos permitidos: {', '.join(permitidas) or 'nenhum'}",
+                   "RELAY_PAPEL", permitidas=permitidas)
+    if tipo == "mcp_chamar":
+        # O kit chama o nome em args.ferramenta (acp_relay.executar); "nome" vale também.
+        nome = str(args.get("ferramenta") or args.get("nome") or "")
+        if not relay_regras.ferramenta_permitida(nome, t.get("ferramentas")):
+            raise Erro(403, f"a ferramenta {nome or '(sem nome)'} está fora das regras deste passo ({papel})", "RELAY_PAPEL",
+                       permitidas=permitidas, ferramentas_do_passo=relay_regras.acoes(t.get("etapa"), t.get("ferramentas"))["ferramentas_do_passo"])
 
 
 def _pedir(tarefa_id: str, tipo: str, args: dict) -> str:
@@ -259,9 +327,16 @@ def _pedir(tarefa_id: str, tipo: str, args: dict) -> str:
 
 
 def _ler(acao_id: str) -> dict | None:
-    """O resultado pronto, uma vez só: quem lê marca entregue (de duas leituras ao mesmo tempo, só uma leva)."""
-    r = db.one("UPDATE relay_acoes SET estado = 'entregue' WHERE id = %s AND estado = 'pronta' RETURNING ok, saida", acao_id)
-    return None if r is None else {"acao_id": acao_id, "pronta": True, "ok": bool(r["ok"]), "saida": r["saida"] or ""}
+    """O resultado pronto, uma vez só: quem lê marca entregue (de duas leituras ao mesmo tempo, só uma leva). A lista do
+    mcp_listar volta sem as ferramentas que a regra do passo tira."""
+    r = db.one("""UPDATE relay_acoes a SET estado = 'entregue' FROM relay_tarefas t
+                  WHERE a.id = %s AND a.estado = 'pronta' AND t.id = a.tarefa_id RETURNING a.ok, a.saida, a.tipo, t.ferramentas""", acao_id)
+    if r is None:
+        return None
+    saida = r["saida"] or ""
+    if r.get("tipo") == "mcp_listar" and r["ok"]:
+        saida = relay_regras.filtrar_listagem(saida, r.get("ferramentas"))
+    return {"acao_id": acao_id, "pronta": True, "ok": bool(r["ok"]), "saida": saida}
 
 
 async def _resultado_da(acao_id: str, espera: Any) -> dict:
@@ -269,49 +344,64 @@ async def _resultado_da(acao_id: str, espera: Any) -> dict:
     return r if r is not None else {"acao_id": acao_id, "pronta": False}
 
 
-def _iniciar(tarefa_id: str | None, tipo: str, args: dict) -> str:
-    return _pedir(_do_chat(tarefa_id)["id"], tipo, args)
+def _iniciar(token: str | None, tarefa_id: str | None, tipo: str, args: dict) -> str:
+    t = _da_etapa(token, tarefa_id)
+    conferir(t, tipo, args)
+    return _pedir(t["id"], tipo, args)
 
 
-async def acao(tarefa_id: str | None, tipo: str, args: dict, espera: Any = None) -> dict:
-    """Uma ação do chat no repositório da tarefa: entra na fila do kit e espera o resultado até `espera` s; sem ele,
-    o chat chama aguardar (GET /api/relay/acoes/{acao_id})."""
+async def acao(token: str | None, tarefa_id: str | None, tipo: str, args: dict, espera: Any = None) -> dict:
+    """Uma ação do chat no repositório da tarefa do token: entra na fila do kit e espera o resultado até `espera` s; sem
+    ele, o chat chama aguardar (GET /api/relay/acoes/{acao_id})."""
     if tipo not in TIPOS:
         raise Erro(400, f"tipo de ação desconhecido: {tipo}; os tipos: {', '.join(sorted(TIPOS))}")
-    aid = await asyncio.to_thread(_iniciar, tarefa_id, tipo, args)
+    aid = await asyncio.to_thread(_iniciar, token, tarefa_id, tipo, args)
     return await _resultado_da(aid, espera)
 
 
-def _tocar(acao_id: str) -> bool:
-    a = db.one("SELECT tarefa_id FROM relay_acoes WHERE id = %s AND estado <> 'entregue'", acao_id)
+def _tocar(token: str | None, acao_id: str) -> bool:
+    """A ação é da tarefa do token? Com a tarefa já entregue (ou desistida), só o resultado do próprio entregar (ou
+    desistir) ainda se lê com o token: o chat confere que o kit recebeu."""
+    if not token:
+        raise Erro(403, SEM_TOKEN, "RELAY_TOKEN")
+    t = db.one("SELECT id, estado FROM relay_tarefas WHERE token_sha = %s", _sha(str(token)))
+    if t is None:
+        raise Erro(403, TOKEN_INVALIDO, "RELAY_TOKEN")
+    a = db.one("SELECT tipo FROM relay_acoes WHERE id = %s AND tarefa_id = %s AND estado <> 'entregue'", acao_id, t["id"])
+    if t["estado"] != "em_andamento" and not (a and a["tipo"] in ("entregar", "desistir")):
+        raise Erro(403, TOKEN_INVALIDO, "RELAY_TOKEN")
     if a is None:
         return False
-    db.q("UPDATE relay_tarefas SET ultima = now() WHERE id = %s", a["tarefa_id"])  # o chat esperando não está parado
+    db.q("UPDATE relay_tarefas SET ultima = now() WHERE id = %s", t["id"])  # o chat esperando não está parado
     return True
 
 
-async def aguardar(acao_id: str, espera: Any = None) -> dict:
-    if not await asyncio.to_thread(_tocar, acao_id):
+async def aguardar(token: str | None, acao_id: str, espera: Any = None) -> dict:
+    if not await asyncio.to_thread(_tocar, token, acao_id):
         raise Erro(404, "Essa ação não existe ou o resultado já foi entregue.")
     return await _resultado_da(acao_id, espera)
 
 
-def _iniciar_entrega(tarefa_id: str | None, resumo: str) -> str:
-    t = _do_chat(tarefa_id)
-    aid = _pedir(t["id"], "entregar", {"resumo": resumo})
+def _iniciar_entrega(token: str | None, tarefa_id: str | None, resumo: str, resultado: dict | None) -> str:
+    t = _da_etapa(token, tarefa_id)
+    # O resultado (critique, analyze): o objeto JSON do passo, que o kit passa ao worker no lugar do JSON do resumo.
+    aid = _pedir(t["id"], "entregar", {"resumo": resumo, **({"resultado": resultado} if resultado is not None else {})})
     db.q("UPDATE relay_tarefas SET estado = 'entregue' WHERE id = %s", t["id"])
     return aid
 
 
-async def entregar(tarefa_id: str | None, resumo: str, espera: Any = None) -> dict:
-    """Termina o passo: o resumo vira a resposta do agente na esteira. A tarefa sai de em_andamento na hora (a próxima
-    da fila já pode ser pega); o resultado diz se o kit recebeu."""
-    aid = await asyncio.to_thread(_iniciar_entrega, tarefa_id, resumo)
+async def entregar(token: str | None, tarefa_id: str | None, resumo: str, resultado: dict | None = None, espera: Any = None) -> dict:
+    """Termina o passo: o resumo vira a resposta do agente na esteira (e o resultado, quando vem, o JSON do passo). A
+    tarefa sai de em_andamento na hora (a próxima da fila já pode ser pega, e o token deixa de valer para ações); o
+    resultado diz se o kit recebeu."""
+    if resultado is not None and not isinstance(resultado, dict):
+        raise Erro(400, "resultado: um objeto JSON")
+    aid = await asyncio.to_thread(_iniciar_entrega, token, tarefa_id, resumo, resultado)
     return await _resultado_da(aid, espera)
 
 
-def desistir(tarefa_id: str | None, motivo: str) -> dict:
-    t = _do_chat(tarefa_id)
+def desistir(token: str | None, tarefa_id: str | None, motivo: str) -> dict:
+    t = _da_etapa(token, tarefa_id)
     _pedir(t["id"], "desistir", {"motivo": motivo})
     db.q("UPDATE relay_tarefas SET estado = 'desistiu' WHERE id = %s", t["id"])
     return {"ok": True}

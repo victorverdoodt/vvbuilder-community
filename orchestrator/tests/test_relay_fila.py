@@ -77,18 +77,26 @@ class Regras(unittest.TestCase):
 
     def test_tipo_desconhecido(self):
         with self.assertRaises(fila.Erro) as e:
-            asyncio.run(fila.acao(None, "apagar_tudo", {}))
+            asyncio.run(fila.acao("tk", None, "apagar_tudo", {}))
         self.assertEqual(e.exception.status, 400)
 
-    def test_acao_sem_tarefa_em_andamento(self):
-        with mock.patch.object(fila.db, "one", return_value={"id": "s1", "estado": "entregue"}):
-            with self.assertRaises(fila.Erro) as e:
-                asyncio.run(fila.acao("s1", "ler", {"caminho": "x"}))
-        self.assertEqual(e.exception.status, 409)
-        with mock.patch.object(fila.db, "one", return_value=None):
-            with self.assertRaises(fila.Erro) as e:
-                asyncio.run(fila.acao(None, "ler", {"caminho": "x"}))
-        self.assertEqual(e.exception.status, 404)
+    def test_acao_sem_token_ou_com_token_de_tarefa_fechada(self):
+        with self.assertRaises(fila.Erro) as e:
+            asyncio.run(fila.acao(None, None, "ler", {"caminho": "x"}))
+        self.assertEqual((e.exception.status, e.exception.codigo), (403, "RELAY_TOKEN"))
+        for linha in ({"id": "s1", "estado": "entregue"}, None):
+            with mock.patch.object(fila.db, "one", return_value=linha), self.assertRaises(fila.Erro) as e:
+                asyncio.run(fila.acao("tk", None, "ler", {"caminho": "x"}))
+            self.assertEqual(e.exception.corpo()["codigo"], "RELAY_TOKEN")
+        # O tarefa_id que vem tem que ser o do token.
+        with mock.patch.object(fila.db, "one", return_value={"id": "s1", "estado": "em_andamento"}), self.assertRaises(fila.Erro) as e:
+            asyncio.run(fila.acao("tk", "s2", "ler", {"caminho": "x"}))
+        self.assertEqual(e.exception.status, 403)
+        # O banco só vê o sha256 do token.
+        with mock.patch.object(fila.db, "one", return_value=None) as one, self.assertRaises(fila.Erro):
+            fila.etapa("segredo")
+        self.assertEqual(one.call_args.args[1], fila._sha("segredo"))
+        self.assertNotIn("segredo", str(one.call_args))
 
     def test_estado_conta_e_marca_o_largado(self):
         abertas = [{"id": "a", "estado": "esperando", "parado_s": 10.0, "rodando": False},
@@ -124,6 +132,100 @@ class Regras(unittest.TestCase):
         self.assertEqual(one.call_args.args[1], "s1")
 
 
+ANDAMENTO = {"id": "s1", "job_id": 7, "repo": "api", "passo": "plan", "estado": "em_andamento", "etapa": "plan", "ferramentas": None}
+
+
+class TokenEPapel(unittest.TestCase):
+    def test_pegar_devolve_token_papel_e_grava_so_o_sha(self):
+        tarefa = {"id": "s1", "repo": "api", "job_id": 7, "passo": "critique-1", "prompt": "Revise.", "mcps": ["vvpost"]}
+        passo = {"step": "critique", "ferramentas": {"permitir": ["leitura"], "bloquear": ["install_plugins"]}, "do_revisor": None}
+        with mock.patch.object(fila.db, "q") as q, mock.patch.object(fila.db, "one", side_effect=[tarefa, passo]), \
+             mock.patch.object(fila.db, "j", side_effect=lambda v: v):
+            r = fila.pegar("s1")
+        self.assertEqual((r["id"], r["papel"], r["formato_entrega"]), ("s1", "Revisor", {"resultado": "json"}))
+        self.assertGreaterEqual(len(r["token"]), 32)
+        self.assertNotIn("escrever", r["acoes"]["relay"])
+        self.assertEqual(r["acoes"]["ferramentas_do_passo"], {"permitir": ["leitura"], "bloquear": ["install_plugins"]})
+        self.assertIn("`resultado`", r["instrucoes_papel"])
+        sql, sha, etapa, regra, tid = q.call_args.args
+        self.assertIn("token_sha", sql)
+        self.assertEqual((sha, etapa, tid), (fila._sha(r["token"]), "critique", "s1"))
+        self.assertEqual(regra, passo["ferramentas"])
+
+    def test_o_revisor_em_paralelo_usa_a_regra_do_pedido_dele(self):
+        with mock.patch.object(fila.db, "one", return_value={"step": "gates", "ferramentas": None, "do_revisor": {"permitir": None, "bloquear": ["x"]}}):
+            self.assertEqual(fila.regra_do_passo(7, "gates-1"), ("critique", {"permitir": None, "bloquear": ["x"]}))
+        self.assertEqual(fila.regra_do_passo(7, None), (None, None))
+
+    def test_plan_recusa_escrever_no_servidor(self):
+        with mock.patch.object(fila.db, "one", return_value=ANDAMENTO), mock.patch.object(fila.db, "q") as q, self.assertRaises(fila.Erro) as e:
+            asyncio.run(fila.acao("tk", None, "escrever", {"caminho": "x", "conteudo": "y"}))
+        corpo = e.exception.corpo()
+        self.assertEqual((e.exception.status, corpo["codigo"]), (403, "RELAY_PAPEL"))
+        self.assertIn("ler", corpo["permitidas"])
+        self.assertNotIn("escrever", corpo["permitidas"])
+        q.assert_not_called()  # nada entrou na fila do kit
+
+    def test_mcp_chamar_fora_da_regra(self):
+        t = {**ANDAMENTO, "etapa": "code", "ferramentas": {"permitir": ["leitura"], "bloquear": ["get_brand"]}}
+        for nome in ("execute_flow", "get_brand"):
+            with mock.patch.object(fila.db, "one", return_value=t), mock.patch.object(fila.db, "q"), self.assertRaises(fila.Erro) as e:
+                asyncio.run(fila.acao("tk", None, "mcp_chamar", {"servidor": "vvpost", "ferramenta": nome}))
+            self.assertEqual(e.exception.corpo()["codigo"], "RELAY_PAPEL")
+            self.assertEqual(e.exception.corpo()["ferramentas_do_passo"], t["ferramentas"])
+        # O nome em "nome" vale também; a permitida entra na fila.
+        with mock.patch.object(fila.db, "one", return_value=t), mock.patch.object(fila.db, "q"), self.assertRaises(fila.Erro):
+            asyncio.run(fila.acao("tk", None, "mcp_chamar", {"servidor": "vvpost", "nome": "execute_flow"}))
+        respostas = [t, {"ok": True, "saida": "x", "tipo": "mcp_chamar", "ferramentas": t["ferramentas"]}]
+        with mock.patch.object(fila.db, "one", side_effect=lambda *a: respostas.pop(0)), mock.patch.object(fila.db, "q") as q:
+            r = asyncio.run(fila.acao("tk", None, "mcp_chamar", {"servidor": "vvpost", "ferramenta": "get_source"}, 1))
+        self.assertTrue(r["pronta"])
+        self.assertIn("INSERT INTO relay_acoes", q.call_args_list[0].args[0])
+
+    def test_mcp_listar_volta_filtrado(self):
+        regra = {"permitir": ["leitura"], "bloquear": []}
+        with mock.patch.object(fila.db, "one", return_value={"ok": True, "saida": "## vvpost\n- get_source: lê\n- execute_flow: roda",
+                                                            "tipo": "mcp_listar", "ferramentas": regra}):
+            r = fila._ler("a1")
+        self.assertIn("get_source", r["saida"])
+        self.assertNotIn("execute_flow", r["saida"])
+
+    def test_entregar_leva_o_resultado_ao_kit(self):
+        respostas = [ANDAMENTO, {"ok": True, "saida": "entregue", "tipo": "entregar", "ferramentas": None}]
+        with mock.patch.object(fila.db, "one", side_effect=lambda *a: respostas.pop(0)), mock.patch.object(fila.db, "q") as q, \
+             mock.patch.object(fila.db, "j", side_effect=lambda v: v):
+            asyncio.run(fila.entregar("tk", None, "Aprovado.", {"veredito": "aprovar", "achados": []}, 1))
+        self.assertEqual(q.call_args_list[0].args[4], {"resumo": "Aprovado.", "resultado": {"veredito": "aprovar", "achados": []}})
+        with self.assertRaises(fila.Erro) as e:
+            asyncio.run(fila.entregar("tk", None, "x", ["não é objeto"]))
+        self.assertEqual(e.exception.status, 400)
+
+    def test_aguardar_depois_de_entregar_so_o_proprio_entregar(self):
+        entregue = {"id": "s1", "estado": "entregue"}
+        with mock.patch.object(fila.db, "one", side_effect=[entregue, {"tipo": "entregar"}]), mock.patch.object(fila.db, "q"):
+            self.assertTrue(fila._tocar("tk", "a1"))
+        with mock.patch.object(fila.db, "one", side_effect=[entregue, {"tipo": "ler"}]), self.assertRaises(fila.Erro) as e:
+            fila._tocar("tk", "a2")
+        self.assertEqual(e.exception.codigo, "RELAY_TOKEN")
+        with self.assertRaises(fila.Erro) as e:
+            fila._tocar(None, "a1")
+        self.assertEqual(e.exception.status, 403)
+
+    def test_etapa_do_token(self):
+        with mock.patch.object(fila.db, "one", return_value=ANDAMENTO):
+            e = fila.etapa("tk")
+        self.assertEqual((e["tarefa_id"], e["job_id"], e["repo"], e["passo"], e["papel"], e["estado"]),
+                         ("s1", 7, "api", "plan", "Planner", "em_andamento"))
+        for k in ("instrucoes_papel", "acoes", "formato_entrega"):
+            self.assertIn(k, e)
+
+    def test_continuacao_apaga_o_token(self):
+        existente = {"id": "s1", "job_id": 7, "estado": "entregue", "passo": "code"}
+        with mock.patch.object(fila.db, "q") as q, mock.patch.object(fila.db, "one", side_effect=[None, existente]):
+            fila.publicar(7, "s1", "Corrija.", "api", [], "fix-1")
+        self.assertIn("token_sha = NULL", q.call_args.args[0])
+
+
 @unittest.skipUnless(DB, "VVBUILDER_TEST_DB não definido")
 class NoBanco(unittest.TestCase):
     def setUp(self):
@@ -141,6 +243,8 @@ class NoBanco(unittest.TestCase):
             c.execute("CREATE SCHEMA public")
         db.init()
         fila.init()
+        from app import relay_modo
+        relay_modo.init()
         self.db = db
         db.q("INSERT INTO repos (name) VALUES ('api')")
         self.job = db.one("INSERT INTO jobs (repo, title, issue, agent, status) VALUES ('api', 'T', 'faça', 'acp-relay', 'running') RETURNING id")["id"]
@@ -163,33 +267,41 @@ class NoBanco(unittest.TestCase):
         t = fila.tarefas()["tarefas"][0]
         self.assertEqual((t["id"], t["job_id"], t["passo"], t["estado"], t["inicio_do_pedido"]), ("s1", self.job, "code", "esperando", "Implemente soma."))
         pega = fila.pegar()
-        self.assertEqual((pega["id"], pega["prompt"], pega["mcps"], pega["passo"]), ("s1", "Implemente soma.", ["vvpost"], "code"))
+        self.assertEqual((pega["id"], pega["prompt"], pega["mcps"], pega["passo"], pega["papel"]), ("s1", "Implemente soma.", ["vvpost"], "code", "Coder"))
+        tk = pega["token"]
+        self.assertEqual(fila.etapa(tk)["tarefa_id"], "s1")
         with self.assertRaises(fila.Erro):
             fila.pegar()  # nenhuma esperando
+        with self.assertRaises(fila.Erro) as e:
+            asyncio.run(fila.acao(None, None, "ler", {"caminho": "calc.py"}, 0))  # sem token
+        self.assertEqual(e.exception.codigo, "RELAY_TOKEN")
 
         async def os_dois():
-            return await asyncio.gather(fila.acao(None, "ler", {"caminho": "calc.py"}, 5), self.kit("s1", lambda a: "1\tdef soma"))
+            return await asyncio.gather(fila.acao(tk, None, "ler", {"caminho": "calc.py"}, 5), self.kit("s1", lambda a: "1\tdef soma"))
         r, acao = asyncio.run(os_dois())
         self.assertEqual((r["pronta"], r["ok"], r["saida"]), (True, True, "1\tdef soma"))
         self.assertEqual((acao["tipo"], acao["args"]), ("ler", {"caminho": "calc.py"}))
         with self.assertRaises(fila.Erro) as e:
-            asyncio.run(fila.aguardar(r["acao_id"], 0))  # já entregue
+            asyncio.run(fila.aguardar(tk, r["acao_id"], 0))  # já entregue
         self.assertEqual(e.exception.status, 404)
 
         # Sem o kit responder no prazo: a ação fica pendente e o chat aguarda depois.
-        r = asyncio.run(fila.acao("s1", "rodar", {"comando": "make"}, 0.1))
+        r = asyncio.run(fila.acao(tk, "s1", "rodar", {"comando": "make"}, 0.1))
         self.assertFalse(r["pronta"])
         self.assertTrue(fila.estado()["em_andamento"][0]["acao_rodando"])
 
         async def depois():
-            return await asyncio.gather(fila.aguardar(r["acao_id"], 5), self.kit("s1", lambda a: "ok"))
+            return await asyncio.gather(fila.aguardar(tk, r["acao_id"], 5), self.kit("s1", lambda a: "ok"))
         self.assertEqual(asyncio.run(depois())[0]["saida"], "ok")
 
         async def entrega():
-            return await asyncio.gather(fila.entregar(None, "feito", 5), self.kit("s1", lambda a: "entregue"))
+            return await asyncio.gather(fila.entregar(tk, None, "feito", None, 5), self.kit("s1", lambda a: "entregue"))
         r, acao = asyncio.run(entrega())
         self.assertTrue(r["pronta"])
         self.assertEqual(acao["args"], {"resumo": "feito"})
+        with self.assertRaises(fila.Erro) as e:
+            asyncio.run(fila.acao(tk, None, "ler", {"caminho": "calc.py"}, 0))  # depois de entregar
+        self.assertEqual(e.exception.codigo, "RELAY_TOKEN")
         self.assertEqual(fila.estado()["em_andamento"], [])
         self.assertEqual(asyncio.run(fila.proxima(0, exceto="s1")), {"vazia": True, "terminou": False})
 
@@ -198,9 +310,33 @@ class NoBanco(unittest.TestCase):
         self.db.q("INSERT INTO tasks (job_id, key, step, payload, status) VALUES (%s, 'fix-1', 'fix', '{}', 'running')", self.job)
         fila.publicar(self.job, "s1", "Corrija.", "api", [], "fix-1")
         self.assertEqual(asyncio.run(fila.proxima(0)), {"tarefa_id": "s1", "repo": "api"})
-        self.assertEqual(fila.pegar("s1")["prompt"], "Implemente soma.\n\n--- continuação ---\nCorrija.")
-        self.assertEqual(fila.desistir("s1", "impossível"), {"ok": True})
+        de_novo = fila.pegar("s1")
+        self.assertEqual(de_novo["prompt"], "Implemente soma.\n\n--- continuação ---\nCorrija.")
+        self.assertEqual(de_novo["papel"], "Fixer")
+        with self.assertRaises(fila.Erro):
+            fila.etapa(tk)  # o token do turno anterior não vale
+        self.assertEqual(fila.desistir(de_novo["token"], "s1", "impossível"), {"ok": True})
         self.assertEqual(asyncio.run(fila.proxima_acao(self.job, "s1", 1))["tipo"], "desistir")
+
+    def test_papel_e_regra_do_payload_do_passo(self):
+        self.db.q("""UPDATE tasks SET key = 'plan', step = 'plan', payload = %s WHERE job_id = %s""",
+                  self.db.j({"ferramentas": {"permitir": ["leitura"], "bloquear": []}}), self.job)
+        fila.publicar(self.job, "s1", "Planeje.", "api", ["vvpost"], "plan")
+        pega = fila.pegar("s1")
+        self.assertEqual(pega["papel"], "Planner")
+        with self.assertRaises(fila.Erro) as e:
+            asyncio.run(fila.acao(pega["token"], None, "escrever", {"caminho": "x", "conteudo": "y"}, 0))
+        self.assertEqual(e.exception.codigo, "RELAY_PAPEL")
+        with self.assertRaises(fila.Erro) as e:
+            asyncio.run(fila.acao(pega["token"], None, "mcp_chamar", {"servidor": "vvpost", "ferramenta": "execute_flow"}, 0))
+        self.assertEqual(e.exception.codigo, "RELAY_PAPEL")
+
+        async def listar():
+            return await asyncio.gather(fila.acao(pega["token"], None, "mcp_listar", {}, 5),
+                                        self.kit("s1", lambda a: "## vvpost\n- get_source: lê\n- execute_flow: roda"))
+        r, _ = asyncio.run(listar())
+        self.assertIn("get_source", r["saida"])
+        self.assertNotIn("execute_flow", r["saida"])
 
     def test_passo_que_acabou_nao_aparece(self):
         fila.publicar(self.job, "s1", "x", "api", [], "code")
@@ -213,10 +349,13 @@ class NoBanco(unittest.TestCase):
 
     def test_kit_encerra_e_quem_esperava_recebe_a_falha(self):
         fila.publicar(self.job, "s1", "x", "api", [], "code")
-        fila.pegar("s1")
-        r = asyncio.run(fila.acao("s1", "rodar", {"comando": "make"}, 0))
+        tk = fila.pegar("s1")["token"]
+        r = asyncio.run(fila.acao(tk, "s1", "rodar", {"comando": "make"}, 0))
         fila.encerrar(self.job, "s1", "o chat ficou 2 h sem agir")
-        r = asyncio.run(fila.aguardar(r["acao_id"], 1))
+        with self.assertRaises(fila.Erro) as e:
+            asyncio.run(fila.aguardar(tk, r["acao_id"], 1))  # a tarefa encerrada não aceita mais o token
+        self.assertEqual(e.exception.codigo, "RELAY_TOKEN")
+        r = self.db.one("SELECT ok, saida FROM relay_acoes WHERE id = %s", r["acao_id"])
         self.assertEqual((r["ok"], r["saida"]), (False, "o passo foi encerrado: o chat ficou 2 h sem agir"))
         self.assertEqual(fila.estado()["em_andamento"], [])
         # O kit de outro job não vê a tarefa; o mesmo id publicado por outro job é recusado.
@@ -230,8 +369,8 @@ class NoBanco(unittest.TestCase):
     def test_terminou_depois_de_15_min_sem_tarefa_nova(self):
         self.assertEqual(asyncio.run(fila.proxima(0)), {"vazia": True, "terminou": True})
         fila.publicar(self.job, "s1", "x", "api", [], "code")
-        fila.pegar("s1")
-        asyncio.run(fila.entregar("s1", "fim", 0))
+        tk = fila.pegar("s1")["token"]
+        asyncio.run(fila.entregar(tk, "s1", "fim", None, 0))
         self.assertFalse(asyncio.run(fila.proxima(0))["terminou"])
         self.db.q("UPDATE relay_tarefas SET criada = now() - interval '16 minutes'")
         self.assertTrue(asyncio.run(fila.proxima(0))["terminou"])

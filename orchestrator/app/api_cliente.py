@@ -349,6 +349,8 @@ class SettingsInput(BaseModel):
     alerta_worker_reinicios_max: int | None = Field(default=None, ge=0, le=5)
     # Conversas do painel respondendo ao mesmo tempo (no total e por máquina); vale no próximo turno, sem reiniciar.
     conversas_em_paralelo: int | None = Field(default=None, ge=1, le=CONVERSAS_TETO)
+    # Só o relay opera (relay_modo.py): auto, ligado ou desligado. Também pelo POST /api/relay/modo.
+    relay_modo: str | None = Field(default=None, pattern="^(auto|ligado|desligado)$")
 
 
 @router.get("/api/settings")

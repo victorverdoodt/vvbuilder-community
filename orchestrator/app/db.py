@@ -273,7 +273,9 @@ DEFAULT_SETTINGS = {"default_agent": "simulado", "max_fixes": 2, "require_approv
                     "alerta_worker_espera_min": 5, "alerta_worker_reinicios_max": 2,
                     # Turnos da conversa do painel respondendo ao mesmo tempo, somando as máquinas (api_worker.claim) e
                     # as vagas da faixa conversa de cada worker (vagas_conversa.py, pelo heartbeat).
-                    "conversas_em_paralelo": 3}
+                    "conversas_em_paralelo": 3,
+                    # Só o relay opera (relay_modo.py): auto (ativo enquanto o chat usa o relay), ligado ou desligado.
+                    "relay_modo": "auto"}
 
 
 def settings() -> dict:
