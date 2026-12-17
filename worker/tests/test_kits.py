@@ -41,6 +41,32 @@ class Kits(unittest.TestCase):
         self.assertEqual([k["id"] for k in kits.carregar(self.pasta)], ["ruim"])
         self.assertEqual(kits.ferramentas(self.pasta), {"boa": "sim"})
 
+    def test_subcomando_e_caminho_viram_o_executavel_e_o_plugin_vem_do_manifesto(self):
+        # Como o kit.json do vvpost-ferramenta-blender: "vv-blender render" e "/opt/blender/blender".
+        self.kit("blender", {"id": "blender", "plugin": "vvpost-ferramenta-blender", "ferramentas": {
+            "vv-blender render": "PNG de malhas", "vv-blender script": "roda um script", "/opt/blender/blender": "o Blender",
+            "vv-blender --opcao x": "fica de fora", "/opt/../etc/x": "fica de fora", "MCP oraculo": "uma nota"}})
+        self.kit("midia", {"id": "midia", "plugin": "Inválido!", "ferramentas": {"ffmpeg": "converte"}})
+        e = kits.executaveis(self.pasta)
+        self.assertEqual(e["vv-blender"], {"uso": "render: PNG de malhas | script: roda um script", "kit": "blender",
+                                           "plugin": "vvpost-ferramenta-blender", "caminho": None})
+        self.assertEqual((e["blender"]["caminho"], e["blender"]["uso"]), ("/opt/blender/blender", "o Blender"))
+        self.assertEqual(e["ffmpeg"]["plugin"], None)
+        self.assertEqual(sorted(e), ["MCP", "blender", "ffmpeg", "vv-blender"])
+        self.assertEqual(kits.ferramentas(self.pasta)["vv-blender"], "render: PNG de malhas | script: roda um script")
+
+    def test_regra_da_esteira_pelo_plugin(self):
+        blender = ("vv-blender", "vvpost-ferramenta-blender")
+        self.assertTrue(kits.permitido(*blender, None))
+        self.assertTrue(kits.permitido(*blender, {"permitir": ["plugin:vvpost-ferramenta-blender/*"]}))
+        self.assertTrue(kits.permitido(*blender, {"permitir": ["plugin:vvpost-ferramenta-blender/vv_blender"]}))
+        self.assertFalse(kits.permitido("blender", "vvpost-ferramenta-blender", {"permitir": ["plugin:vvpost-ferramenta-blender/vv-blender"]}))
+        self.assertFalse(kits.permitido(*blender, {"permitir": ["plugin:vvpost-ferramenta-midia/*"]}))
+        self.assertFalse(kits.permitido(*blender, {"permitir": ["leitura"]}))
+        self.assertTrue(kits.permitido(*blender, {"permitir": ["relay:mcp_chamar"]}))
+        self.assertFalse(kits.permitido(*blender, {"permitir": ["*"], "bloquear": ["plugin:vvpost-ferramenta-blender/*"]}))
+        self.assertFalse(kits.permitido("x", None, {"permitir": ["plugin:vvpost-ferramenta-blender/*"]}))
+
 
 if __name__ == "__main__":
     unittest.main()

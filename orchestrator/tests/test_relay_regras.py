@@ -116,6 +116,63 @@ class Casamento(unittest.TestCase):
         self.assertEqual(rr.filtrar_listagem(texto, None), texto)
 
 
+KITS = [{"ferramenta": "vv-blender", "plugin": "vvpost-ferramenta-blender", "uso": "render e script"},
+        {"ferramenta": "blender", "plugin": "vvpost-ferramenta-blender", "uso": "o binário"},
+        {"ferramenta": "ffmpeg", "plugin": "vvpost-ferramenta-midia", "uso": "converte"},
+        {"ferramenta": "sem-plugin", "plugin": None, "uso": "de uma pasta escolhida"}]
+
+
+class Kits(unittest.TestCase):
+    """As ferramentas de kit (os plugins de ferramenta no worker) pela regra da esteira, pelo plugin que as traz."""
+
+    def test_o_plugin_libera_e_bloqueia_as_ferramentas_dele(self):
+        so_blender = {"permitir": ["plugin:vvpost-ferramenta-blender/*"], "bloquear": []}
+        self.assertTrue(rr.kit_permitido("vv-blender", "vvpost-ferramenta-blender", so_blender))
+        self.assertTrue(rr.kit_permitido("blender", "vvpost-ferramenta-blender", so_blender))
+        self.assertFalse(rr.kit_permitido("ffmpeg", "vvpost-ferramenta-midia", so_blender))
+        self.assertFalse(rr.kit_permitido("sem-plugin", None, so_blender))
+        # Um executável só, pelo nome (com - ou _); bloquear vence; * vale para todas.
+        um = {"permitir": ["plugin:vvpost-ferramenta-blender/vv_blender"], "bloquear": []}
+        self.assertTrue(rr.kit_permitido("vv-blender", "vvpost-ferramenta-blender", um))
+        self.assertFalse(rr.kit_permitido("blender", "vvpost-ferramenta-blender", um))
+        tudo_menos = {"permitir": ["*"], "bloquear": ["plugin:vvpost-ferramenta-midia/*"]}
+        self.assertFalse(rr.kit_permitido("ffmpeg", "vvpost-ferramenta-midia", tudo_menos))
+        self.assertTrue(rr.kit_permitido("sem-plugin", None, tudo_menos))
+        self.assertFalse(rr.kit_permitido("vv-blender", "vvpost-ferramenta-blender", {"permitir": ["*"], "bloquear": ["*"]}))
+
+    def test_nome_de_ferramenta_e_perfil_nao_casam_com_kit_e_sem_itens_nao_restringe(self):
+        self.assertFalse(rr.kit_permitido("vv-blender", "vvpost-ferramenta-blender", {"permitir": ["leitura", "vvbuilder_*"], "bloquear": []}))
+        self.assertTrue(rr.kit_permitido("vv-blender", "vvpost-ferramenta-blender", {"permitir": ["relay:mcp_chamar"], "bloquear": []}))
+        self.assertTrue(rr.kit_permitido("vv-blender", "vvpost-ferramenta-blender", None))
+
+    def test_a_etapa_lista_as_ferramentas_de_kit_que_pode_usar(self):
+        regra = {"permitir": ["plugin:vvpost-ferramenta-blender/*", "leitura"], "bloquear": []}
+        kits = rr.da_etapa("code", regra, KITS)["acoes"]["ferramentas_do_passo"]["kits"]
+        self.assertEqual([k["ferramenta"] for k in kits], ["vv-blender", "blender"])
+        self.assertEqual(kits[0]["plugin"], "vvpost-ferramenta-blender")
+        self.assertNotIn("kits", rr.da_etapa("code", regra)["acoes"]["ferramentas_do_passo"])  # worker sem a lista
+        self.assertEqual(len(rr.da_etapa("code", None, KITS)["acoes"]["ferramentas_do_passo"]["kits"]), 4)
+
+    def test_o_servidor_kit_aparece_com_alguma_ferramenta_liberada(self):
+        self.assertTrue(rr.kit_servidor_permitido({"permitir": ["plugin:vvpost-ferramenta-blender/*"]}, KITS))
+        self.assertFalse(rr.kit_servidor_permitido({"permitir": ["plugin:vvpost-ferramenta-aero/*"]}, KITS))
+        self.assertFalse(rr.kit_servidor_permitido({"permitir": ["plugin:vvpost-ferramenta-blender/*"]}, []))
+        # Sem a lista (um worker mais antigo), vale o nome executar, como antes.
+        self.assertFalse(rr.kit_servidor_permitido({"permitir": ["leitura"]}, None))
+        self.assertTrue(rr.kit_servidor_permitido({"permitir": ["*"]}, None))
+
+    def test_listagem_do_kit_pelo_plugin(self):
+        texto = "## kit\n- executar: roda\n- ferramentas: lista\n## vvpost\n- get_source: lê\n- execute_flow: roda"
+        regra = {"permitir": ["plugin:vvpost-ferramenta-blender/*", "leitura"], "bloquear": []}
+        saida = rr.filtrar_listagem(texto, regra, KITS)
+        self.assertIn("- executar: roda", saida)
+        self.assertIn("- get_source: lê", saida)
+        self.assertNotIn("execute_flow", saida)
+        saida = rr.filtrar_listagem(texto, {"permitir": ["leitura"], "bloquear": []}, KITS)
+        self.assertNotIn("- executar", saida)
+        self.assertIn("3 ferramenta(s) fora das regras", saida)
+
+
 class Papel(unittest.TestCase):
     def test_nomes(self):
         for e, p in (("plan", "Planner"), ("spec", "Especificador"), ("code", "Coder"), ("fix", "Fixer"), ("critique", "Revisor"),

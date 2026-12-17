@@ -18,10 +18,17 @@ troca o tempo de parede pelo teto dela ("teto_s" no kit.json, 8 h). Cada ação 
 RELAY_OCIOSO_S (padrão 2 h, 0 desliga) encerra o passo, e a tarefa sai da fila (encerrar).
 
 O entregar do chat pode trazer `resultado` (o JSON do passo do Revisor e da análise): ele vai no fim da resposta depois de
-MARCA_RESULTADO, e o worker o usa no lugar de procurar o JSON no resumo. O orquestrador de agora já o põe no resumo, com
+MARCA_RESULTADO, e o worker o usa no lugar de procurar o JSON no resumo.
+
+O ler de um arquivo binário (o .glb e o .fbx que o Blender do kit grava, um .zip) não devolve o conteúdo: diz o tamanho e o
+sha256, e que o arquivo fica no repositório do job e vai na entrega. O de uma imagem (PNG, JPEG, WebP, GIF, até IMAGEM_MAX)
+volta para o chat ver o render: depois da linha que a descreve, MARCA_IMAGEM e a imagem em data: base64, que o plugin
+vvpost-vvbuilder tira do texto e o MCP do VVPost manda como imagem. O orquestrador de agora já o põe no resumo, com
 a marca, e não manda `resultado`; o campo fica para um orquestrador mais antigo.
 """
 
+import base64
+import hashlib
 import json
 import os
 import queue
@@ -34,11 +41,15 @@ import urllib.request
 import uuid
 
 VERSAO = 1
-VERSAO_RELAY = "0.4.0"
+VERSAO_RELAY = "0.5.0"
 ESPERA_S = 25
 BATIMENTO_S = 300
 SAIDA_MAX = 60_000
 LEITURA_MAX = 200_000
+# A imagem que o ler devolve ao chat (em base64 cresce um terço; a fila do orquestrador guarda até 1,5 MB com a marca).
+IMAGEM_MAX = 1_000_000
+IMAGENS = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}
+MARCA_IMAGEM = "[vvrelay:imagem]"
 RODAR_MAX_S = 600
 # O prazo de cada chamada a um MCP do passo (RELAY_MCP_TIMEOUT_S, ou tempo_s na própria chamada, até o teto), e o
 # da partida do servidor (initialize e tools/list). Passou, o chat recebe o erro em vez de esperar sem fim.
@@ -259,6 +270,26 @@ def _corta(t, n=SAIDA_MAX):
     return t if len(t) <= n else t[:n] + f"\n[... cortado: {len(t) - n} caracteres a mais]"
 
 
+def _binario(alvo, caminho):
+    """A resposta do ler para um arquivo que não é texto (None para o texto): a imagem para o chat ver, ou o tamanho e o
+    sha256 do resto. Texto é o que não tem byte nulo no começo e não é uma imagem pela extensão."""
+    with open(alvo, "rb") as f:
+        inicio = f.read(8192)
+    mime = IMAGENS.get(os.path.splitext(alvo)[1].lower())
+    if mime is None and b"\0" not in inicio:
+        return None
+    with open(alvo, "rb") as f:
+        dados = f.read()
+    descricao = f"{caminho} ({len(dados)} bytes, sha256 {hashlib.sha256(dados).hexdigest()})"
+    if mime and len(dados) <= IMAGEM_MAX:
+        return f"imagem: {descricao}\n{MARCA_IMAGEM}data:{mime};base64,{base64.b64encode(dados).decode()}"
+    if mime:
+        return (f"imagem: {descricao}. Grande demais para voltar ao chat (até {IMAGEM_MAX // 1000} KB): grave uma versão "
+                "menor (no Blender do kit, vv-blender render --tamanho 800,600) e leia essa. O arquivo fica no repositório "
+                "do job e vai na entrega.")
+    return f"binário: {descricao}. O conteúdo não volta ao chat; o arquivo fica no repositório do job e vai na entrega."
+
+
 def executar(raiz, acao):
     tipo, a = acao.get("tipo"), acao.get("args") or {}
     if tipo == "listar":
@@ -272,6 +303,9 @@ def executar(raiz, acao):
         return "\n".join(itens) or "(vazio)"
     if tipo == "ler":
         alvo = _dentro(raiz, a.get("caminho"))
+        binario = _binario(alvo, str(a.get("caminho") or ""))
+        if binario is not None:
+            return binario
         with open(alvo, encoding="utf-8", errors="replace") as f:
             linhas = f.read(LEITURA_MAX).splitlines()
         ini = max(int(a.get("de") or 1), 1)

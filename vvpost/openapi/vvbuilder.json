@@ -3138,6 +3138,22 @@
             ],
             "title": "Id"
           },
+          "kits": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kits"
+          },
           "mcps": {
             "items": {
               "type": "string"

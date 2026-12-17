@@ -287,8 +287,13 @@ def do_passo(task: dict, valor: str | None = None) -> dict[str, dict]:
     if (task.get("mecanismos") or {}).get("verificar") and task.get("step") in VERIFICAR_PASSOS:
         raiz = _raiz(task)
         out["verificar"] = {**CATALOGO["verificar"], "env": {**CATALOGO["verificar"]["env"], **({"VVBUILDER_VERIFICAR_RAIZ": raiz} if raiz else {})}}
-    if task.get("_agente_remoto") and _kit_na_maquina():
-        out["kit"] = {**CATALOGO["kit"], "env": {**CATALOGO["kit"]["env"], **({"VVBUILDER_KIT_RAIZ": raiz} if (raiz := _raiz(task)) else {})}}
+    # O relay (a CLI conduzida, clis.conduzido) também recebe o kit: o chat usa as ferramentas dos plugins pelo MCP do passo
+    # (mcp_chamar), com a regra da esteira por plugin (VVBUILDER_KIT_REGRA, kits.permitido), em vez do shell do rodar.
+    if (task.get("_agente_remoto") or _conduzido(task)) and _kit_na_maquina():
+        env = {**CATALOGO["kit"]["env"], **({"VVBUILDER_KIT_RAIZ": raiz} if (raiz := _raiz(task)) else {})}
+        if isinstance(task.get("ferramentas"), dict):
+            env["VVBUILDER_KIT_REGRA"] = json.dumps(task["ferramentas"], ensure_ascii=False)
+        out["kit"] = {**CATALOGO["kit"], "env": env}
     if (task.get("mecanismos") or {}).get("web"):
         out["web"] = CATALOGO["web"]
     if (task.get("mecanismos") or {}).get("canal"):
@@ -329,6 +334,12 @@ def do_passo(task: dict, valor: str | None = None) -> dict[str, dict]:
     if not mecanismos.ligado(task, "enxuto_ponte"):  # o tools/list grande passa inteiro pela ponte (enxuto_mcp.py)
         out = {nome: {**s, "enxuto": False} for nome, s in out.items()}
     return out
+
+
+def _conduzido(task: dict) -> bool:
+    from . import clis
+    agente = (task.get("job") or {}).get("agent")
+    return isinstance(agente, str) and clis.conduzido(agente)
 
 
 def _kit_na_maquina() -> bool:

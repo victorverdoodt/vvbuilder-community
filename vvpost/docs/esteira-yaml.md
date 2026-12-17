@@ -85,6 +85,24 @@ Em `desenvolver`, `ferramentas` diz que ferramentas cada etapa pode usar:
 - O worker passa a regra ao MCP do VVPost no `--tools` (os itens de `permitir` e um `-` antes de cada `bloquear`),
   quando o MCP conhece curingas; com um MCP antigo, fica o perfil de hoje. Os itens `relay:` ficam com o orquestrador,
   que os confere nas ações do chat (ver **O relay** em [Agentes](agentes.md)).
+- As ferramentas de um kit da camada do worker (o Blender do `vvpost-ferramenta-blender`, o OpenSCAD, o OpenFOAM...)
+  seguem o `plugin:` do plugin que contribuiu o kit: `plugin:vvpost-ferramenta-blender/*` libera todas as do kit e
+  `plugin:vvpost-ferramenta-blender/vv-blender` só essa; o `bloquear` vence. Um `permitir` só com itens `relay:` não
+  restringe os kits; com nomes ou perfis do MCP do VVPost, sim, e o kit precisa do seu `plugin:` na lista. O kit.json
+  diz de que plugin ele é (`"plugin": "vvpost-ferramenta-blender"`); kit sem `plugin` só entra por `*`. No relay, o chat as chama com `vvbuilder_chamar_ferramenta_do_passo`
+  (`servidor: kit`, `ferramenta: executar`, `argumentos: {ferramenta, argumentos: [...]}`); o orquestrador confere a
+  regra antes de repassar e o MCP `kit` do worker confere de novo. A etapa lista as liberadas em
+  `acoes.ferramentas_do_passo.kits`. O que a ferramenta grava fica no repositório do job e vai na entrega; o `ler` do
+  relay devolve uma imagem (png, jpg, webp, gif, até 1 MB) para o chat ver e, de outro binário, só o tamanho e o sha256.
+  O `relay:rodar` é um shell: com ele liberado, o chat chama o binário do kit direto, sem a regra do plugin. Para valer
+  a regra do kit, bloqueie `relay:rodar`.
+
+```yaml
+- desenvolver:
+    agente: acp-relay
+    ferramentas:
+      code: {permitir: ["relay:*", "plugin:vvpost-ferramenta-blender/*"], bloquear: ["relay:rodar"]}
+```
 
 O `GET /api/esteira.yaml` devolve as regras como foram gravadas.
 

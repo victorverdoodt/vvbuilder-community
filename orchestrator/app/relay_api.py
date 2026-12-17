@@ -3,7 +3,7 @@
 Lado do worker (com a autenticação do worker; o portão encaminha o que o kit cli-relay chama, com o job pelo token do
 sandbox e o passo atual do job, worker/vvbuilder_worker/relay_portao.py):
 
-    POST /api/worker/relay/{job}/tarefas                        {id, prompt, repo, mcps, passo?} -> {id}
+    POST /api/worker/relay/{job}/tarefas                        {id, prompt, repo, mcps, passo?, kits?} -> {id}
     GET  /api/worker/relay/{job}/tarefas/{tid}/acao?espera=N    -> 200 {id, tipo, args} | 204 (N <= 30 s)
     POST /api/worker/relay/{job}/tarefas/{tid}/resultado        {acao, ok, saida}
     POST /api/worker/relay/{job}/tarefas/{tid}/encerrar         {motivo}
@@ -66,6 +66,8 @@ class Publicar(BaseModel):
     repo: str = Field(default="", max_length=300)
     mcps: list[str] = Field(default_factory=list, max_length=50)
     passo: str | None = Field(default=None, max_length=80)
+    # As ferramentas de kit da máquina do passo, que o portão do worker põe (relay_portao.kits_do_relay).
+    kits: list[dict] | None = Field(default=None, max_length=200)
 
 
 class Resultado(BaseModel):
@@ -110,10 +112,20 @@ class Modo(BaseModel):
 
 # ---- o kit, pelo portão ----------------------------------------------------------------------------------------
 
+def _kits(kits: list[dict] | None) -> list[dict] | None:
+    """A lista do worker só com os campos e os tamanhos que a fila usa."""
+    if kits is None:
+        return None
+    texto = lambda v, n: v[:n] if isinstance(v, str) else None  # noqa: E731
+    return [{"ferramenta": texto(k.get("ferramenta"), 64), "plugin": texto(k.get("plugin"), 80), "kit": texto(k.get("kit"), 40),
+             "uso": texto(k.get("uso"), 400) or ""} for k in kits if isinstance(k, dict) and texto(k.get("ferramenta"), 64)]
+
+
 @router.post("/api/worker/relay/{job_id}/tarefas", dependencies=WORKER)
 def worker_publicar(job_id: int, body: Publicar):
     try:
-        return fila.publicar(job_id, body.id, body.prompt, body.repo, [str(m)[:120] for m in body.mcps], body.passo)
+        return fila.publicar(job_id, body.id, body.prompt, body.repo, [str(m)[:120] for m in body.mcps], body.passo,
+                             _kits(body.kits))
     except fila.Erro as e:
         return _erro(e)
 
