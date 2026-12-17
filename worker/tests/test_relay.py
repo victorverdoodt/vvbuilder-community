@@ -1,6 +1,6 @@
-"""O kit cli-chatgpt-relay: o relay ACP fala com o cliente ACP do worker (acp_cliente.py) e com um hub de mentira.
+"""O kit cli-relay: o relay ACP fala com o cliente ACP do worker (acp_cliente.py) e com um hub de mentira.
 
-O hub entrega as ações como o ChatGPT pediria (listar, ler, trocar, rodar, ler fora do repositório, entregar); o teste
+O hub entrega as ações como o chat pediria (listar, ler, trocar, rodar, ler fora do repositório, entregar); o teste
 confere o que chega ao hub, o arquivo mudado no repositório e os eventos que o worker lê (acp.AcpStream). O manifesto do
 kit entra na lista de CLIs com o adaptador acp.
 
@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from vvbuilder_worker import acp, clis
 
 RAIZ = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RELAY = os.path.join(RAIZ, "kits", "cli-chatgpt-relay", "chatgpt_relay.py")
+RELAY = os.path.join(RAIZ, "kits", "cli-relay", "acp_relay.py")
 CLIENTE = os.path.join(RAIZ, "worker", "vvbuilder_worker", "acp_cliente.py")
 
 
@@ -130,12 +130,12 @@ class Relay(unittest.TestCase):
         hub = HubFalso(acoes, esquece)
         self.addCleanup(hub.fechar)
         cfg = {"comando": [sys.executable, RELAY], "cwd": self.repo, "mcp": mcp or {}, "modelo": None, "retomar": None}
-        env = {**os.environ, "CHATGPT_RELAY_URL": hub.url, "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1", **(env_extra or {})}
+        env = {**os.environ, "RELAY_URL": hub.url, "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1", **(env_extra or {})}
         r = subprocess.run([sys.executable, CLIENTE, json.dumps(cfg), "Implemente soma."], capture_output=True, text=True,
                            timeout=60, env=env)
         return hub, r
 
-    def test_o_chatgpt_edita_roda_e_entrega(self):
+    def test_o_chat_edita_roda_e_entrega(self):
         hub, r = self.rodar([
             {"id": "1", "tipo": "listar", "args": {"caminho": "."}},
             {"id": "2", "tipo": "ler", "args": {"caminho": "calc.py"}},
@@ -169,7 +169,7 @@ class Relay(unittest.TestCase):
         self.assertFalse(hub.resultados[0]["ok"])
         self.assertIn("0 vez", hub.resultados[0]["saida"])
 
-    def test_o_chatgpt_usa_os_mcps_do_passo(self):
+    def test_o_chat_usa_os_mcps_do_passo(self):
         servidor = os.path.join(self.dir.name, "mcp_falso.py")
         with open(servidor, "w") as f:
             f.write(MCP_FALSO)
@@ -205,7 +205,7 @@ class Relay(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         por_acao = {x["acao"]: x for x in hub.resultados}
         self.assertTrue(por_acao["1"]["ok"], por_acao["1"])
-        self.assertIn("1 raiz; o relay do ChatGPT não atende elicitation/create", por_acao["1"]["saida"])
+        self.assertIn("1 raiz; o relay não atende elicitation/create", por_acao["1"]["saida"])
         self.assertFalse(por_acao["2"]["ok"])
         self.assertIn("não respondeu a tools/call em 5 s", por_acao["2"]["saida"])
         self.assertIn("vou travar", por_acao["2"]["saida"])
@@ -220,7 +220,7 @@ class Relay(unittest.TestCase):
         hub, r = self.rodar([
             {"id": "1", "tipo": "mcp_chamar", "args": {"servidor": "vvpost", "ferramenta": "trava"}},
             {"id": "2", "tipo": "entregar", "args": {"resumo": "fim"}},
-        ], mcp={"vvpost": {"command": sys.executable, "args": [servidor]}}, env_extra={"CHATGPT_RELAY_MCP_TIMEOUT_S": "5"})
+        ], mcp={"vvpost": {"command": sys.executable, "args": [servidor]}}, env_extra={"RELAY_MCP_TIMEOUT_S": "5"})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("em 5 s", hub.resultados[0]["saida"])
 
@@ -238,9 +238,9 @@ class Relay(unittest.TestCase):
 
 class Manifesto(unittest.TestCase):
     def test_o_kit_entra_como_cli_acp(self):
-        m = clis.dos_kits([os.path.join(RAIZ, "kits")]).get("acp-chatgpt-relay")
+        m = clis.dos_kits([os.path.join(RAIZ, "kits")]).get("acp-relay")
         self.assertIsNotNone(m)
-        self.assertEqual((m["adaptador"], m["comando"]), ("acp", ["chatgpt-relay"]))
+        self.assertEqual((m["adaptador"], m["comando"]), ("acp", ["acp-relay"]))
         self.assertTrue(m["sem_credencial"])
 
     def test_pronto_sem_chave_nem_login(self):
@@ -249,15 +249,15 @@ class Manifesto(unittest.TestCase):
         from vvbuilder_worker import agents
         bin_dir = tempfile.mkdtemp()
         self.addCleanup(lambda: __import__("shutil").rmtree(bin_dir, ignore_errors=True))
-        with open(os.path.join(bin_dir, "chatgpt-relay"), "w") as f:
-            f.write("#!/bin/sh\necho chatgpt-relay 0.2.0\n")
-        os.chmod(os.path.join(bin_dir, "chatgpt-relay"), 0o755)
+        with open(os.path.join(bin_dir, "acp-relay"), "w") as f:
+            f.write("#!/bin/sh\necho acp-relay 0.2.0\n")
+        os.chmod(os.path.join(bin_dir, "acp-relay"), 0o755)
         antes = os.environ["PATH"]
         os.environ["PATH"] = bin_dir + os.pathsep + antes
         self.addCleanup(os.environ.__setitem__, "PATH", antes)
-        cap = agents.Agent("acp-chatgpt-relay", "ChatGPT (relay)", "chatgpt-relay", (), (), True).capability()
+        cap = agents.Agent("acp-relay", "Relay", "acp-relay", (), (), True).capability()
         self.assertTrue(cap["installed"] and cap["configured"], cap)
-        self.assertFalse(agents.Agent("acp-x", "X", "chatgpt-relay", ("X_KEY",), ()).capability()["configured"])
+        self.assertFalse(agents.Agent("acp-x", "X", "acp-relay", ("X_KEY",), ()).capability()["configured"])
 
 
 if __name__ == "__main__":

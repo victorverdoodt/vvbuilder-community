@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Relay do ChatGPT: um "agente" ACP (Agent Client Protocol) que não pensa. Ele publica o passo da esteira num hub e
-executa no repositório do job o que o ChatGPT pedir pelo MCP do hub (ler, listar, buscar, escrever, trocar trecho, rodar
-comando), até o ChatGPT chamar `entregar`.
+"""Relay: um "agente" ACP (Agent Client Protocol) que não pensa. Ele publica o passo da esteira num hub e
+executa no repositório do job o que o chat (ChatGPT, Claude ou outro cliente MCP) pedir pelo MCP do hub (ler, listar,
+buscar, escrever, trocar trecho, rodar comando), até o chat chamar `entregar`.
 
-Entra no worker como qualquer CLI ACP (kits/cli-chatgpt-relay/kit.json, adaptador "acp"): o acp_cliente.py do worker
+Entra no worker como qualquer CLI ACP (kits/cli-relay/kit.json, adaptador "acp"): o acp_cliente.py do worker
 sobe este programa ao lado do passo e fala JSON-RPC pela entrada e saída padrão.
 
-Só biblioteca padrão. O hub fica em CHATGPT_RELAY_URL (a forma "direto" do kit põe o endereço e libera o host no portão).
-Sem o ChatGPT responder, o relay manda um "pensamento" a cada BATIMENTO_S para o worker não dar a CLI como travada
+Só biblioteca padrão. O hub fica em RELAY_URL (CHATGPT_RELAY_URL, o nome antigo, ainda vale; a forma "direto" do
+kit põe o endereço e libera o host no portão).
+Sem o chat responder, o relay manda um "pensamento" a cada BATIMENTO_S para o worker não dar a CLI como travada
 (agente_parado.py), e o passo continua sujeito ao tempo de parede da esteira (com retomada por session/load).
 """
 
@@ -29,8 +30,8 @@ BATIMENTO_S = 300
 SAIDA_MAX = 60_000
 LEITURA_MAX = 200_000
 RODAR_MAX_S = 600
-# O prazo de cada chamada a um MCP do passo (CHATGPT_RELAY_MCP_TIMEOUT_S, ou tempo_s na própria chamada, até o teto), e o
-# da partida do servidor (initialize e tools/list). Passou, o ChatGPT recebe o erro em vez de esperar sem fim.
+# O prazo de cada chamada a um MCP do passo (RELAY_MCP_TIMEOUT_S, ou tempo_s na própria chamada, até o teto), e o
+# da partida do servidor (initialize e tools/list). Passou, o chat recebe o erro em vez de esperar sem fim.
 CHAMADA_MCP_S = 180
 CHAMADA_MCP_MAX_S = 1800
 PARTIDA_MCP_S = 60
@@ -42,7 +43,7 @@ cancelado = threading.Event()
 
 
 def hub() -> str:
-    return (os.environ.get("CHATGPT_RELAY_URL") or "http://astra-hub:8080").rstrip("/")
+    return (os.environ.get("RELAY_URL") or os.environ.get("CHATGPT_RELAY_URL") or "http://astra-hub:8080").rstrip("/")
 
 
 def _http(metodo, caminho, corpo=None, timeout=60):
@@ -55,7 +56,8 @@ def _http(metodo, caminho, corpo=None, timeout=60):
 
 def prazo_mcp() -> int:
     try:
-        return min(max(int(os.environ.get("CHATGPT_RELAY_MCP_TIMEOUT_S") or CHAMADA_MCP_S), 5), CHAMADA_MCP_MAX_S)
+        valor = os.environ.get("RELAY_MCP_TIMEOUT_S") or os.environ.get("CHATGPT_RELAY_MCP_TIMEOUT_S")
+        return min(max(int(valor or CHAMADA_MCP_S), 5), CHAMADA_MCP_MAX_S)
     except ValueError:
         return CHAMADA_MCP_S
 
@@ -74,7 +76,7 @@ def texto(sessao, t, tipo="agent_message_chunk"):
     aviso(sessao, {"sessionUpdate": tipo, "content": {"type": "text", "text": t}})
 
 
-# ---- os MCPs do passo (o do VVPost, o canal...): o relay é o cliente deles e repassa ao ChatGPT ----------------------
+# ---- os MCPs do passo (o do VVPost, o canal...): o relay é o cliente deles e repassa ao chat ----------------------
 
 SERVIDORES = {}  # nome -> {"command", "args", "env"} vindos do session/new
 _clientes = {}
@@ -85,8 +87,8 @@ class McpCliente:
 
     Uma linha própria lê a saída do servidor: a resposta vai para quem pediu, e o pedido que o servidor faz ao cliente
     (ping, roots/list, elicitation...) ganha resposta na hora. Sem isso, o servidor que pergunta algo ao cliente fica
-    esperando para sempre, e a chamada do ChatGPT junto (job ca607c2a, 17/12: a consulta ao VVPost pendente por minutos).
-    O pedido que passa do prazo mata o servidor (ele abre de novo na próxima chamada) e volta como erro ao ChatGPT.
+    esperando para sempre, e a chamada do chat junto (job ca607c2a, 17/12: a consulta ao VVPost pendente por minutos).
+    O pedido que passa do prazo mata o servidor (ele abre de novo na próxima chamada) e volta como erro ao chat.
     """
 
     def __init__(self, nome, cfg, raiz):
@@ -102,7 +104,7 @@ class McpCliente:
         threading.Thread(target=self._ler_erros, daemon=True).start()
         try:
             self.pedir("initialize", {"protocolVersion": "2025-06-18", "capabilities": {"roots": {"listChanged": False}},
-                                      "clientInfo": {"name": "chatgpt-relay", "version": VERSAO_RELAY}}, PARTIDA_MCP_S)
+                                      "clientInfo": {"name": "acp-relay", "version": VERSAO_RELAY}}, PARTIDA_MCP_S)
             self._escrever({"jsonrpc": "2.0", "method": "notifications/initialized"})
             self.ferramentas = self.pedir("tools/list", {}, PARTIDA_MCP_S).get("tools") or []
         except Exception:
@@ -121,7 +123,7 @@ class McpCliente:
         elif metodo == "roots/list":
             resposta = {"result": {"roots": [{"uri": "file://" + self.raiz, "name": os.path.basename(self.raiz) or "repo"}]}}
         else:  # sampling, elicitation...: o relay não tem quem responda, e o servidor precisa saber logo
-            resposta = {"error": {"code": -32601, "message": f"o relay do ChatGPT não atende {metodo}"}}
+            resposta = {"error": {"code": -32601, "message": f"o relay não atende {metodo}"}}
         try:
             self._escrever({"jsonrpc": "2.0", "id": mid, **resposta})
         except (OSError, ValueError):
@@ -296,13 +298,13 @@ def executar(raiz, acao):
     raise ValueError(f"ação desconhecida: {tipo}")
 
 
-# ---- o turno: publica o passo e atende o ChatGPT -------------------------------------------------------------------
+# ---- o turno: publica o passo e atende o chat -------------------------------------------------------------------
 
 def turno(sessao, raiz, prompt):
     # A tarefa do hub tem o id da sessão: uma retomada (session/load) continua a mesma tarefa, com o que já foi feito.
     tarefa = _http("POST", "/relay/tarefas", {"id": sessao, "prompt": prompt, "repo": os.path.basename(raiz),
                                               "mcps": list(SERVIDORES)})["id"]
-    texto(sessao, f"Passo publicado no hub como tarefa {tarefa}. Esperando o ChatGPT pegar.\n", "agent_thought_chunk")
+    texto(sessao, f"Passo publicado no hub como tarefa {tarefa}. Esperando o chat pegar.\n", "agent_thought_chunk")
     ultimo = time.monotonic()
     while not cancelado.is_set():
         try:
@@ -321,7 +323,7 @@ def turno(sessao, raiz, prompt):
             time.sleep(5)
         if not acao:
             if time.monotonic() - ultimo >= BATIMENTO_S:
-                texto(sessao, "ainda esperando o ChatGPT\n", "agent_thought_chunk")
+                texto(sessao, "ainda esperando o chat\n", "agent_thought_chunk")
                 ultimo = time.monotonic()
             continue
         ultimo = time.monotonic()
@@ -332,7 +334,7 @@ def turno(sessao, raiz, prompt):
             return "end_turn"
         if acao.get("tipo") == "desistir":
             _http("POST", f"/relay/tarefas/{tarefa}/resultado", {"acao": acao["id"], "ok": True, "saida": "encerrado"})
-            texto(sessao, "O ChatGPT desistiu do passo: " + str((acao.get("args") or {}).get("motivo") or ""))
+            texto(sessao, "O chat desistiu do passo: " + str((acao.get("args") or {}).get("motivo") or ""))
             return "refusal"
         chamada = str(acao["id"])
         aviso(sessao, {"sessionUpdate": "tool_call", "toolCallId": chamada, "title": titulo(acao), "kind":
@@ -362,13 +364,13 @@ def titulo(acao) -> str:
 
 def executar_avisando(sessao, raiz, acao):
     """Roda a ação numa linha própria e, enquanto ela não volta, avisa o worker a cada AINDA_RODANDO_S (o log mostra o
-    que está demorando). Devolve (saída, ok); o erro vira texto para o ChatGPT, que decide."""
+    que está demorando). Devolve (saída, ok); o erro vira texto para o chat, que decide."""
     pronto = {}
 
     def rodar():
         try:
             pronto["saida"], pronto["ok"] = executar(raiz, acao), True
-        except Exception as e:  # noqa: BLE001 - o erro volta ao ChatGPT, que decide
+        except Exception as e:  # noqa: BLE001 - o erro volta ao chat, que decide
             pronto["saida"], pronto["ok"] = f"erro: {e}", False
 
     linha = threading.Thread(target=rodar, daemon=True)
@@ -384,14 +386,14 @@ def executar_avisando(sessao, raiz, acao):
 
 
 def _guardar_mcps(lista):
-    """Os servidores MCP stdio que o worker deu ao passo (session/new): o relay os abre quando o ChatGPT pede."""
+    """Os servidores MCP stdio que o worker deu ao passo (session/new): o relay os abre quando o chat pede."""
     for s in lista or []:
         if isinstance(s, dict) and s.get("name") and s.get("command"):
             SERVIDORES[str(s["name"])] = {"command": s["command"], "args": list(s.get("args") or []), "env": s.get("env") or []}
 
 
 def _leitor(fila):
-    """Lê a entrada numa linha própria: o session/cancel chega enquanto o turno espera o ChatGPT."""
+    """Lê a entrada numa linha própria: o session/cancel chega enquanto o turno espera o chat."""
     for linha in sys.stdin:
         try:
             msg = json.loads(linha)
@@ -416,7 +418,7 @@ def main():
         metodo, params, mid = msg.get("method"), msg.get("params") or {}, msg.get("id")
         if metodo == "initialize":
             enviar({"id": mid, "result": {"protocolVersion": VERSAO, "agentCapabilities": {"loadSession": True},
-                                          "agentInfo": {"name": "chatgpt-relay", "version": VERSAO_RELAY}, "authMethods": []}})
+                                          "agentInfo": {"name": "acp-relay", "version": VERSAO_RELAY}, "authMethods": []}})
         elif metodo == "session/new":
             sid = uuid.uuid4().hex
             sessoes[sid] = {"cwd": os.path.realpath(params.get("cwd") or ".")}
@@ -450,6 +452,6 @@ def main():
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--version"]:
-        print("chatgpt-relay " + VERSAO_RELAY)
+        print("acp-relay " + VERSAO_RELAY)
         sys.exit(0)
     sys.exit(main())

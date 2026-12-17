@@ -1,0 +1,40 @@
+{
+  "id": "cli-relay",
+  "nome": "Relay (chat com MCP)",
+  "versao": "0.2.0",
+  "descricao": "Um chat com MCP personalizado (ChatGPT, Claude ou outro cliente MCP) como agente do VVBuilder: o relay publica o passo num hub e executa no repositório o que o chat pedir. Uma pessoa conduz a conversa.",
+  "instalar": {
+    "script": "acp_relay.py"
+  },
+  "clis": {
+    "acp-relay": {
+      "rotulo": "Relay (chat com MCP, conduzido por você)",
+      "ordem": 90,
+      "adaptador": "acp",
+      "binario": "acp-relay",
+      "comando": [
+        "acp-relay"
+      ],
+      "chaves": [],
+      "credenciais": [],
+      "sem_credencial": true,
+      "autenticacao": [
+        {
+          "id": "hub",
+          "rotulo": "Hub do relay nesta máquina",
+          "forma": "direto",
+          "cobranca": "assinatura",
+          "descricao": "O chat trabalha pelo hub (o hub vem neste plugin, vvpost-vvbuilder-relay). Nenhuma chave: quem gasta é a conversa no chat, que você conduz.",
+          "campos": [
+            {
+              "var": "RELAY_URL",
+              "rotulo": "Endereço do hub (lado do relay)",
+              "exemplo": "http://astra-hub:8080"
+            }
+          ],
+          "host_de": "RELAY_URL"
+        }
+      ]
+    }
+  }
+}

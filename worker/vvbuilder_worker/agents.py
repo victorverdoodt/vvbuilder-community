@@ -30,7 +30,7 @@ class Agent:
     binary: str | None
     keys: tuple[str, ...]
     login_files: tuple[str, ...]
-    # A CLI que não precisa de chave nem de login (o relay do ChatGPT: quem conduz é a conversa no ChatGPT, pelo hub)
+    # A CLI que não precisa de chave nem de login (o relay: quem conduz é a conversa no chat, pelo hub)
     # fica pronta só por estar instalada ("sem_credencial" no manifesto, clis.py).
     sem_credencial: bool = False
 

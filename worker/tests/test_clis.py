@@ -141,15 +141,15 @@ class KitsDeCliTests(unittest.TestCase):
             self.assertNotIn(pacote, base)
         self.assertIn('ARG CLIS=""', base)
         todos = sorted(k for k in os.listdir(os.path.join(self.RAIZ, "kits")) if k.startswith("cli-"))
-        # O kit do relay do ChatGPT é de script (instalar.script, sem npm): test_chatgpt_relay.py cobre o resto dele.
+        # O kit do relay é de script (instalar.script, sem npm): test_relay.py cobre o resto dele.
         kits = [k for k in todos if json.load(open(os.path.join(self.RAIZ, "kits", k, "kit.json"), encoding="utf-8"))["instalar"].get("npm")]
         self.assertEqual(kits, ["cli-claude-code", "cli-codex", "cli-copilot", "cli-gemini", "cli-opencode"])
-        self.assertEqual(sorted(set(todos) - set(kits)), ["cli-chatgpt-relay"])
-        relay = open(os.path.join(self.RAIZ, "kits", "cli-chatgpt-relay", "Dockerfile"), encoding="utf-8").read()
+        self.assertEqual(sorted(set(todos) - set(kits)), ["cli-relay"])
+        relay = open(os.path.join(self.RAIZ, "kits", "cli-relay", "Dockerfile"), encoding="utf-8").read()
         # O Dockerfile do relay não depende do instalar_cli.mjs da imagem de baixo: o plugin do VVPost o monta sobre a
         # imagem fixada, anterior ao "instalar.script". Ele põe o binário e o kit.json onde o worker acha as CLIs.
-        self.assertIn("/usr/local/bin/chatgpt-relay", relay)
-        self.assertIn("/opt/vvbuilder-kits/cli-chatgpt-relay/kit.json", relay)
+        self.assertIn("/usr/local/bin/acp-relay", relay)
+        self.assertIn("/opt/vvbuilder-kits/cli-relay/kit.json", relay)
         self.assertNotIn("npm install", relay)
         for k in kits:
             with self.subTest(kit=k):

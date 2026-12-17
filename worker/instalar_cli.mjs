@@ -23,7 +23,7 @@ for (const pasta of pastas) {
   const { npm: pacote, script, versao = 'latest', limpar = [] } = kit.instalar || {}
   if (!ID.test(String(kit.id || ''))) throw new Error(`${pasta}: id inválido no kit.json`)
   if (script !== undefined) {
-    // Kit de script (o relay do ChatGPT): o arquivo da pasta do kit vira o binário de cada CLI, sem npm.
+    // Kit de script (o relay): o arquivo da pasta do kit vira o binário de cada CLI, sem npm.
     if (!SCRIPT.test(String(script))) throw new Error(`${kit.id}: "instalar.script" é um arquivo da pasta do kit`)
     const codigo = readFileSync(join(pasta, script), 'utf8').replace(/\r\n/g, '\n')
     for (const cli of Object.values(kit.clis || {})) {

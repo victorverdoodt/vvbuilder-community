@@ -13,7 +13,7 @@ nova entra com um kit novo, sem mudar o motor. O $WORKER_DATA/acp.json de antes 
         "comando": ["qwen", "--acp"], "modelo": ["--model", "{model}"],   # só no acp
         "chaves": ["ANTHROPIC_API_KEY"],     # as variáveis que a CLI lê do ambiente (presente = configurada)
         "credenciais": [".claude/.credentials.json"],   # o arquivo de login, relativo ao HOME
-        "sem_credencial": false,             # true: pronta só por estar instalada (o relay do ChatGPT, sem chave nem login)
+        "sem_credencial": false,             # true: pronta só por estar instalada (o relay, sem chave nem login)
         "login": {"pasta": ".claude", "variavel": "CLAUDE_CONFIG_DIR", "raiz": false, "hosts": [...], "tira": [...],
                   "entrar": "claude auth login", "risco": ""},
         "autenticacao": [ ...as formas de entrar, ver autenticacao.py... ]}}
