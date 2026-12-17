@@ -73,6 +73,7 @@ ENGENHARIA = {
     "relay_fila.py": "ESPERA_MAX_S ESPERA_PADRAO_S INTERVALO_S PARADA_MIN TERMINOU_MIN RETENCAO_DIAS INICIO_DO_PEDIDO SAIDA_MAX",
     "relay_regras.py": "ITENS_MAX ITEM_MAX INSTRUCOES_MAX",
     "relay_modo.py": "RELAY_OCIOSO_S VISTO_INTERVALO_S",
+    "relay_resumo.py": "LINHAS_MAX COMANDOS_MAX ALVO_MAX MODELO_MAX",
     "origem_repo.py": "LIMITES",
     "roteador.py": "USO_SEM_LEITURA",
     "regras.py": "MAX_REGRAS MAX_ALVOS",

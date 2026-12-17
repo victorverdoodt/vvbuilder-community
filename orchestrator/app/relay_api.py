@@ -26,6 +26,9 @@ O token da etapa (relay_fila.py) identifica a tarefa; sem ele ou inválido: 403 
 o papel da etapa não pode pedir: 403 {erro, codigo: "RELAY_PAPEL", permitidas}. Cada pedido do lado do painel conta como
 o relay em uso (relay_modo.visto: no modo auto, o relay fica ativo por RELAY_OCIOSO_S depois do último).
 
+As respostas de acoes, aguardar, entregar e etapa trazem `resumo_md`, o resumo da execução da etapa em markdown preenchido
+pelo servidor (relay_resumo.py), e o pegar e a etapa trazem `modelo_resposta`, que diz ao chat como mostrá-lo à pessoa.
+
 Erro: {"erro": texto, codigo?}, com 400, 403, 404 ou 409.
 """
 

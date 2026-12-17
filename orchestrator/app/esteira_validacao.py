@@ -472,9 +472,9 @@ def _desenvolver(valor, onde: str, agentes: dict) -> dict:
     if valor is None:
         return {}
     if not isinstance(valor, dict):
-        raise esteira.Invalido(f"{onde}: sem opções, ou {{agente, revisor, revisor_passadas, cache_gates, correcoes, revisao, score_minimo, sem_produto, mecanismos, workers, ferramentas}}.")
+        raise esteira.Invalido(f"{onde}: sem opções, ou {{agente, revisor, revisor_passadas, cache_gates, correcoes, revisao, score_minimo, sem_produto, mecanismos, workers, ferramentas, relay_resumo}}.")
     esteira._so(valor, onde, ("agente", "revisor", "revisor_passadas", "cache_gates", "correcoes", "revisao", "score_minimo", "sem_produto", "mecanismos", "workers",
-                              "ferramentas"))
+                              "ferramentas", "relay_resumo"))
     out: dict = {}
     if "agente" in valor:
         out["agente"] = esteira._agente(valor["agente"], f"{onde}.agente", agentes)
@@ -521,6 +521,13 @@ def _desenvolver(valor, onde: str, agentes: dict) -> dict:
         try:
             out["ferramentas"] = relay_regras.validar(valor["ferramentas"], f"{onde}.ferramentas")
         except relay_regras.Invalido as e:
+            raise esteira.Invalido(str(e)) from None
+    if "relay_resumo" in valor:
+        # O modelo do resumo da execução que o chat do relay mostra à pessoa (relay_resumo.py), preenchido pela fila.
+        from . import relay_resumo
+        try:
+            out["relay_resumo"] = relay_resumo.validar(valor["relay_resumo"], f"{onde}.relay_resumo")
+        except relay_resumo.Invalido as e:
             raise esteira.Invalido(str(e)) from None
     if "revisao" in valor:
         if valor["revisao"] not in ("humana", "automatica"):
