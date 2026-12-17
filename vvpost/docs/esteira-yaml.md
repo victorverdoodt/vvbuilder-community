@@ -46,7 +46,7 @@ repositorios:
 
 | Etapa | O que faz |
 | --- | --- |
-| `desenvolver` | Ticket ou pedido no painel → plano, código, gates com auto-correção, score e revisão do código. `agente` (um nome de `agentes` ou a CLI), `revisor` (o Revisor: um nome de `agentes`, a CLI, `auto` ou `off`), `revisor_passadas` (`1`, `2` ou `auto`), `correcoes` (0 a 5), `revisao` (`humana`, ou `automatica` com `score_minimo`) e `sem_produto` (`pedir`, `prototipar` ou `parar`: o que a esteira faz com o item de projeto que precisa de um produto para gravar e o projeto não tem repositório, página nem protótipo; ver **Recursos da entrega** em [Projetos](projetos.md)) e `ferramentas` (as regras de ferramentas por etapa, abaixo); sem opções, valem as regras do painel |
+| `desenvolver` | Ticket ou pedido no painel → plano, código, gates com auto-correção, score e revisão do código. `agente` (um nome de `agentes` ou a CLI), `revisor` (o Revisor: um nome de `agentes`, a CLI, `auto` ou `off`), `revisor_passadas` (`1`, `2` ou `auto`), `correcoes` (0 a 5), `revisao` (`humana`, ou `automatica` com `score_minimo`) e `sem_produto` (`pedir`, `prototipar` ou `parar`: o que a esteira faz com o item de projeto que precisa de um produto para gravar e o projeto não tem repositório, página nem protótipo; ver **Recursos da entrega** em [Projetos](projetos.md)), `ferramentas` (as regras de ferramentas por etapa, abaixo) e `relay_resumo` (o modelo do resumo da execução do relay, abaixo); sem opções, valem as regras do painel |
 | `staging` | A imagem do PR sobe em staging no app do VVCloud (`vvcloud`, `servico` do template), ou o workflow do próprio repositório roda com `ambiente=staging` (`github_actions`), ou a imagem do commit sobe no Deployment do cluster do cliente (`kubernetes`) ou no serviço do Amazon ECS dele (`aws_ecs`; os três abaixo) |
 | `promover` | A branch de trabalho vai para a de produção por PR juntado; conflito vira o job "Juntar main na develop" |
 | `aprovar` | Pedido de produção no painel do VVCloud (serviço: a imagem; app de celular: a versão, com notas e changelog), ou os revisores obrigatórios do environment do GitHub (`github_actions`), ou o painel do VVBuilder (`kubernetes` e `aws_ecs`) |
@@ -87,6 +87,31 @@ Em `desenvolver`, `ferramentas` diz que ferramentas cada etapa pode usar:
   que os confere nas ações do chat (ver **O relay** em [Agentes](agentes.md)).
 
 O `GET /api/esteira.yaml` devolve as regras como foram gravadas.
+
+### Resumo da execução do relay
+
+Em `desenvolver`, `relay_resumo` é o modelo (markdown, até 4000 caracteres) do bloco `resumo_md` que o chat do relay
+mostra à pessoa em cada etapa (ver **O relay** em [Agentes](agentes.md)). O servidor preenche `{papel}`, `{etapa}` (o
+passo), `{job}`, `{repo}`, `{linhas}` (uma linha de tabela por ação, as 30 últimas), `{arquivos}`, `{comandos}` (os 10
+últimos, com ✅/❌) e `{tempo}` (desde o pegar); o placeholder desconhecido fica como está. Sem `relay_resumo`, vale o
+padrão:
+
+```yaml
+- desenvolver:
+    agente: acp-relay
+    relay_resumo: |
+      **Operador:** relay · {papel} · **Etapa:** {etapa} · **Job:** #{job} ({repo})
+
+      | # | Ação | Alvo | Resultado | Tempo |
+      | --- | --- | --- | --- | --- |
+      {linhas}
+
+      **Arquivos tocados:** {arquivos}
+      **Comandos e testes:** {comandos}
+      **Tempo na etapa:** {tempo}
+```
+
+O orquestrador manda o modelo no passo, e a fila do relay o guarda na tarefa quando o kit a publica.
 
 ### Deploy pelo GitHub Actions do repositório
 

@@ -232,6 +232,13 @@ funções puras, e `relay_fila.py`):
 - No critique e no analyze, o JSON do passo vai em `resultado` no `entregar`: o kit o põe no fim da resposta depois de
   `[resultado do relay]`, e o worker o usa no lugar de procurar o JSON no resumo. O Revisor pelo relay recebe o MCP do
   VVPost no perfil de leitura do critique, com as regras do passo.
+- **O resumo da execução** (`orchestrator/app/relay_resumo.py`): as respostas de `acoes`, `GET /api/relay/acoes/{id}`
+  (com a ação atual, ⏳ enquanto não volta), `entregar` e `GET /api/relay/etapa` trazem `resumo_md`, um bloco em
+  markdown que o servidor preenche com quem opera, a etapa, o job e uma tabela das ações do turno (alvo, ✅/❌/⏳,
+  tempo), os arquivos tocados, os comandos e o tempo desde o pegar; só metadados, nada de conteúdo de arquivo nem de
+  saída de comando. `pegar` e `etapa` trazem `modelo_resposta`: o chat mostra o `resumo_md` da última resposta como
+  está e depois, em até 3 linhas, o que fez e o próximo passo. O modelo do bloco é configurável em
+  `desenvolver.relay_resumo` (ver [esteira.yaml](esteira-yaml.md)).
 
 **Só o relay opera.** A regra `relay_modo` do painel (`auto`, o padrão, `ligado` ou `desligado`; `POST /api/relay/modo`)
 diz quando o relay assume as escolhas automáticas: `ligado`, ou `auto` com alguma chamada do painel em `/api/relay/*`
