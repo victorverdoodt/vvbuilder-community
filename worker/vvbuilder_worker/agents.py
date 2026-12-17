@@ -30,6 +30,9 @@ class Agent:
     binary: str | None
     keys: tuple[str, ...]
     login_files: tuple[str, ...]
+    # A CLI que não precisa de chave nem de login (o relay do ChatGPT: quem conduz é a conversa no ChatGPT, pelo hub)
+    # fica pronta só por estar instalada ("sem_credencial" no manifesto, clis.py).
+    sem_credencial: bool = False
 
     def capability(self) -> dict:
         if self.binary is None:
@@ -46,9 +49,10 @@ class Agent:
         login = next((f for f in self.login_files if os.path.exists(os.path.join(HOME, f))), None)
         if login_cli.ligado(self.id):  # o login da própria CLI, montado no sandbox (login_cli.py): a chave não entra
             key, login = None, login_cli.LOGINS[self.id].pasta
-        note = f"credencial: {key}" if key else (f"login: ~/{login}" if login else f"cole {' ou '.join(self.keys)} abaixo ou defina no .env")
+        note = f"credencial: {key}" if key else (f"login: ~/{login}" if login else "sem credencial: conduzido por você" if self.sem_credencial
+                                                  else f"cole {' ou '.join(self.keys)} abaixo ou defina no .env")
         # O nome das chaves presentes (nunca o valor): o roteador só manda ao OpenCode um modelo de provedor com chave.
-        cap = {"id": self.id, "label": self.label, "adaptador": clis.adaptador(self.id), "installed": bool(path), "configured": bool(key or login), "version": version, "note": note,
+        cap = {"id": self.id, "label": self.label, "adaptador": clis.adaptador(self.id), "installed": bool(path), "configured": bool(key or login or self.sem_credencial), "version": version, "note": note,
                "keys": [k for k in self.keys if os.environ.get(k) and not login_cli.ligado(self.id)], "login": bool(login),
                **login_cli.capacidade(self.id)}
         if clis.adaptador(self.id) == "opencode" and path and (models := modelos_cli.opencode_models()):
@@ -58,7 +62,8 @@ class Agent:
 
 def _agentes() -> dict[str, Agent]:
     """Os agentes desta máquina: uma por CLI dos manifestos (os kits e o acp.json, clis.py), na ordem deles, e o simulado."""
-    out = {cid: Agent(cid, m["rotulo"], m["binario"], tuple(m["chaves"]), tuple(m["credenciais"])) for cid, m in clis.todas().items()}
+    out = {cid: Agent(cid, m["rotulo"], m["binario"], tuple(m["chaves"]), tuple(m["credenciais"]), bool(m.get("sem_credencial")))
+           for cid, m in clis.todas().items()}
     simulado = Agent("simulado", "Simulado (demo, sem chave)", None, (), ())
     antes = [k for k, m in clis.todas().items() if m["ordem"] < 50]
     return {**{k: out[k] for k in antes}, "simulado": simulado, **{k: v for k, v in out.items() if k not in antes}}

@@ -13,6 +13,7 @@ Sem o ChatGPT responder, o relay manda um "pensamento" a cada BATIMENTO_S para o
 
 import json
 import os
+import queue
 import subprocess
 import sys
 import threading
@@ -22,11 +23,19 @@ import urllib.request
 import uuid
 
 VERSAO = 1
+VERSAO_RELAY = "0.2.0"
 ESPERA_S = 25
 BATIMENTO_S = 300
 SAIDA_MAX = 60_000
 LEITURA_MAX = 200_000
 RODAR_MAX_S = 600
+# O prazo de cada chamada a um MCP do passo (CHATGPT_RELAY_MCP_TIMEOUT_S, ou tempo_s na própria chamada, até o teto), e o
+# da partida do servidor (initialize e tools/list). Passou, o ChatGPT recebe o erro em vez de esperar sem fim.
+CHAMADA_MCP_S = 180
+CHAMADA_MCP_MAX_S = 1800
+PARTIDA_MCP_S = 60
+# Enquanto uma ação roda, o relay avisa o worker de tempos em tempos (o log mostra, e o agente_parado não a dá por presa).
+AINDA_RODANDO_S = 60
 
 _saida = threading.Lock()
 cancelado = threading.Event()
@@ -42,6 +51,13 @@ def _http(metodo, caminho, corpo=None, timeout=60):
     with urllib.request.urlopen(req, timeout=timeout) as r:
         dados = r.read()
         return json.loads(dados) if dados else None
+
+
+def prazo_mcp() -> int:
+    try:
+        return min(max(int(os.environ.get("CHATGPT_RELAY_MCP_TIMEOUT_S") or CHAMADA_MCP_S), 5), CHAMADA_MCP_MAX_S)
+    except ValueError:
+        return CHAMADA_MCP_S
 
 
 def enviar(msg):
@@ -65,41 +81,120 @@ _clientes = {}
 
 
 class McpCliente:
-    """Cliente MCP por stdio, só o necessário: initialize, tools/list e tools/call."""
+    """Cliente MCP por stdio, só o necessário: initialize, tools/list e tools/call, cada pedido com prazo.
 
-    def __init__(self, cfg, raiz):
+    Uma linha própria lê a saída do servidor: a resposta vai para quem pediu, e o pedido que o servidor faz ao cliente
+    (ping, roots/list, elicitation...) ganha resposta na hora. Sem isso, o servidor que pergunta algo ao cliente fica
+    esperando para sempre, e a chamada do ChatGPT junto (job ca607c2a, 17/12: a consulta ao VVPost pendente por minutos).
+    O pedido que passa do prazo mata o servidor (ele abre de novo na próxima chamada) e volta como erro ao ChatGPT.
+    """
+
+    def __init__(self, nome, cfg, raiz):
+        self.nome, self.raiz = nome, raiz
         env = {**os.environ, **{str(e.get("name")): str(e.get("value")) for e in cfg.get("env") or [] if isinstance(e, dict)}}
         self.proc = subprocess.Popen([cfg["command"], *(cfg.get("args") or [])], cwd=raiz, env=env, stdin=subprocess.PIPE,
-                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
         self.n = 0
-        self.pedir("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
-                                  "clientInfo": {"name": "chatgpt-relay", "version": "0.1.0"}})
-        self.proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
-        self.proc.stdin.flush()
-        self.ferramentas = self.pedir("tools/list", {}).get("tools") or []
+        self._escrita = threading.Lock()
+        self._esperando = {}  # id -> queue.Queue
+        self._erros = []
+        threading.Thread(target=self._ler, daemon=True).start()
+        threading.Thread(target=self._ler_erros, daemon=True).start()
+        try:
+            self.pedir("initialize", {"protocolVersion": "2025-06-18", "capabilities": {"roots": {"listChanged": False}},
+                                      "clientInfo": {"name": "chatgpt-relay", "version": VERSAO_RELAY}}, PARTIDA_MCP_S)
+            self._escrever({"jsonrpc": "2.0", "method": "notifications/initialized"})
+            self.ferramentas = self.pedir("tools/list", {}, PARTIDA_MCP_S).get("tools") or []
+        except Exception:
+            self.fechar()
+            raise
 
-    def pedir(self, metodo, params):
-        self.n += 1
-        meu = self.n
-        self.proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": meu, "method": metodo, "params": params}) + "\n")
-        self.proc.stdin.flush()
+    def _escrever(self, msg):
+        with self._escrita:
+            self.proc.stdin.write(json.dumps(msg, ensure_ascii=False) + "\n")
+            self.proc.stdin.flush()
+
+    def _responder_servidor(self, msg):
+        metodo, mid = msg.get("method"), msg.get("id")
+        if metodo == "ping":
+            resposta = {"result": {}}
+        elif metodo == "roots/list":
+            resposta = {"result": {"roots": [{"uri": "file://" + self.raiz, "name": os.path.basename(self.raiz) or "repo"}]}}
+        else:  # sampling, elicitation...: o relay não tem quem responda, e o servidor precisa saber logo
+            resposta = {"error": {"code": -32601, "message": f"o relay do ChatGPT não atende {metodo}"}}
+        try:
+            self._escrever({"jsonrpc": "2.0", "id": mid, **resposta})
+        except (OSError, ValueError):
+            pass
+
+    def _ler(self):
         for linha in self.proc.stdout:
             try:
                 msg = json.loads(linha)
             except ValueError:
                 continue
-            if isinstance(msg, dict) and msg.get("id") == meu and "method" not in msg:
-                if "error" in msg:
-                    raise RuntimeError(json.dumps(msg["error"], ensure_ascii=False)[:1000])
-                return msg.get("result") or {}
-        raise RuntimeError(f"o servidor MCP fechou (código {self.proc.wait()})")
+            if not isinstance(msg, dict):
+                continue
+            if "method" in msg:
+                if "id" in msg:
+                    self._responder_servidor(msg)
+                continue  # aviso (progresso, log): nada a fazer
+            fila = self._esperando.get(msg.get("id"))
+            if fila is not None:
+                fila.put(msg)
+        for fila in list(self._esperando.values()):
+            fila.put(None)
+
+    def _ler_erros(self):
+        for linha in self.proc.stderr:
+            self._erros = (self._erros + [linha.rstrip()])[-20:]
+
+    def erros(self):
+        return " | ".join(x for x in self._erros[-5:] if x)[:600]
+
+    def vivo(self):
+        return self.proc.poll() is None
+
+    def fechar(self):
+        try:
+            self.proc.kill()
+        except OSError:
+            pass
+
+    def pedir(self, metodo, params, prazo):
+        self.n += 1
+        meu = self.n
+        fila = queue.Queue()
+        self._esperando[meu] = fila
+        try:
+            try:
+                self._escrever({"jsonrpc": "2.0", "id": meu, "method": metodo, "params": params})
+            except (OSError, ValueError):
+                raise RuntimeError(f"o servidor MCP {self.nome} fechou (código {self.proc.poll()}){self._sufixo()}") from None
+            try:
+                msg = fila.get(timeout=prazo)
+            except queue.Empty:
+                self.fechar()
+                raise TimeoutError(f"o servidor MCP {self.nome} não respondeu a {metodo} em {int(prazo)} s; parei o "
+                                   f"servidor, que abre de novo na próxima chamada{self._sufixo()}") from None
+            if msg is None:
+                raise RuntimeError(f"o servidor MCP {self.nome} fechou (código {self.proc.wait()}){self._sufixo()}")
+            if "error" in msg:
+                raise RuntimeError(json.dumps(msg["error"], ensure_ascii=False)[:1000])
+            return msg.get("result") or {}
+        finally:
+            self._esperando.pop(meu, None)
+
+    def _sufixo(self):
+        e = self.erros()
+        return f". Saída de erro do servidor: {e}" if e else ""
 
 
 def _cliente(nome, raiz):
     if nome not in SERVIDORES:
         raise ValueError(f"servidor MCP desconhecido: {nome}; os deste passo: {', '.join(SERVIDORES) or 'nenhum'}")
-    if nome not in _clientes or _clientes[nome].proc.poll() is not None:
-        _clientes[nome] = McpCliente(SERVIDORES[nome], raiz)
+    if nome not in _clientes or not _clientes[nome].vivo():
+        _clientes[nome] = McpCliente(nome, SERVIDORES[nome], raiz)
     return _clientes[nome]
 
 
@@ -196,7 +291,8 @@ def executar(raiz, acao):
         argumentos = a.get("argumentos") or {}
         if isinstance(argumentos, str):
             argumentos = json.loads(argumentos or "{}")
-        return _corta(_conteudo(c.pedir("tools/call", {"name": a.get("ferramenta"), "arguments": argumentos})))
+        prazo = min(max(int(a.get("tempo_s") or 0) or prazo_mcp(), 5), CHAMADA_MCP_MAX_S)
+        return _corta(_conteudo(c.pedir("tools/call", {"name": a.get("ferramenta"), "arguments": argumentos}, prazo)))
     raise ValueError(f"ação desconhecida: {tipo}")
 
 
@@ -239,13 +335,10 @@ def turno(sessao, raiz, prompt):
             texto(sessao, "O ChatGPT desistiu do passo: " + str((acao.get("args") or {}).get("motivo") or ""))
             return "refusal"
         chamada = str(acao["id"])
-        aviso(sessao, {"sessionUpdate": "tool_call", "toolCallId": chamada, "title": acao.get("tipo"), "kind":
-                       "edit" if acao.get("tipo") in ("escrever", "trocar") else "execute" if acao.get("tipo") == "rodar" else "read",
+        aviso(sessao, {"sessionUpdate": "tool_call", "toolCallId": chamada, "title": titulo(acao), "kind":
+                       "edit" if acao.get("tipo") in ("escrever", "trocar") else "execute" if acao.get("tipo") in ("rodar", "mcp_chamar") else "read",
                        "status": "in_progress", "rawInput": acao.get("args")})
-        try:
-            saida, ok = executar(raiz, acao), True
-        except Exception as e:  # noqa: BLE001 - o erro volta ao ChatGPT, que decide
-            saida, ok = f"erro: {e}", False
+        saida, ok = executar_avisando(sessao, raiz, acao)
         aviso(sessao, {"sessionUpdate": "tool_call_update", "toolCallId": chamada, "status": "completed" if ok else "failed",
                        "rawOutput": saida[:2000]})
         try:
@@ -253,6 +346,41 @@ def turno(sessao, raiz, prompt):
         except (urllib.error.URLError, OSError) as e:
             texto(sessao, f"não consegui devolver o resultado ao hub ({e})\n", "agent_thought_chunk")
     return "cancelled"
+
+
+def titulo(acao) -> str:
+    """O nome da ação no log do passo, com o alvo: "ler src/app.py", "rodar npm test", "vvpost.consultar"."""
+    tipo, a = str(acao.get("tipo") or "ação"), acao.get("args") or {}
+    if tipo in ("mcp_chamar", "mcp_esquema"):
+        alvo = f"{a.get('servidor') or '?'}.{a.get('ferramenta') or '?'}"
+        return alvo if tipo == "mcp_chamar" else f"esquema {alvo}"
+    if tipo == "mcp_listar":
+        return "ferramentas " + str(a.get("servidor") or "dos MCPs do passo")
+    alvo = a.get("caminho") or a.get("comando") or a.get("padrao") or ""
+    return " ".join(f"{tipo} {alvo}".split())[:160]
+
+
+def executar_avisando(sessao, raiz, acao):
+    """Roda a ação numa linha própria e, enquanto ela não volta, avisa o worker a cada AINDA_RODANDO_S (o log mostra o
+    que está demorando). Devolve (saída, ok); o erro vira texto para o ChatGPT, que decide."""
+    pronto = {}
+
+    def rodar():
+        try:
+            pronto["saida"], pronto["ok"] = executar(raiz, acao), True
+        except Exception as e:  # noqa: BLE001 - o erro volta ao ChatGPT, que decide
+            pronto["saida"], pronto["ok"] = f"erro: {e}", False
+
+    linha = threading.Thread(target=rodar, daemon=True)
+    inicio = time.monotonic()
+    linha.start()
+    while True:
+        linha.join(AINDA_RODANDO_S)
+        if not linha.is_alive():
+            return pronto["saida"], pronto["ok"]
+        if cancelado.is_set():
+            return "erro: o passo foi cancelado no VVBuilder enquanto a ação rodava", False
+        texto(sessao, f"{titulo(acao)}: rodando há {int(time.monotonic() - inicio)} s\n", "agent_thought_chunk")
 
 
 def _guardar_mcps(lista):
@@ -276,7 +404,6 @@ def _leitor(fila):
 
 
 def main():
-    import queue
     fila = queue.Queue()
     threading.Thread(target=_leitor, args=(fila,), daemon=True).start()
     sessoes = {}  # sessionId -> {"cwd"}
@@ -289,7 +416,7 @@ def main():
         metodo, params, mid = msg.get("method"), msg.get("params") or {}, msg.get("id")
         if metodo == "initialize":
             enviar({"id": mid, "result": {"protocolVersion": VERSAO, "agentCapabilities": {"loadSession": True},
-                                          "agentInfo": {"name": "chatgpt-relay", "version": "0.1.0"}, "authMethods": []}})
+                                          "agentInfo": {"name": "chatgpt-relay", "version": VERSAO_RELAY}, "authMethods": []}})
         elif metodo == "session/new":
             sid = uuid.uuid4().hex
             sessoes[sid] = {"cwd": os.path.realpath(params.get("cwd") or ".")}
@@ -323,6 +450,6 @@ def main():
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--version"]:
-        print("chatgpt-relay 0.1.0")
+        print("chatgpt-relay " + VERSAO_RELAY)
         sys.exit(0)
     sys.exit(main())

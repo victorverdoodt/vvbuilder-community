@@ -13,6 +13,7 @@ nova entra com um kit novo, sem mudar o motor. O $WORKER_DATA/acp.json de antes 
         "comando": ["qwen", "--acp"], "modelo": ["--model", "{model}"],   # só no acp
         "chaves": ["ANTHROPIC_API_KEY"],     # as variáveis que a CLI lê do ambiente (presente = configurada)
         "credenciais": [".claude/.credentials.json"],   # o arquivo de login, relativo ao HOME
+        "sem_credencial": false,             # true: pronta só por estar instalada (o relay do ChatGPT, sem chave nem login)
         "login": {"pasta": ".claude", "variavel": "CLAUDE_CONFIG_DIR", "raiz": false, "hosts": [...], "tira": [...],
                   "entrar": "claude auth login", "risco": ""},
         "autenticacao": [ ...as formas de entrar, ver autenticacao.py... ]}}
@@ -67,6 +68,7 @@ def validar(cid: str, m: dict, origem: str = "") -> dict | None:
         "comando": comando, "modelo": _textos(m.get("modelo"), 120, 8),
         "chaves": [v for v in _textos(m.get("chaves"), 64) if VAR.match(v)],
         "credenciais": _textos(m.get("credenciais"), 200, 8),
+        "sem_credencial": m.get("sem_credencial") is True,
         "login": {"pasta": pasta, "variavel": variavel if VAR.match(variavel) else "", "raiz": bool(lg.get("raiz")),
                   "hosts": _textos(lg.get("hosts"), 120), "tira": [v for v in _textos(lg.get("tira"), 64) if VAR.match(v)],
                   "entrar": _texto(lg.get("entrar"), 300), "risco": _texto(lg.get("risco"), 400)} if pasta else None,
