@@ -1,0 +1,7 @@
+openbackend 1 Desistir
+
+schema title=Desistir type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"b30c4639e91aa5cd"}
+  properties
+    motivo default="" maxLength=4000 title=Motivo type=string
+    tarefa_id anyOf=[{"maxLength":80,"type":"string"},{"type":"null"}] title="Tarefa Id"
+    token anyOf=[{"maxLength":200,"type":"string"},{"type":"null"}] title=Token

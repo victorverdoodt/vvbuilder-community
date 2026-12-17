@@ -1,6 +1,6 @@
 openbackend 1 SettingsInput
 
-schema title=SettingsInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"be289683774e5eab"}
+schema title=SettingsInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"e76595554ef58a1c"}
   properties
     agent_max_turns anyOf=[{"maximum":500,"minimum":1,"type":"integer"},{"type":"null"}] title="Agent Max Turns"
     alerta_espaco_min anyOf=[{"maximum":1440,"minimum":1,"type":"integer"},{"type":"null"}] title="Alerta Espaco Min"
@@ -15,6 +15,7 @@ schema title=SettingsInput type=object x-vvpost={"source":"openapi/vvbuilder.jso
     max_fixes anyOf=[{"maximum":5,"minimum":0,"type":"integer"},{"type":"null"}] title="Max Fixes"
     mecanismos anyOf=[{"additionalProperties":{"type":"boolean"},"type":"object"},{"type":"null"}] title=Mecanismos
     plan_step anyOf=[{"examples":["sempre"],"pattern":"^(sempre|nunca)$","type":"string"},{"type":"null"}] title="Plan Step"
+    relay_modo anyOf=[{"examples":["auto"],"pattern":"^(auto|ligado|desligado)$","type":"string"},{"type":"null"}] title="Relay Modo"
     require_approval anyOf=[{"type":"boolean"},{"type":"null"}] title="Require Approval"
     reviewer_agent anyOf=[{"examples":["auto"],"pattern":"^(auto|off|claude-code|codex|gemini|opencode)$","type":"string"},{"type":"null"}] title="Reviewer Agent"
     reviewer_model anyOf=[{"maxLength":120,"type":"string"},{"type":"null"}] title="Reviewer Model"

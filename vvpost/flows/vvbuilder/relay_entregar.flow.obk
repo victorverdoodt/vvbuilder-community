@@ -2,10 +2,11 @@ openbackend 1 relay_entregar
 
 flow vvbuilder.relay_entregar "Relay Entregar" extends=vvbuilder order=269
   node request "Request" type=request
-    request method=POST url=/api/relay/entregar body={"espera":0,"resumo":"","tarefa_id":"string"}
+    request method=POST url=/api/relay/entregar
+      body espera=0 resultado={} resumo="" tarefa_id=string token="{{VVBUILDER_TOKEN}}"
       bodySchema: Entregar
   example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
     schema: any
   example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
     schema: HTTPValidationError
-  source operation="POST /api/relay/entregar" hash=aca0220e78073ab3 operationId=relay_entregar
+  source operation="POST /api/relay/entregar" hash=2ca704ee7bd6334a operationId=relay_entregar

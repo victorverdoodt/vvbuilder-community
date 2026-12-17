@@ -35,6 +35,18 @@
             "maxLength": 40,
             "title": "Tipo",
             "type": "string"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
           }
         },
         "required": [
@@ -1351,6 +1363,42 @@
         "title": "Decision",
         "type": "object"
       },
+      "Desistir": {
+        "properties": {
+          "motivo": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Motivo",
+            "type": "string"
+          },
+          "tarefa_id": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tarefa Id"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          }
+        },
+        "title": "Desistir",
+        "type": "object"
+      },
       "Devolucao": {
         "properties": {
           "base": {
@@ -1397,6 +1445,18 @@
             ],
             "title": "Espera"
           },
+          "resultado": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resultado"
+          },
           "resumo": {
             "default": "",
             "maxLength": 200000,
@@ -1414,6 +1474,18 @@
               }
             ],
             "title": "Tarefa Id"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
           }
         },
         "title": "Entregar",
@@ -2179,6 +2251,21 @@
           "motivo"
         ],
         "title": "Marca",
+        "type": "object"
+      },
+      "Modo": {
+        "properties": {
+          "modo": {
+            "example": "auto",
+            "pattern": "^(auto|ligado|desligado)$",
+            "title": "Modo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "modo"
+        ],
+        "title": "Modo",
         "type": "object"
       },
       "Motivo": {
@@ -3984,6 +4071,19 @@
               }
             ],
             "title": "Plan Step"
+          },
+          "relay_modo": {
+            "anyOf": [
+              {
+                "example": "auto",
+                "pattern": "^(auto|ligado|desligado)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relay Modo"
           },
           "require_approval": {
             "anyOf": [
@@ -13334,6 +13434,22 @@
           },
           {
             "in": "query",
+            "name": "token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          },
+          {
+            "in": "query",
             "name": "espera",
             "required": false,
             "schema": {
@@ -13379,7 +13495,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Motivo"
+                "$ref": "#/components/schemas/Desistir"
               }
             }
           },
@@ -13458,6 +13574,87 @@
           }
         },
         "summary": "Relay Estado"
+      }
+    },
+    "/api/relay/etapa": {
+      "get": {
+        "operationId": "relay_etapa",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Relay Etapa"
+      }
+    },
+    "/api/relay/modo": {
+      "post": {
+        "description": "Grava a regra relay_modo (auto, ligado, desligado) e devolve o modo e se o relay está ativo.",
+        "operationId": "relay_modo_gravar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Modo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Relay Modo Gravar"
       }
     },
     "/api/relay/pegar": {
