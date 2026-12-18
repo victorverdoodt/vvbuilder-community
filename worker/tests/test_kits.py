@@ -49,7 +49,7 @@ class Kits(unittest.TestCase):
         self.kit("midia", {"id": "midia", "plugin": "Inválido!", "ferramentas": {"ffmpeg": "converte"}})
         e = kits.executaveis(self.pasta)
         self.assertEqual(e["vv-blender"], {"uso": "render: PNG de malhas | script: roda um script", "kit": "blender",
-                                           "plugin": "vvpost-ferramenta-blender", "caminho": None})
+                                           "plugin": "vvpost-ferramenta-blender", "caminho": None, "prazo_s": None})
         self.assertEqual((e["blender"]["caminho"], e["blender"]["uso"]), ("/opt/blender/blender", "o Blender"))
         self.assertEqual(e["ffmpeg"]["plugin"], None)
         self.assertEqual(sorted(e), ["MCP", "blender", "ffmpeg", "vv-blender"])
@@ -57,13 +57,16 @@ class Kits(unittest.TestCase):
 
     def test_regra_da_esteira_pelo_plugin(self):
         blender = ("vv-blender", "vvpost-ferramenta-blender")
-        self.assertTrue(kits.permitido(*blender, None))
+        # Só liberado entra: sem regra, ou com permitir sem * nem plugin:, nada (o Victor, 18/12).
+        self.assertFalse(kits.permitido(*blender, None))
+        self.assertFalse(kits.permitido(*blender, {"bloquear": ["install_plugins"]}))
+        self.assertTrue(kits.permitido(*blender, {"permitir": ["*"]}))
         self.assertTrue(kits.permitido(*blender, {"permitir": ["plugin:vvpost-ferramenta-blender/*"]}))
         self.assertTrue(kits.permitido(*blender, {"permitir": ["plugin:vvpost-ferramenta-blender/vv_blender"]}))
         self.assertFalse(kits.permitido("blender", "vvpost-ferramenta-blender", {"permitir": ["plugin:vvpost-ferramenta-blender/vv-blender"]}))
         self.assertFalse(kits.permitido(*blender, {"permitir": ["plugin:vvpost-ferramenta-midia/*"]}))
         self.assertFalse(kits.permitido(*blender, {"permitir": ["leitura"]}))
-        self.assertTrue(kits.permitido(*blender, {"permitir": ["relay:mcp_chamar"]}))
+        self.assertFalse(kits.permitido(*blender, {"permitir": ["relay:mcp_chamar"]}))
         self.assertFalse(kits.permitido(*blender, {"permitir": ["*"], "bloquear": ["plugin:vvpost-ferramenta-blender/*"]}))
         self.assertFalse(kits.permitido("x", None, {"permitir": ["plugin:vvpost-ferramenta-blender/*"]}))
 

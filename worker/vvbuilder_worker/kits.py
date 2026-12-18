@@ -30,6 +30,10 @@ _PLUGIN = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 # O padrão plugin: da esteira (o mesmo de orchestrator/app/relay_regras.py, PLUGIN).
 _PADRAO_PLUGIN = re.compile(r"^plugin:([a-z0-9-]+)/(\*|[a-z0-9_-]+)$")
 USO_MAX = 1200
+# O prazo de uma chamada do kit (prazo_max_s no kit.json): sem ele, o do MCP kit (kit_mcp.PRAZO_MAX_S); com ele, entre
+# PRAZO_MIN_S e PRAZO_TETO_S. Um render longo passa dos 14 minutos padrão: o kit diz quanto o executável dele pode levar.
+PRAZO_MIN_S = 60
+PRAZO_TETO_S = 3600
 
 
 def executavel(chave: str) -> tuple[str, str | None, str | None] | None:
@@ -75,7 +79,14 @@ def _ler(caminho: str) -> dict | None:
         "ferramentas": {n: _texto(u, 400) for n, u in ferramentas.items() if executavel(n) and _texto(u, 400)},
         "notas": {m: _texto(t, 6000) for m, t in notas.items() if isinstance(m, str) and _texto(t, 6000)},
         "plugin": bruto["plugin"] if isinstance(bruto.get("plugin"), str) and _PLUGIN.match(bruto["plugin"]) else None,
+        "prazo_s": _prazo(bruto.get("prazo_max_s")),
     }
+
+
+def _prazo(valor) -> int | None:
+    if isinstance(valor, bool) or not isinstance(valor, (int, float)):
+        return None
+    return min(max(int(valor), PRAZO_MIN_S), PRAZO_TETO_S)
 
 
 def carregar(pasta: str | None = None) -> list[dict]:
@@ -94,7 +105,7 @@ def carregar(pasta: str | None = None) -> list[dict]:
 
 
 def executaveis(pasta: str | None = None) -> dict[str, dict]:
-    """Os executáveis dos kits: nome -> {uso, kit, plugin, caminho}. Os subcomandos de um executável juntam o uso dele
+    """Os executáveis dos kits: nome -> {uso, kit, plugin, caminho, prazo_s}. Os subcomandos de um executável juntam o uso dele
     ("render: ... | script: ..."); o primeiro kit em ordem de id vence um nome repetido."""
     out: dict[str, dict] = {}
     for kit in carregar(pasta):
@@ -105,11 +116,17 @@ def executaveis(pasta: str | None = None) -> dict[str, dict]:
                 continue
             parte = f"{sub}: {uso}" if sub else uso
             if atual is None:
-                out[nome] = {"uso": parte[:USO_MAX], "kit": kit["id"], "plugin": kit["plugin"], "caminho": caminho}
+                out[nome] = {"uso": parte[:USO_MAX], "kit": kit["id"], "plugin": kit["plugin"], "caminho": caminho,
+                             "prazo_s": kit["prazo_s"]}
             else:
                 atual["uso"] = f"{atual['uso']} | {parte}"[:USO_MAX]
                 atual["caminho"] = atual["caminho"] or caminho
     return out
+
+
+def prazo_maior(pasta: str | None = None) -> int | None:
+    """O maior prazo_max_s entre os kits desta máquina, ou None: o MCP kit espera ao menos esse tanto (mcps.para)."""
+    return max((k["prazo_s"] for k in carregar(pasta) if k["prazo_s"]), default=None)
 
 
 def ferramentas(pasta: str | None = None) -> dict[str, str]:
@@ -126,16 +143,16 @@ def _casa_plugin(padrao: str, nome: str, plugin: str | None) -> bool:
 
 def permitido(nome: str, plugin: str | None, regra: dict | None) -> bool:
     """A ferramenta de kit entra pela regra do passo (esteira.yaml, desenvolver.ferramentas)? Como as ferramentas de um
-    MCP (relay_regras.ferramenta_permitida no orquestrador), com o plugin do kit no lugar do nome: bloquear vence;
-    permitir sem itens de ferramenta não restringe; com eles, só * e plugin:<id>/* ou plugin:<id>/<executável> liberam
-    (um nome de ferramenta ou um perfil do VVPost não casa com kit). Sem regra, tudo."""
+    MCP (relay_regras.kit_permitido no orquestrador), com o plugin do kit no lugar do nome: só liberada entra, por * ou
+    plugin:<id>/* ou plugin:<id>/<executável> em permitir (um nome de ferramenta ou um perfil do VVPost não casa com
+    kit), e bloquear vence. Sem regra, ou sem esses itens em permitir, nada: o plugin entra no passo quando a esteira o
+    libera (desenvolver.ferramentas)."""
     if not isinstance(regra, dict) or not regra:
-        return True
+        return False
     de_ferramenta = lambda lista: [str(p) for p in lista or [] if not str(p).startswith("relay:")]  # noqa: E731
     if any(_casa_plugin(p, nome, plugin) for p in de_ferramenta(regra.get("bloquear"))):
         return False
-    permitir = de_ferramenta(regra.get("permitir"))
-    return not permitir or any(_casa_plugin(p, nome, plugin) for p in permitir)
+    return any(_casa_plugin(p, nome, plugin) for p in de_ferramenta(regra.get("permitir")))
 
 
 def nota(mcp: str, pasta: str | None = None) -> str:

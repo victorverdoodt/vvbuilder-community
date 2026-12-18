@@ -6,7 +6,7 @@ import base64
 import os
 import re
 from datetime import timezone
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
@@ -30,6 +30,10 @@ class JobInput(BaseModel):
     # Quem abriu: "central" quando foi a central do VVPost (central.py: tetos e disjuntor só para ela). Ou, como objeto
     # {caminho, remoto, projeto}, o repositório aberto no VVPost (origem_repo.py): fica no ticket e volta como `origem`.
     origem: Annotated[str, Field(max_length=120)] | dict | None = None
+    # "documentacao": o pedido é só documentação (specs, diagramas, ADRs). O prompt de cada passo leva o escopo e os gates
+    # conferem que o job mudou só documentos, sem a suíte (modo_doc.py). "codigo" é a esteira de sempre. Sem o modo, vale
+    # o do repositório (esteira.yaml, desenvolver.modo), senão codigo.
+    modo: Literal["codigo", "documentacao"] | None = None
 
     def quem(self) -> str | None:
         return self.origem if isinstance(self.origem, str) else None
@@ -85,17 +89,20 @@ def create_job(body: JobInput):
         irmas = central_brief.irmas(body.repo)
         body.issue, sobreposicoes = central_brief.anexar(body.issue, irmas, area)
     s = esteira.regras(body.repo)
+    modo = body.modo or (s.get("modo") if s.get("modo") in ("codigo", "documentacao") else "codigo")
     agent = body.agent or esteira.agente_padrao(body.repo, s)
     max_fixes = s["max_fixes"] if body.max_fixes is None else body.max_fixes
     approval = s["require_approval"] if body.require_approval is None else body.require_approval
     origem = central.origem_de(body.quem())
     ticket = {**({"investigacao": True} if body.investigacao else {}), **({"area": area} if area else {}),
+              **({"modo": modo} if modo != "codigo" else {}),
               **({"origem": o} if (o := origem_repo.limpar(body.origem)) else {})}
     job = db.one("INSERT INTO jobs (title, issue, repo, agent, max_fixes, require_approval, ticket, origem) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
                  body.title, body.issue, body.repo, agent, max_fixes, approval, db.j(ticket) if ticket else None, origem)
     assert job is not None
     db.event(job["id"], "info", f"Job criado {'pela central do VVPost' if origem else 'no painel'}: {body.title} ({body.repo}, agente {agent})"
-             + (", no modo de investigação" if body.investigacao else ""))
+             + (", no modo de investigação" if body.investigacao else "")
+             + (", só documentação (sem código nem testes)" if modo == "documentacao" else ""))
     conducao.start(job["id"], None)
     return {"id": job["id"], **({"irmas": [{"id": f["id"], "titulo": f.get("title"), "area": f.get("area")} for f in irmas],
                                 "sobreposicoes": sobreposicoes} if area is not None else {})}

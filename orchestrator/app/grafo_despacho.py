@@ -375,6 +375,9 @@ def extra_do_passo(job: dict, ticket: dict, key: str, step: str, extra: dict, ro
             extra["guarda"] = mecanismos.envelope(job["repo"], step)
         except Exception as e:
             db.log("guarda", f"job #{job['id']}: envelope não calculado: {e}", "warn")
+    # O modo só documentação (modo_doc.py): o escopo no fim do prompt de cada passo de agente.
+    from . import modo_doc
+    extra = modo_doc.com_escopo(ticket, step, extra)
     return model, extra
 
 

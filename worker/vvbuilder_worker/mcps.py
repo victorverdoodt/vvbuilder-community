@@ -289,11 +289,13 @@ def do_passo(task: dict, valor: str | None = None) -> dict[str, dict]:
         out["verificar"] = {**CATALOGO["verificar"], "env": {**CATALOGO["verificar"]["env"], **({"VVBUILDER_VERIFICAR_RAIZ": raiz} if raiz else {})}}
     # O relay (a CLI conduzida, clis.conduzido) também recebe o kit: o chat usa as ferramentas dos plugins pelo MCP do passo
     # (mcp_chamar), com a regra da esteira por plugin (VVBUILDER_KIT_REGRA, kits.permitido), em vez do shell do rodar.
-    if (task.get("_agente_remoto") or _conduzido(task)) and _kit_na_maquina():
+    if (task.get("_agente_remoto") or _conduzido(task)) and _kit_na_maquina(task.get("ferramentas")):
         env = {**CATALOGO["kit"]["env"], **({"VVBUILDER_KIT_RAIZ": raiz} if (raiz := _raiz(task)) else {})}
         if isinstance(task.get("ferramentas"), dict):
             env["VVBUILDER_KIT_REGRA"] = json.dumps(task["ferramentas"], ensure_ascii=False)
-        out["kit"] = {**CATALOGO["kit"], "env": env}
+        # Um kit com prazo_max_s maior que o padrão (kits.py) alonga a espera da CLI pela chamada, que não corta antes dele.
+        timeout = max(CATALOGO["kit"]["timeout_s"], (kits.prazo_maior() or 0) + 60)
+        out["kit"] = {**CATALOGO["kit"], "env": env, "timeout_s": timeout}
     if (task.get("mecanismos") or {}).get("web"):
         out["web"] = CATALOGO["web"]
     if (task.get("mecanismos") or {}).get("canal"):
@@ -342,9 +344,11 @@ def _conduzido(task: dict) -> bool:
     return isinstance(agente, str) and clis.conduzido(agente)
 
 
-def _kit_na_maquina() -> bool:
-    from . import kit_mcp
-    return bool(kit_mcp.disponiveis())
+def _kit_na_maquina(regra: object) -> bool:
+    """Alguma ferramenta de kit desta máquina que a regra do passo libera (kits.permitido: sem regra, nenhuma)."""
+    from . import kit_mcp, kits
+    regra = regra if isinstance(regra, dict) else None
+    return any(kits.permitido(n, e.get("plugin"), regra) and kit_mcp._caminho(n) for n, e in kit_mcp.KIT.items())
 
 
 def _raiz(task: dict) -> str | None:

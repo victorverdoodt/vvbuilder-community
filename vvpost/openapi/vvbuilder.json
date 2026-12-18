@@ -1855,6 +1855,15 @@
             ],
             "title": "Drenando"
           },
+          "kits": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Kits",
+            "type": "array"
+          },
           "limites": {
             "default": [],
             "items": {
@@ -2099,6 +2108,21 @@
               }
             ],
             "title": "Max Fixes"
+          },
+          "modo": {
+            "anyOf": [
+              {
+                "enum": [
+                  "codigo",
+                  "documentacao"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modo"
           },
           "origem": {
             "anyOf": [
@@ -9333,6 +9357,50 @@
         "summary": "Api Protocolo"
       }
     },
+    "/api/esteira/regras": {
+      "get": {
+        "operationId": "get_regras",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "repo",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Repo"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Regras"
+      }
+    },
     "/api/esteira/regressao": {
       "get": {
         "operationId": "api_regressao",
@@ -12017,7 +12085,7 @@
     },
     "/api/jobs/{job_id}/vvpost": {
       "get": {
-        "description": "A branch do job num bundle, em partes de base64 (vvpost.repo.receive), depois da entrega.",
+        "description": "A branch do job num bundle, em partes de base64 (vvpost.repo.receive), depois da entrega. O bundle leva só o que\no job fez, sobre a principal do VVBuilder; com completo=1 leva todo o histórico, para o workspace que não tem essa\nprincipal (o receive recusa o bundle por falta de pré-requisito).",
         "operationId": "devolver_bundle_job",
         "parameters": [
           {
@@ -12037,6 +12105,16 @@
               "default": 0,
               "title": "Part",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "completo",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Completo",
+              "type": "boolean"
             }
           }
         ],

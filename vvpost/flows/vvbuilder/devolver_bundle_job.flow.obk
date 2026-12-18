@@ -1,12 +1,17 @@
 openbackend 1 devolver_bundle_job
 
-flow vvbuilder.devolver_bundle_job "Devolver Bundle Job" description="A branch do job num bundle, em partes de base64 (vvpost.repo.receive), depois da entrega." extends=vvbuilder order=221
-  node request "Request" type=request request={"method":"GET","url":"/api/jobs/{job_id}/vvpost","query":{"part":"0"}}
+flow vvbuilder.devolver_bundle_job "Devolver Bundle Job" extends=vvbuilder order=221
+  description |
+    A branch do job num bundle, em partes de base64 (vvpost.repo.receive), depois da entrega. O bundle leva só o que
+    o job fez, sobre a principal do VVBuilder; com completo=1 leva todo o histórico, para o workspace que não tem essa
+    principal (o receive recusa o bundle por falta de pré-requisito).
+  node request "Request" type=request
+    request method=GET url=/api/jobs/{job_id}/vvpost query={"part":"0","completo":"false"}
   example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
     schema: any
   example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
     schema: HTTPValidationError
-  source operation="GET /api/jobs/{job_id}/vvpost" hash=08a00c0c8021ad06 operationId=devolver_bundle_job
+  source operation="GET /api/jobs/{job_id}/vvpost" hash=624a0704f7e58cd0 operationId=devolver_bundle_job
   scenario sem_entrega "Job sem a branch para o VVPost: 404"
     overrides
       pathParams job_id="999999"

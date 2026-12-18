@@ -46,7 +46,7 @@ repositorios:
 
 | Etapa | O que faz |
 | --- | --- |
-| `desenvolver` | Ticket ou pedido no painel → plano, código, gates com auto-correção, score e revisão do código. `agente` (um nome de `agentes` ou a CLI), `revisor` (o Revisor: um nome de `agentes`, a CLI, `auto` ou `off`), `revisor_passadas` (`1`, `2` ou `auto`), `correcoes` (0 a 5), `revisao` (`humana`, ou `automatica` com `score_minimo`) e `sem_produto` (`pedir`, `prototipar` ou `parar`: o que a esteira faz com o item de projeto que precisa de um produto para gravar e o projeto não tem repositório, página nem protótipo; ver **Recursos da entrega** em [Projetos](projetos.md)), `ferramentas` (as regras de ferramentas por etapa, abaixo) e `relay_resumo` (o modelo do resumo da execução do relay, abaixo); sem opções, valem as regras do painel |
+| `desenvolver` | Ticket ou pedido no painel → plano, código, gates com auto-correção, score e revisão do código. `agente` (um nome de `agentes` ou a CLI), `revisor` (o Revisor: um nome de `agentes`, a CLI, `auto` ou `off`), `revisor_passadas` (`1`, `2` ou `auto`), `correcoes` (0 a 5), `revisao` (`humana`, ou `automatica` com `score_minimo`) e `sem_produto` (`pedir`, `prototipar` ou `parar`: o que a esteira faz com o item de projeto que precisa de um produto para gravar e o projeto não tem repositório, página nem protótipo; ver **Recursos da entrega** em [Projetos](projetos.md)), `ferramentas` (as regras de ferramentas por etapa, abaixo) `relay_resumo` (o modelo do resumo da execução do relay, abaixo) e `modo` (`codigo` ou `documentacao`: o padrão dos pedidos que não dizem o modo; num repositório só de documentos, `documentacao` faz o pedido mudar só documentos, sem código nem testes); sem opções, valem as regras do painel |
 | `staging` | A imagem do PR sobe em staging no app do VVCloud (`vvcloud`, `servico` do template), ou o workflow do próprio repositório roda com `ambiente=staging` (`github_actions`), ou a imagem do commit sobe no Deployment do cluster do cliente (`kubernetes`) ou no serviço do Amazon ECS dele (`aws_ecs`; os três abaixo) |
 | `promover` | A branch de trabalho vai para a de produção por PR juntado; conflito vira o job "Juntar main na develop" |
 | `aprovar` | Pedido de produção no painel do VVCloud (serviço: a imagem; app de celular: a versão, com notas e changelog), ou os revisores obrigatórios do environment do GitHub (`github_actions`), ou o painel do VVBuilder (`kubernetes` e `aws_ecs`) |
@@ -87,9 +87,10 @@ Em `desenvolver`, `ferramentas` diz que ferramentas cada etapa pode usar:
   que os confere nas ações do chat (ver **O relay** em [Agentes](agentes.md)).
 - As ferramentas de um kit da camada do worker (o Blender do `vvpost-ferramenta-blender`, o OpenSCAD, o OpenFOAM...)
   seguem o `plugin:` do plugin que contribuiu o kit: `plugin:vvpost-ferramenta-blender/*` libera todas as do kit e
-  `plugin:vvpost-ferramenta-blender/vv-blender` só essa; o `bloquear` vence. Um `permitir` só com itens `relay:` não
-  restringe os kits; com nomes ou perfis do MCP do VVPost, sim, e o kit precisa do seu `plugin:` na lista. O kit.json
-  diz de que plugin ele é (`"plugin": "vvpost-ferramenta-blender"`); kit sem `plugin` só entra por `*`. No relay, o chat as chama com `vvbuilder_chamar_ferramenta_do_passo`
+  `plugin:vvpost-ferramenta-blender/vv-blender` só essa; o `bloquear` vence. Ferramenta de plugin só entra liberada:
+  sem regra, ou com um `permitir` sem `*` nem o `plugin:` do kit (só com `relay:`, nomes ou perfis do MCP do VVPost),
+  nenhuma ferramenta de kit aparece nem roda, e o passo nem ganha o MCP `kit`. O kit.json diz de que plugin ele é
+  (`"plugin": "vvpost-ferramenta-blender"`); kit sem `plugin` só entra por `*`. No relay, o chat as chama com `vvbuilder_chamar_ferramenta_do_passo`
   (`servidor: kit`, `ferramenta: executar`, `argumentos: {ferramenta, argumentos: [...]}`); o orquestrador confere a
   regra antes de repassar e o MCP `kit` do worker confere de novo. A etapa lista as liberadas em
   `acoes.ferramentas_do_passo.kits`. O que a ferramenta grava fica no repositório do job e vai na entrega; o `ler` do
@@ -105,6 +106,23 @@ Em `desenvolver`, `ferramentas` diz que ferramentas cada etapa pode usar:
 ```
 
 O `GET /api/esteira.yaml` devolve as regras como foram gravadas.
+
+Um repositório da pasta do VVPost (o que o VVPost cadastrou pelo workspace, sem GitHub) entra no arquivo sem cliente
+pelo nome, sem dono, e só com a etapa `desenvolver`: o arquivo exportado já o traz, e aplicar grava só as opções dessa
+etapa (o projeto e a branch continuam os do workspace, e não há issues, deploy nem sinais):
+
+```yaml
+versao: 1
+repositorios:
+  - repo: dashzappts
+    etapas:
+      - desenvolver:
+          ferramentas:
+            code: {permitir: ["relay:*", "plugin:vvpost-ferramenta-blender/*"], bloquear: ["relay:rodar"]}
+```
+
+O arquivo é sempre inteiro. Colar só um trecho (como o `- desenvolver:` acima) volta com o exemplo de onde ele entra;
+**Descartar** na aba Esteira traz de volta o que está gravado.
 
 ### Resumo da execução do relay
 
@@ -291,7 +309,13 @@ CLI (sem `sistema`), e o mecanismo `sistema_coder` desliga para um repositório 
 curl -s '<VVBUILDER>/api/esteira.yaml?cliente=acme' > esteira.yaml               # a esteira que vale hoje, explicada
 curl -X PUT '<VVBUILDER>/api/esteira?simular=true' --data-binary @esteira.yaml     # o que mudaria, sem gravar
 curl -X PUT '<VVBUILDER>/api/esteira' --data-binary @esteira.yaml                  # aplica, tudo ou nada
+curl -s '<VVBUILDER>/api/esteira/regras?repo=dash'                                # as regras para montar a esteira
 ```
+
+`GET /api/esteira/regras` só lê: devolve o formato do `desenvolver` com o que cada opção faz, as etapas com o papel e as
+instruções de cada uma, os perfis de ferramentas, os plugins que têm ferramenta num worker online (com o `plugin:<id>/*`
+que os libera e as etapas em que a regra do repositório já os libera) e a esteira que vale para o repositório. É dele que
+o `iniciar-projeto` do plugin do VVBuilder no VVPost monta a esteira do objetivo quando o repositório ainda não tem uma.
 
 Aplicar grava os campos de cada repositório (os mesmos do `PATCH /api/repos/{id}`), liga ou desliga o gatilho de
 issues e cadastra o repositório que ainda não está no VVBuilder, se uma conexão do GitHub do cliente o enxerga. O que é

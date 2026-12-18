@@ -282,3 +282,4 @@ from .esteira_arquivo import (  # noqa: E402, F401
 from .esteira_aplicar import (  # noqa: E402, F401
     _achar_no_github, _visivel, aplicar, get_esteira, get_esteira_yaml, put_esteira,
 )
+from .esteira_guia import get_regras  # noqa: E402, F401

@@ -140,10 +140,20 @@ class Kits(unittest.TestCase):
         self.assertTrue(rr.kit_permitido("sem-plugin", None, tudo_menos))
         self.assertFalse(rr.kit_permitido("vv-blender", "vvpost-ferramenta-blender", {"permitir": ["*"], "bloquear": ["*"]}))
 
-    def test_nome_de_ferramenta_e_perfil_nao_casam_com_kit_e_sem_itens_nao_restringe(self):
+    def test_so_liberado_entra_nome_de_ferramenta_e_perfil_nao_casam_com_kit(self):
+        # O Victor, 18/12: plugin só opera "desde que esteja liberado na esteira". Sem regra, nada de kit.
         self.assertFalse(rr.kit_permitido("vv-blender", "vvpost-ferramenta-blender", {"permitir": ["leitura", "vvbuilder_*"], "bloquear": []}))
-        self.assertTrue(rr.kit_permitido("vv-blender", "vvpost-ferramenta-blender", {"permitir": ["relay:mcp_chamar"], "bloquear": []}))
-        self.assertTrue(rr.kit_permitido("vv-blender", "vvpost-ferramenta-blender", None))
+        self.assertFalse(rr.kit_permitido("vv-blender", "vvpost-ferramenta-blender", {"permitir": ["relay:mcp_chamar"], "bloquear": []}))
+        self.assertFalse(rr.kit_permitido("vv-blender", "vvpost-ferramenta-blender", {"bloquear": ["install_plugins"]}))
+        self.assertFalse(rr.kit_permitido("vv-blender", "vvpost-ferramenta-blender", None))
+        self.assertFalse(rr.kit_servidor_permitido(None, KITS))
+        self.assertFalse(rr.kit_servidor_permitido(None, None))
+        self.assertFalse(rr.kit_servidor_permitido({"permitir": ["*"], "bloquear": ["executar"]}, None))
+        self.assertTrue(rr.kit_servidor_permitido({"permitir": ["plugin:vvpost-ferramenta-blender/*"]}, None))
+        # Sem regra, a listagem do kit perde executar e ferramentas, e o resto fica.
+        saida = rr.filtrar_listagem("## kit\n- executar: roda\n- ferramentas: lista\n## vvpost\n- get_source: lê", None, KITS)
+        self.assertNotIn("executar", saida)
+        self.assertIn("- get_source: lê", saida)
 
     def test_a_etapa_lista_as_ferramentas_de_kit_que_pode_usar(self):
         regra = {"permitir": ["plugin:vvpost-ferramenta-blender/*", "leitura"], "bloquear": []}
@@ -151,7 +161,8 @@ class Kits(unittest.TestCase):
         self.assertEqual([k["ferramenta"] for k in kits], ["vv-blender", "blender"])
         self.assertEqual(kits[0]["plugin"], "vvpost-ferramenta-blender")
         self.assertNotIn("kits", rr.da_etapa("code", regra)["acoes"]["ferramentas_do_passo"])  # worker sem a lista
-        self.assertEqual(len(rr.da_etapa("code", None, KITS)["acoes"]["ferramentas_do_passo"]["kits"]), 4)
+        self.assertEqual(rr.da_etapa("code", None, KITS)["acoes"]["ferramentas_do_passo"]["kits"], [])
+        self.assertEqual(len(rr.da_etapa("code", {"permitir": ["*"]}, KITS)["acoes"]["ferramentas_do_passo"]["kits"]), 4)
 
     def test_o_servidor_kit_aparece_com_alguma_ferramenta_liberada(self):
         self.assertTrue(rr.kit_servidor_permitido({"permitir": ["plugin:vvpost-ferramenta-blender/*"]}, KITS))

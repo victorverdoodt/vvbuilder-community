@@ -52,6 +52,8 @@ CREATE TABLE IF NOT EXISTS job_bundles (
   data bytea NOT NULL,
   criado_em timestamptz NOT NULL DEFAULT now()
 );
+-- A mesma branch com todo o histórico (GET .../vvpost?completo=1), feita na primeira vez que o workspace pede.
+ALTER TABLE job_bundles ADD COLUMN IF NOT EXISTS completo bytea;
 -- A prévia do job antes da aprovação (a cada gates): um commit do que o job fez até ali, sobre a principal.
 CREATE TABLE IF NOT EXISTS job_previas (
   job_id int PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
@@ -198,15 +200,30 @@ def devolver_principal(nome: str, part: int = 0):
 
 
 @router.get("/api/jobs/{job_id}/vvpost")
-def devolver_bundle_job(job_id: int, part: int = 0):
-    """A branch do job num bundle, em partes de base64 (vvpost.repo.receive), depois da entrega."""
-    row = db.one("SELECT branch, head, length(data) AS n FROM job_bundles WHERE job_id = %s", job_id)
+def devolver_bundle_job(job_id: int, part: int = 0, completo: bool = False):
+    """A branch do job num bundle, em partes de base64 (vvpost.repo.receive), depois da entrega. O bundle leva só o que
+    o job fez, sobre a principal do VVBuilder; com completo=1 leva todo o histórico, para o workspace que não tem essa
+    principal (o receive recusa o bundle por falta de pré-requisito)."""
+    row = db.one("SELECT j.branch, j.head, length(j.data) AS n, length(j.completo) AS c, t.repo FROM job_bundles j "
+                 "JOIN jobs t ON t.id = j.job_id WHERE j.job_id = %s", job_id)
     if not row:
         raise HTTPException(404, f"O job #{job_id} ainda não tem a branch para o VVPost (só depois da entrega).")
-    partes = max(1, -(-row["n"] // PARTE))
+    coluna, n = "data", row["n"]
+    if completo:
+        coluna, n = "completo", row["c"]
+        if n is None:
+            try:
+                dados = principal_vvpost.bundle_completo_do_job({"name": row["repo"]}, job_id)
+            except principal_vvpost.ErroPrincipal as e:
+                raise HTTPException(409, f"O job #{job_id} não monta a branch inteira: {e}")
+            if dados is None:
+                raise HTTPException(404, f"O job #{job_id} ainda não tem a branch para o VVPost (só depois da entrega).")
+            db.q("UPDATE job_bundles SET completo = %s WHERE job_id = %s", dados, job_id)
+            n = len(dados)
+    partes = max(1, -(-n // PARTE))
     if part < 0 or part >= partes:
         raise HTTPException(400, f"part vai de 0 a {partes - 1}")
-    pedaco = db.one("SELECT substring(data FROM %s FOR %s) AS d FROM job_bundles WHERE job_id = %s", part * PARTE + 1, PARTE, job_id)
+    pedaco = db.one(f"SELECT substring({coluna} FROM %s FOR %s) AS d FROM job_bundles WHERE job_id = %s", part * PARTE + 1, PARTE, job_id)
     return {"parts": partes, "part": part, "branch": row["branch"], "head": row["head"],
             "data": base64.b64encode(bytes(pedaco["d"])).decode()}
 
@@ -255,7 +272,8 @@ async def guardar_bundle_job(job_id: int, request: Request, branch: str, head: s
     if not dados or len(dados) > MAX_PARTES * PARTE:
         raise HTTPException(400, "bundle vazio ou maior que 512 MB")
     db.q("""INSERT INTO job_bundles (job_id, branch, head, data) VALUES (%s, %s, %s, %s)
-            ON CONFLICT (job_id) DO UPDATE SET branch = EXCLUDED.branch, head = EXCLUDED.head, data = EXCLUDED.data, criado_em = now()""",
+            ON CONFLICT (job_id) DO UPDATE SET branch = EXCLUDED.branch, head = EXCLUDED.head, data = EXCLUDED.data,
+                                                completo = NULL, criado_em = now()""",
          job_id, branch, head, dados)
     return {"job": job_id, "bytes": len(dados)}
 

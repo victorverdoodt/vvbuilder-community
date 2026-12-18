@@ -35,7 +35,7 @@ def _regra() -> dict | None:
 
 
 REGRA = _regra()
-PRAZO_MAX_S = 840  # abaixo do timeout_s do catálogo (900)
+PRAZO_MAX_S = 840  # abaixo do timeout_s do catálogo (900); um kit com prazo_max_s (kits.py) vai até o dele
 LINHAS = 200
 CARACTERES = 20000
 
@@ -49,6 +49,11 @@ def _caminho(nome: str) -> str | None:
 def permitida(nome: str) -> bool:
     e = KIT.get(nome)
     return e is not None and kits.permitido(nome, e.get("plugin"), REGRA)
+
+
+def prazo_de(nome: str) -> int:
+    """Quanto a ferramenta pode rodar: o prazo_max_s do kit dela, ou PRAZO_MAX_S."""
+    return int((KIT.get(nome) or {}).get("prazo_s") or PRAZO_MAX_S)
 
 
 def disponiveis() -> dict[str, str]:
@@ -65,7 +70,9 @@ def _ferramentas_mcp() -> list[dict]:
                      "properties": {"ferramenta": {"type": "string", "enum": sorted(disponiveis())},
                                     "argumentos": {"type": "array", "items": {"type": "string"}},
                                     "pasta": {"type": "string", "description": "subpasta do job onde rodar (padrão: o repositório)"},
-                                    "prazo_s": {"type": "integer", "minimum": 1, "maximum": PRAZO_MAX_S}}}},
+                                    "prazo_s": {"type": "integer", "minimum": 1,
+                                                "maximum": max([PRAZO_MAX_S, *map(prazo_de, disponiveis())]),
+                                                "description": "segundos até parar a ferramenta (padrão: o prazo do kit dela)"}}}},
     {"name": "ferramentas", "description": "As ferramentas do kit desta máquina, com o uso de cada uma.",
      "inputSchema": {"type": "object", "additionalProperties": False, "properties": {}}},
     ]
@@ -94,13 +101,14 @@ def executar(args: dict, raiz: str) -> str:
     argumentos = args.get("argumentos") or []
     if not isinstance(argumentos, list) or not all(isinstance(a, str) for a in argumentos):
         raise ValueError("argumentos é uma lista de textos")
-    prazo = min(int(args.get("prazo_s") or PRAZO_MAX_S), PRAZO_MAX_S)
+    teto = prazo_de(nome)
+    prazo = min(int(args.get("prazo_s") or teto), teto)
     try:
         r = subprocess.run([caminho, *argumentos], cwd=_dentro(raiz, args.get("pasta")), stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=prazo)
         codigo, saida = r.returncode, r.stdout
     except subprocess.TimeoutExpired as e:
-        codigo, saida = "tempo esgotado", (e.stdout or "") if isinstance(e.stdout, str) else ""
+        codigo, saida = f"tempo esgotado ({prazo} s)", (e.stdout or "") if isinstance(e.stdout, str) else ""
     linhas = saida.splitlines()[-LINHAS:]
     return f"saída {codigo}\n" + "\n".join(linhas)[-CARACTERES:]
 

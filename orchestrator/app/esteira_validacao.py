@@ -16,9 +16,27 @@ def ler(texto: str) -> dict:
         doc = yaml.safe_load(texto)
     except yaml.YAMLError as e:
         raise esteira.Invalido(f"O arquivo não é YAML nem JSON válido: {e}")
+    if isinstance(doc, list):
+        # Só um trecho (ex.: "- desenvolver: ..."): dizer onde ele entra, em vez de só que falta o resto (Victor, 18/12).
+        raise esteira.Invalido(TRECHO)
     if not isinstance(doc, dict):
         raise esteira.Invalido("O arquivo precisa ser um objeto com versao, cliente e repositorios.")
     return doc
+
+
+TRECHO = ("Isso é só um trecho: o arquivo da esteira é inteiro, com versao, cliente e repositorios, e uma etapa (como "
+          "\"- desenvolver:\") entra dentro do repositório, em etapas. Sem perder o que está gravado: clique em Descartar, ache o "
+          "repositório em repositorios e ponha as opções na etapa desenvolver dele. Por exemplo:\n\n"
+          "versao: 1\n"
+          "repositorios:\n"
+          "  - repo: dono/nome   # do GitHub; o da pasta do VVPost vai só pelo nome\n"
+          "    etapas:\n"
+          "      - desenvolver:\n"
+          "          ferramentas:\n"
+          "            code: {permitir: [\"relay:*\"], bloquear: [\"relay:rodar\"]}")
+
+# O nome de um repositório da pasta do VVPost (repo_vvpost.NOME): sem dono, porque não vem do GitHub.
+PASTA = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 
 
 def _config_fonte(spec: dict) -> dict:
@@ -83,12 +101,34 @@ def _etapa(item, onde: str) -> tuple[str, object]:
     return nome, valor
 
 
+def _da_pasta(r: dict, i: int, agentes: dict | None) -> dict:
+    """Um repositório da pasta do VVPost (repo_vvpost.py, cadastrado pelo nome, sem GitHub): o arquivo só dá as opções da
+    etapa desenvolver dele (o agente, as ferramentas, a revisão...). Não há issues, deploy nem sinais do VVCloud."""
+    nome = esteira._texto(r["repo"], f"repositorios[{i}].repo (o nome do repositório da pasta do VVPost)", PASTA)
+    sobra = sorted(set(r) - {"repo", "gatilho", "etapas"})
+    g = r.get("gatilho")
+    if sobra or (g is not None and g != {"issues": False}):
+        raise esteira.Invalido(f"{nome}: um repositório da pasta do VVPost só leva as etapas (desenvolver); "
+                               f"{', '.join(sobra) or 'gatilho'} vale para os repositórios do GitHub (dono/nome).")
+    lista = r.get("etapas")
+    if not isinstance(lista, list) or len(lista) != 1:
+        raise esteira.Invalido(f"{nome}.etapas: um repositório da pasta do VVPost tem só a etapa desenvolver, ex.: [desenvolver].")
+    etapa, valor = esteira._etapa(lista[0], f"{nome}.etapas[0]")
+    if etapa != "desenvolver":
+        raise esteira.Invalido(f"{nome}.etapas: um repositório da pasta do VVPost tem só a etapa desenvolver (o deploy é do GitHub).")
+    return {"repo": nome, "branch": None, "gatilho": {"issues": False}, "pasta_vvpost": True,
+            "vvpost": {"projeto": nome, "workspace": "vvpost", "ambiente": "vvbuilder"},
+            "etapas": [("desenvolver", esteira._desenvolver(valor, f"{nome}.desenvolver", agentes or {}))], "sinais": None}
+
+
 def validar_repo(r, i: int, agentes: dict | None = None) -> dict:
     """Uma entrada de repositorios para a forma normalizada (a mesma que exportar() monta a partir do banco)."""
     if not isinstance(r, dict):
         raise esteira.Invalido(f"repositorios[{i}]: precisa ser um objeto com repo e etapas.")
     esteira._so(r, f"repositorios[{i}]", ("repo", "branch", "gatilho", "vvpost", "etapas", "sinais"))
-    full = esteira._texto(r.get("repo"), f"repositorios[{i}].repo (dono/nome)", esteira.REPO)
+    if isinstance(r.get("repo"), str) and "/" not in r["repo"]:
+        return _da_pasta(r, i, agentes)
+    full = esteira._texto(r.get("repo"), f"repositorios[{i}].repo (dono/nome do GitHub, ou o nome do repositório da pasta do VVPost)", esteira.REPO)
     onde = full
     out: dict = {"repo": full, "branch": None, "gatilho": {"issues": "vvbuilder"}, "vvpost": {}, "etapas": [], "sinais": None}
     if r.get("branch") is not None:
@@ -472,9 +512,9 @@ def _desenvolver(valor, onde: str, agentes: dict) -> dict:
     if valor is None:
         return {}
     if not isinstance(valor, dict):
-        raise esteira.Invalido(f"{onde}: sem opções, ou {{agente, revisor, revisor_passadas, cache_gates, correcoes, revisao, score_minimo, sem_produto, mecanismos, workers, ferramentas, relay_resumo}}.")
+        raise esteira.Invalido(f"{onde}: sem opções, ou {{agente, revisor, revisor_passadas, cache_gates, correcoes, revisao, score_minimo, sem_produto, mecanismos, workers, ferramentas, relay_resumo, modo}}.")
     esteira._so(valor, onde, ("agente", "revisor", "revisor_passadas", "cache_gates", "correcoes", "revisao", "score_minimo", "sem_produto", "mecanismos", "workers",
-                              "ferramentas", "relay_resumo"))
+                              "ferramentas", "relay_resumo", "modo"))
     out: dict = {}
     if "agente" in valor:
         out["agente"] = esteira._agente(valor["agente"], f"{onde}.agente", agentes)
@@ -522,6 +562,12 @@ def _desenvolver(valor, onde: str, agentes: dict) -> dict:
             out["ferramentas"] = relay_regras.validar(valor["ferramentas"], f"{onde}.ferramentas")
         except relay_regras.Invalido as e:
             raise esteira.Invalido(str(e)) from None
+    if "modo" in valor:
+        # O modo padrão dos pedidos do repositório (modo_doc.py): documentacao num repositório só de documentos, para o
+        # pedido que não diz o modo não virar código (o pedido de docs que a frente implementou, 17/12).
+        if valor["modo"] not in ("codigo", "documentacao"):
+            raise esteira.Invalido(f"{onde}.modo: codigo (a esteira de sempre) ou documentacao (só documentos, sem código nem testes), o padrão dos pedidos.")
+        out["modo"] = valor["modo"]
     if "relay_resumo" in valor:
         # O modelo do resumo da execução que o chat do relay mostra à pessoa (relay_resumo.py), preenchido pela fila.
         from . import relay_resumo
