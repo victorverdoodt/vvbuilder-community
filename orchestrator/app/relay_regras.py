@@ -35,6 +35,11 @@ worker) chegam ao passo pelo MCP kit (worker/vvbuilder_worker/kit_mcp.py: execut
 elas é o do executável e o plugin que o traz, que o worker manda na publicação (relay_portao.kits_do_relay): `plugin:<id>/*`
 libera ou bloqueia todas as do plugin, `plugin:<id>/<executável>` uma só (vv-blender), e `*` vale para todas. Um nome de
 ferramenta ou um perfil não casa com kit. O MCP kit aplica a mesma regra no worker (kits.permitido).
+
+Ferramenta de plugin só entra liberada (o Victor, 18/12: "pra qualquer plugin, poder ser operado via relay desde que esteja
+liberado na esteira"): sem regra, ou com uma regra que não traz `*` nem `plugin:<id>` em permitir, nenhuma ferramenta de
+kit aparece nem roda. As ferramentas do próprio VVPost seguem a tabela de hoje (o perfil do papel), e as de comando dos
+plugins do VVPost já ficam fora do perfil (o --tools só as traz pelo nome ou por plugin:).
 """
 
 from __future__ import annotations
@@ -215,14 +220,13 @@ def _casa_kit(padrao: str, nome: str, plugin: str | None) -> bool:
 
 
 def kit_permitido(nome: str, plugin: str | None, regra: dict | None) -> bool:
-    """A ferramenta de kit `nome` (o executável, vv-blender), do plugin `plugin`, entra pela regra? bloquear vence;
-    permitir sem itens de ferramenta não restringe; com eles, só * e os plugin: do plugin dela liberam."""
+    """A ferramenta de kit `nome` (o executável, vv-blender), do plugin `plugin`, entra pela regra? Só liberada: * ou os
+    plugin: do plugin dela em permitir; bloquear vence. Sem regra, ou sem esses itens em permitir, não entra."""
     if not regra:
-        return True
+        return False
     if any(_casa_kit(p, nome, plugin) for p in _de_ferramenta(regra.get("bloquear"))):
         return False
-    permitir = _de_ferramenta(regra.get("permitir"))
-    return not permitir or any(_casa_kit(p, nome, plugin) for p in permitir)
+    return any(_casa_kit(p, nome, plugin) for p in _de_ferramenta(regra.get("permitir")))
 
 
 def _kits(kits: object) -> list[dict]:
@@ -241,20 +245,19 @@ def plugin_do_kit(nome: str, kits: object) -> str | None:
 
 def kit_servidor_permitido(regra: dict | None, kits: object) -> bool:
     """executar e ferramentas do MCP kit aparecem se alguma ferramenta de kit entra pela regra. Sem a lista do worker (um
-    worker mais antigo), vale o nome da ferramenta, como antes."""
+    worker mais antigo), basta * ou um plugin: em permitir (e executar fora de bloquear). Sem regra, não aparecem."""
     if not regra:
-        return True
+        return False
     if kits is None:
-        return ferramenta_permitida("executar", regra)
+        libera = [p for p in _de_ferramenta(regra.get("permitir")) if p == "*" or PLUGIN.match(p)]
+        return bool(libera) and not any(casa(p, "executar") for p in _de_ferramenta(regra.get("bloquear")))
     return bool(kits_permitidos(kits, regra))
 
 
 def filtrar_listagem(texto: str, regra: dict | None, kits: object = None) -> str:
     """A saída do mcp_listar do kit ("## servidor" e uma linha "- nome: descrição" por ferramenta) sem as ferramentas que
     a regra do passo tira, com uma nota de quantas saíram. No servidor kit, executar e ferramentas ficam se alguma
-    ferramenta de kit entra pela regra (kit_servidor_permitido)."""
-    if not regra:
-        return texto
+    ferramenta de kit entra pela regra (kit_servidor_permitido): sem regra, o kit sai e o resto fica."""
     fora, linhas, servidor = 0, [], None
     for linha in str(texto or "").splitlines():
         if (h := re.match(r"^## ([^:\s]+)", linha)):

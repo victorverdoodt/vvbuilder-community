@@ -193,10 +193,21 @@ class Kit(unittest.TestCase):
                 self.assertTrue(kit_mcp.executar({"ferramenta": "vv-blender", "argumentos": ["render", "a.obj"]}, d).startswith("saída 0"))
                 with open(os.path.join(d, "saida.txt")) as f:
                     self.assertEqual(f.read().strip(), "vv-blender render a.obj")
-            # Sem regra, o do caminho absoluto (fora do PATH) também roda; regra que não se lê não libera nada.
+            # Sem regra, nenhuma ferramenta de plugin entra; liberado por *, o do caminho absoluto (fora do PATH) também
+            # roda; regra que não se lê não libera nada.
             with mock.patch.object(kit_mcp, "KIT", kit), mock.patch.object(kit_mcp, "REGRA", None):
+                self.assertEqual(kit_mcp.disponiveis(), {})
+                with self.assertRaisesRegex(ValueError, "libere com plugin:<id>/\\* em permitir"):
+                    kit_mcp.executar({"ferramenta": "ffmpeg"}, d)
+            with mock.patch.object(kit_mcp, "KIT", kit), mock.patch.object(kit_mcp, "REGRA", {"permitir": ["*"]}):
                 self.assertIn("ffmpeg", kit_mcp.disponiveis())
                 self.assertTrue(kit_mcp.executar({"ferramenta": "ffmpeg"}, d).startswith("saída 0"))
+            # O passo só ganha o MCP kit quando a regra libera alguma ferramenta desta máquina.
+            from vvbuilder_worker import mcps
+            with mock.patch.object(kit_mcp, "KIT", kit), mock.patch.dict(os.environ, {"PATH": d + os.pathsep + os.environ.get("PATH", "")}):
+                self.assertFalse(mcps._kit_na_maquina(None))
+                self.assertFalse(mcps._kit_na_maquina({"permitir": ["leitura"], "bloquear": []}))
+                self.assertTrue(mcps._kit_na_maquina({"permitir": ["plugin:vvpost-ferramenta-blender/*"]}))
             with mock.patch.dict(os.environ, {"VVBUILDER_KIT_REGRA": "{quebrada"}):
                 self.assertFalse(kit_mcp.kits.permitido("vv-blender", "vvpost-ferramenta-blender", kit_mcp._regra()))
 

@@ -289,7 +289,7 @@ def do_passo(task: dict, valor: str | None = None) -> dict[str, dict]:
         out["verificar"] = {**CATALOGO["verificar"], "env": {**CATALOGO["verificar"]["env"], **({"VVBUILDER_VERIFICAR_RAIZ": raiz} if raiz else {})}}
     # O relay (a CLI conduzida, clis.conduzido) também recebe o kit: o chat usa as ferramentas dos plugins pelo MCP do passo
     # (mcp_chamar), com a regra da esteira por plugin (VVBUILDER_KIT_REGRA, kits.permitido), em vez do shell do rodar.
-    if (task.get("_agente_remoto") or _conduzido(task)) and _kit_na_maquina():
+    if (task.get("_agente_remoto") or _conduzido(task)) and _kit_na_maquina(task.get("ferramentas")):
         env = {**CATALOGO["kit"]["env"], **({"VVBUILDER_KIT_RAIZ": raiz} if (raiz := _raiz(task)) else {})}
         if isinstance(task.get("ferramentas"), dict):
             env["VVBUILDER_KIT_REGRA"] = json.dumps(task["ferramentas"], ensure_ascii=False)
@@ -342,9 +342,11 @@ def _conduzido(task: dict) -> bool:
     return isinstance(agente, str) and clis.conduzido(agente)
 
 
-def _kit_na_maquina() -> bool:
-    from . import kit_mcp
-    return bool(kit_mcp.disponiveis())
+def _kit_na_maquina(regra: object) -> bool:
+    """Alguma ferramenta de kit desta máquina que a regra do passo libera (kits.permitido: sem regra, nenhuma)."""
+    from . import kit_mcp, kits
+    regra = regra if isinstance(regra, dict) else None
+    return any(kits.permitido(n, e.get("plugin"), regra) and kit_mcp._caminho(n) for n, e in kit_mcp.KIT.items())
 
 
 def _raiz(task: dict) -> str | None:

@@ -126,16 +126,16 @@ def _casa_plugin(padrao: str, nome: str, plugin: str | None) -> bool:
 
 def permitido(nome: str, plugin: str | None, regra: dict | None) -> bool:
     """A ferramenta de kit entra pela regra do passo (esteira.yaml, desenvolver.ferramentas)? Como as ferramentas de um
-    MCP (relay_regras.ferramenta_permitida no orquestrador), com o plugin do kit no lugar do nome: bloquear vence;
-    permitir sem itens de ferramenta não restringe; com eles, só * e plugin:<id>/* ou plugin:<id>/<executável> liberam
-    (um nome de ferramenta ou um perfil do VVPost não casa com kit). Sem regra, tudo."""
+    MCP (relay_regras.kit_permitido no orquestrador), com o plugin do kit no lugar do nome: só liberada entra, por * ou
+    plugin:<id>/* ou plugin:<id>/<executável> em permitir (um nome de ferramenta ou um perfil do VVPost não casa com
+    kit), e bloquear vence. Sem regra, ou sem esses itens em permitir, nada: o plugin entra no passo quando a esteira o
+    libera (desenvolver.ferramentas)."""
     if not isinstance(regra, dict) or not regra:
-        return True
+        return False
     de_ferramenta = lambda lista: [str(p) for p in lista or [] if not str(p).startswith("relay:")]  # noqa: E731
     if any(_casa_plugin(p, nome, plugin) for p in de_ferramenta(regra.get("bloquear"))):
         return False
-    permitir = de_ferramenta(regra.get("permitir"))
-    return not permitir or any(_casa_plugin(p, nome, plugin) for p in permitir)
+    return any(_casa_plugin(p, nome, plugin) for p in de_ferramenta(regra.get("permitir")))
 
 
 def nota(mcp: str, pasta: str | None = None) -> str:

@@ -384,7 +384,7 @@ def conferir(t: dict, tipo: str, args: dict) -> None:
                 raise fora(f"{nome} do kit")
             if tipo == "mcp_chamar" and nome == "executar":
                 alvo = _ferramenta_do_kit(args.get("argumentos"))
-                if regra and not relay_regras.kit_permitido(alvo, relay_regras.plugin_do_kit(alvo, kits), regra):
+                if not relay_regras.kit_permitido(alvo, relay_regras.plugin_do_kit(alvo, kits), regra):
                     raise fora(f"de kit {alvo or '(sem nome)'}")
             return
         if not relay_regras.ferramenta_permitida(nome, regra):

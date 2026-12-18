@@ -87,9 +87,10 @@ Em `desenvolver`, `ferramentas` diz que ferramentas cada etapa pode usar:
   que os confere nas ações do chat (ver **O relay** em [Agentes](agentes.md)).
 - As ferramentas de um kit da camada do worker (o Blender do `vvpost-ferramenta-blender`, o OpenSCAD, o OpenFOAM...)
   seguem o `plugin:` do plugin que contribuiu o kit: `plugin:vvpost-ferramenta-blender/*` libera todas as do kit e
-  `plugin:vvpost-ferramenta-blender/vv-blender` só essa; o `bloquear` vence. Um `permitir` só com itens `relay:` não
-  restringe os kits; com nomes ou perfis do MCP do VVPost, sim, e o kit precisa do seu `plugin:` na lista. O kit.json
-  diz de que plugin ele é (`"plugin": "vvpost-ferramenta-blender"`); kit sem `plugin` só entra por `*`. No relay, o chat as chama com `vvbuilder_chamar_ferramenta_do_passo`
+  `plugin:vvpost-ferramenta-blender/vv-blender` só essa; o `bloquear` vence. Ferramenta de plugin só entra liberada:
+  sem regra, ou com um `permitir` sem `*` nem o `plugin:` do kit (só com `relay:`, nomes ou perfis do MCP do VVPost),
+  nenhuma ferramenta de kit aparece nem roda, e o passo nem ganha o MCP `kit`. O kit.json diz de que plugin ele é
+  (`"plugin": "vvpost-ferramenta-blender"`); kit sem `plugin` só entra por `*`. No relay, o chat as chama com `vvbuilder_chamar_ferramenta_do_passo`
   (`servidor: kit`, `ferramenta: executar`, `argumentos: {ferramenta, argumentos: [...]}`); o orquestrador confere a
   regra antes de repassar e o MCP `kit` do worker confere de novo. A etapa lista as liberadas em
   `acoes.ferramentas_do_passo.kits`. O que a ferramenta grava fica no repositório do job e vai na entrega; o `ler` do
