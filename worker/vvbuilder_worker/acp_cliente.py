@@ -15,6 +15,7 @@ quando a CLI recusa, cai ou responde erro.
 """
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -142,7 +143,12 @@ def atualizar(u):
 
 def main(argv):
     cfg, prompt = json.loads(argv[1]), argv[2]
-    proc = subprocess.Popen(cfg["comando"], cwd=cfg["cwd"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+    # O ACP leva só command/args/env de cada MCP: o prazo de cada um (timeout_s, mcps.py) vai à CLI pelo ambiente, e o
+    # relay espera a chamada até ele (um render do kit passa dos 3 minutos padrão).
+    prazos = {n: int(s["timeout_s"]) for n, s in (cfg.get("mcp") or {}).items() if isinstance(s, dict) and s.get("timeout_s")}
+    env = {**os.environ, **({"VVBUILDER_MCP_PRAZOS": json.dumps(prazos)} if prazos else {})}
+    proc = subprocess.Popen(cfg["comando"], cwd=cfg["cwd"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1,
+                            env=env)
     rpc = Rpc(proc, cfg.get("aprovar"))
     try:
         ini = rpc.pedir("initialize", {"protocolVersion": VERSAO, "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False},

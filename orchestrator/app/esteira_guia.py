@@ -2,7 +2,7 @@
 desenvolver, as etapas com o papel de cada uma, os perfis de ferramentas, os plugins instalados nos workers online com
 o plugin:<id>/* de cada um, e a esteira que está valendo para o repositório.
 
-Quem lê é o agente que inicia um projeto pelo MCP do VVPost (vvpost-vvbuilder, regras-da-esteira): sem esteira, ele
+Quem lê é o agente que inicia um projeto pelo MCP do VVPost (vvpost-vvbuilder, montar-esteira): sem esteira, ele
 monta a esteira certa para o objetivo a partir daqui, simula (PUT /api/esteira?simular=true) e a pessoa aplica no
 balão do VVPost (Victor, 18/12: "receber as regras da esteira, plugins e já montar a esteira certa pro objetivo").
 Só lê: nada aqui grava.

@@ -293,7 +293,9 @@ def do_passo(task: dict, valor: str | None = None) -> dict[str, dict]:
         env = {**CATALOGO["kit"]["env"], **({"VVBUILDER_KIT_RAIZ": raiz} if (raiz := _raiz(task)) else {})}
         if isinstance(task.get("ferramentas"), dict):
             env["VVBUILDER_KIT_REGRA"] = json.dumps(task["ferramentas"], ensure_ascii=False)
-        out["kit"] = {**CATALOGO["kit"], "env": env}
+        # Um kit com prazo_max_s maior que o padrão (kits.py) alonga a espera da CLI pela chamada, que não corta antes dele.
+        timeout = max(CATALOGO["kit"]["timeout_s"], (kits.prazo_maior() or 0) + 60)
+        out["kit"] = {**CATALOGO["kit"], "env": env, "timeout_s": timeout}
     if (task.get("mecanismos") or {}).get("web"):
         out["web"] = CATALOGO["web"]
     if (task.get("mecanismos") or {}).get("canal"):

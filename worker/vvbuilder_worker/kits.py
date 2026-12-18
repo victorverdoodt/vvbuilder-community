@@ -30,6 +30,10 @@ _PLUGIN = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 # O padrão plugin: da esteira (o mesmo de orchestrator/app/relay_regras.py, PLUGIN).
 _PADRAO_PLUGIN = re.compile(r"^plugin:([a-z0-9-]+)/(\*|[a-z0-9_-]+)$")
 USO_MAX = 1200
+# O prazo de uma chamada do kit (prazo_max_s no kit.json): sem ele, o do MCP kit (kit_mcp.PRAZO_MAX_S); com ele, entre
+# PRAZO_MIN_S e PRAZO_TETO_S. Um render longo passa dos 14 minutos padrão: o kit diz quanto o executável dele pode levar.
+PRAZO_MIN_S = 60
+PRAZO_TETO_S = 3600
 
 
 def executavel(chave: str) -> tuple[str, str | None, str | None] | None:
@@ -75,7 +79,14 @@ def _ler(caminho: str) -> dict | None:
         "ferramentas": {n: _texto(u, 400) for n, u in ferramentas.items() if executavel(n) and _texto(u, 400)},
         "notas": {m: _texto(t, 6000) for m, t in notas.items() if isinstance(m, str) and _texto(t, 6000)},
         "plugin": bruto["plugin"] if isinstance(bruto.get("plugin"), str) and _PLUGIN.match(bruto["plugin"]) else None,
+        "prazo_s": _prazo(bruto.get("prazo_max_s")),
     }
+
+
+def _prazo(valor) -> int | None:
+    if isinstance(valor, bool) or not isinstance(valor, (int, float)):
+        return None
+    return min(max(int(valor), PRAZO_MIN_S), PRAZO_TETO_S)
 
 
 def carregar(pasta: str | None = None) -> list[dict]:
@@ -94,7 +105,7 @@ def carregar(pasta: str | None = None) -> list[dict]:
 
 
 def executaveis(pasta: str | None = None) -> dict[str, dict]:
-    """Os executáveis dos kits: nome -> {uso, kit, plugin, caminho}. Os subcomandos de um executável juntam o uso dele
+    """Os executáveis dos kits: nome -> {uso, kit, plugin, caminho, prazo_s}. Os subcomandos de um executável juntam o uso dele
     ("render: ... | script: ..."); o primeiro kit em ordem de id vence um nome repetido."""
     out: dict[str, dict] = {}
     for kit in carregar(pasta):
@@ -105,11 +116,17 @@ def executaveis(pasta: str | None = None) -> dict[str, dict]:
                 continue
             parte = f"{sub}: {uso}" if sub else uso
             if atual is None:
-                out[nome] = {"uso": parte[:USO_MAX], "kit": kit["id"], "plugin": kit["plugin"], "caminho": caminho}
+                out[nome] = {"uso": parte[:USO_MAX], "kit": kit["id"], "plugin": kit["plugin"], "caminho": caminho,
+                             "prazo_s": kit["prazo_s"]}
             else:
                 atual["uso"] = f"{atual['uso']} | {parte}"[:USO_MAX]
                 atual["caminho"] = atual["caminho"] or caminho
     return out
+
+
+def prazo_maior(pasta: str | None = None) -> int | None:
+    """O maior prazo_max_s entre os kits desta máquina, ou None: o MCP kit espera ao menos esse tanto (mcps.para)."""
+    return max((k["prazo_s"] for k in carregar(pasta) if k["prazo_s"]), default=None)
 
 
 def ferramentas(pasta: str | None = None) -> dict[str, str]:

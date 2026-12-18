@@ -51,10 +51,11 @@ IMAGEM_MAX = 1_000_000
 IMAGENS = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}
 MARCA_IMAGEM = "[vvrelay:imagem]"
 RODAR_MAX_S = 600
-# O prazo de cada chamada a um MCP do passo (RELAY_MCP_TIMEOUT_S, ou tempo_s na própria chamada, até o teto), e o
+# O prazo de cada chamada a um MCP do passo (o do worker para o servidor, VVBUILDER_MCP_PRAZOS, que tempo_s só alonga;
+# sem ele, RELAY_MCP_TIMEOUT_S ou tempo_s na própria chamada, até o teto; prazo_da_chamada), e o
 # da partida do servidor (initialize e tools/list). Passou, o chat recebe o erro em vez de esperar sem fim.
 CHAMADA_MCP_S = 180
-CHAMADA_MCP_MAX_S = 1800
+CHAMADA_MCP_MAX_S = 3700  # acima do prazo maior de um kit (kits.py, PRAZO_TETO_S) e da folga do worker
 PARTIDA_MCP_S = 60
 # O chat sem pedir nada por tanto tempo (desde a publicação ou a última ação) encerra o passo. Uma ação rodando não conta.
 OCIOSO_S = 2 * 3600
@@ -364,7 +365,7 @@ def executar(raiz, acao):
         argumentos = a.get("argumentos") or {}
         if isinstance(argumentos, str):
             argumentos = json.loads(argumentos or "{}")
-        prazo = min(max(int(a.get("tempo_s") or 0) or prazo_mcp(), 5), CHAMADA_MCP_MAX_S)
+        prazo = prazo_da_chamada(SERVIDORES.get(str(a.get("servidor") or "")) or {}, a.get("tempo_s"), argumentos)
         return _corta(_conteudo(c.pedir("tools/call", {"name": a.get("ferramenta"), "arguments": argumentos}, prazo)))
     raise ValueError(f"ação desconhecida: {tipo}")
 
@@ -475,11 +476,40 @@ def executar_avisando(sessao, raiz, acao):
         texto(sessao, f"{titulo(acao)}: rodando há {int(time.monotonic() - inicio)} s\n", "agent_thought_chunk")
 
 
+def _prazos_do_worker() -> dict:
+    """O prazo de cada MCP do passo (o timeout_s do catálogo, que o acp_cliente põe em VVBUILDER_MCP_PRAZOS)."""
+    try:
+        prazos = json.loads(os.environ.get("VVBUILDER_MCP_PRAZOS") or "{}")
+    except ValueError:
+        return {}
+    return {str(n): int(v) for n, v in prazos.items() if isinstance(v, int) and not isinstance(v, bool) and v > 0} \
+        if isinstance(prazos, dict) else {}
+
+
 def _guardar_mcps(lista):
     """Os servidores MCP stdio que o worker deu ao passo (session/new): o relay os abre quando o chat pede."""
+    prazos = _prazos_do_worker()
     for s in lista or []:
         if isinstance(s, dict) and s.get("name") and s.get("command"):
-            SERVIDORES[str(s["name"])] = {"command": s["command"], "args": list(s.get("args") or []), "env": s.get("env") or []}
+            nome = str(s["name"])
+            SERVIDORES[nome] = {"command": s["command"], "args": list(s.get("args") or []), "env": s.get("env") or [],
+                                **({"prazo_s": prazos[nome]} if nome in prazos else {})}
+
+
+def prazo_da_chamada(servidor: dict, tempo_s, argumentos) -> int:
+    """Quanto o relay espera uma chamada antes de matar o servidor. O prazo do servidor (o do worker: 900 s no kit, mais
+    num kit com prazo_max_s) é o piso, porque matar o servidor mata a ferramenta no meio (um render perdido aos 5 minutos);
+    tempo_s e o prazo_s dos argumentos só alongam. Sem prazo do servidor, tempo_s ou RELAY_MCP_TIMEOUT_S, como antes."""
+    def inteiro(v):
+        try:
+            return max(int(v), 0) if v is not None and not isinstance(v, bool) else 0
+        except (TypeError, ValueError):
+            return 0
+    piso = inteiro(servidor.get("prazo_s"))
+    da_ferramenta = inteiro(argumentos.get("prazo_s")) if isinstance(argumentos, dict) else 0
+    pedido = max(inteiro(tempo_s), da_ferramenta + 30 if da_ferramenta else 0)
+    prazo = max(piso, pedido) if piso else (pedido or prazo_mcp())
+    return min(max(prazo, 5), CHAMADA_MCP_MAX_S)
 
 
 def _leitor(fila):

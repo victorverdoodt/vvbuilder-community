@@ -298,6 +298,12 @@ O worker lê os manifestos (`worker/vvbuilder_worker/kits.py`): as `ferramentas`
 nome. Manifesto quebrado, com `id` diferente da pasta ou ferramenta com nome fora da regra fica de fora. Sem kit, o MCP
 `kit` não é oferecido.
 
+Cada chamada do MCP `kit` roda até 840 s. Um kit cujo executável leva mais (um render na CPU) declara `"prazo_max_s"`
+no manifesto, entre 60 e 3600: as ferramentas dele vão até esse prazo, a espera da CLI pelo MCP `kit` cresce junto
+(`mcps.do_passo`), e o relay só mata o servidor depois dela, mesmo que o chat tenha pedido um `tempo_s` menor
+(`acp_relay.prazo_da_chamada`). Pelo relay, o chat recebe um `acao_id` depois de cerca de 95 s e espera o resto com
+`aguardar-resultado`, sem cortar a ferramenta.
+
 `VVBUILDER_MCPS` no `.env` escolhe os servidores do modo: `rea` (o padrão), vazio para nenhum, ou um JSON com
 servidores próprios, `{"meu": {"command": "meu-mcp", "args": ["--stdio"], "env": {...}}}`, que precisam estar na
 imagem. A família de modelos não vem do `.env`: todo servidor externo fica só com o DeepSeek.

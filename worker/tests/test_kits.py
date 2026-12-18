@@ -49,7 +49,7 @@ class Kits(unittest.TestCase):
         self.kit("midia", {"id": "midia", "plugin": "Inválido!", "ferramentas": {"ffmpeg": "converte"}})
         e = kits.executaveis(self.pasta)
         self.assertEqual(e["vv-blender"], {"uso": "render: PNG de malhas | script: roda um script", "kit": "blender",
-                                           "plugin": "vvpost-ferramenta-blender", "caminho": None})
+                                           "plugin": "vvpost-ferramenta-blender", "caminho": None, "prazo_s": None})
         self.assertEqual((e["blender"]["caminho"], e["blender"]["uso"]), ("/opt/blender/blender", "o Blender"))
         self.assertEqual(e["ffmpeg"]["plugin"], None)
         self.assertEqual(sorted(e), ["MCP", "blender", "ffmpeg", "vv-blender"])
