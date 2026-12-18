@@ -511,6 +511,12 @@ def _terminou() -> bool:
     return bool(r) and not r["abertas"] and bool(r["parada"])
 
 
+async def vigia(espera: Any = None) -> dict:
+    """A vigia do VVPost: espera até `espera` s por uma etapa esperando e diz só se há uma e qual (sem o repositório)."""
+    t = await _esperar(lambda: _a_seguir(None), _espera(espera))
+    return {"esperando": True, "tarefa_id": t["tarefa_id"]} if t is not None else {"esperando": False}
+
+
 async def proxima(espera: Any = None, exceto: str | None = None) -> dict:
     """Espera até `espera` s por uma tarefa esperando (a esteira abre o passo seguinte depois dos gates). Vazia, diz se
     a esteira terminou: nada aberto e nenhuma tarefa nova há TERMINOU_MIN."""

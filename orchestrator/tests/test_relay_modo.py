@@ -32,7 +32,8 @@ class Modo(unittest.TestCase):
         with mock.patch.object(db, "one", return_value={"ok": 1}) as one:
             self.assertTrue(relay_modo.ativo({"relay_modo": "auto"}))
         self.assertIn("relay_visto", one.call_args.args[0])
-        self.assertEqual(one.call_args.args[1], relay_modo.RELAY_OCIOSO_S)
+        self.assertIn("campainha >", one.call_args.args[0])
+        self.assertEqual(one.call_args.args[1:], (relay_modo.RELAY_OCIOSO_S, relay_modo.CAMPAINHA_S))
         with mock.patch.object(db, "one", return_value=None):
             self.assertFalse(relay_modo.ativo({}))
         with mock.patch.object(db, "one", side_effect=RuntimeError("sem tabela")):
@@ -49,6 +50,17 @@ class Modo(unittest.TestCase):
         self.assertEqual(q.call_args.args[1], relay_modo.VISTO_INTERVALO_S)
         with mock.patch.object(db, "q", side_effect=RuntimeError("banco piscou")):
             relay_modo.visto()
+
+    def test_campainha_grava_so_a_hora_dela_e_nao_derruba(self):
+        with mock.patch.object(db, "q") as q:
+            relay_modo.campainha()
+        sql = q.call_args.args[0]
+        self.assertIn("SET campainha = now()", sql)
+        self.assertNotIn("SET em", sql)
+        # A linha nova nasce com a hora de uso já vencida: a campainha não vira uso do chat.
+        self.assertEqual(q.call_args.args[1:], (relay_modo.RELAY_OCIOSO_S + 1, relay_modo.VISTO_INTERVALO_S))
+        with mock.patch.object(db, "q", side_effect=RuntimeError("sem coluna")):
+            relay_modo.campainha()
 
     def test_sem_o_kit_pronto_nem_le_a_regra(self):
         with mock.patch.object(relay_modo, "ativo") as ativo:
@@ -121,6 +133,30 @@ class Rotas(unittest.TestCase):
         p = mock.patch.object(relay_modo, "visto")
         self.visto = p.start()
         self.addCleanup(p.stop)
+
+    def test_vigia_nao_conta_como_uso_e_diz_so_a_etapa(self):
+        with mock.patch.object(relay_fila, "_a_seguir", return_value={"tarefa_id": "s1", "repo": "api"}), \
+                mock.patch.object(relay_modo, "campainha") as campainha:
+            r = self.c.get("/api/relay/vigia?espera=0")
+        self.assertEqual(r.json(), {"esperando": True, "tarefa_id": "s1"})
+        self.visto.assert_not_called()
+        campainha.assert_not_called()
+        with mock.patch.object(relay_fila, "_a_seguir", return_value=None):
+            self.assertEqual(self.c.get("/api/relay/vigia?espera=0").json(), {"esperando": False})
+        self.visto.assert_not_called()
+
+    def test_vigia_com_a_campainha_marca_a_campainha(self):
+        with mock.patch.object(relay_fila, "_a_seguir", return_value=None), \
+                mock.patch.object(relay_modo, "campainha") as campainha:
+            self.c.get("/api/relay/vigia?espera=0&campainha=1")
+        campainha.assert_called_once()
+        self.visto.assert_not_called()
+
+    def test_proxima_continua_contando_como_uso(self):
+        with mock.patch.object(relay_fila, "_a_seguir", return_value={"tarefa_id": "s1", "repo": "api"}), \
+                mock.patch.object(relay_fila, "encerrar_mortas"):
+            self.c.get("/api/relay/proxima?espera=0")
+        self.visto.assert_called_once()
 
     def test_modo_grava_a_regra(self):
         with mock.patch.object(db, "q") as q, mock.patch.object(db, "j", side_effect=lambda v: v), mock.patch.object(db, "log"), \

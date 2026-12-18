@@ -20,6 +20,8 @@ põe o pareamento do chat na frente, no MCP dele):
     POST /api/relay/entregar                  {token, tarefa_id?, resumo, resultado?, espera?}
     POST /api/relay/desistir                  {token, tarefa_id?, motivo}
     GET  /api/relay/proxima?espera=N&exceto=ID
+    GET  /api/relay/vigia?espera=N&campainha=1  só se uma etapa espera, e qual: a vigia da campainha do VVPost, que não
+                                                conta como uso (campainha=1: a campainha ligada conta como ativa no auto)
     POST /api/relay/modo                      {modo: auto | ligado | desligado}  (relay_modo.py)
 
 O token da etapa (relay_fila.py) identifica a tarefa; sem ele ou inválido: 403 {erro, codigo: "RELAY_TOKEN"}. A ação que
@@ -218,6 +220,14 @@ def relay_desistir(body: Desistir):
 @router.get("/api/relay/proxima", dependencies=PAINEL)
 async def relay_proxima(espera: float | None = None, exceto: str | None = None):
     return await fila.proxima(espera, exceto)
+
+
+@router.get("/api/relay/vigia")
+async def relay_vigia(espera: float | None = None, campainha: bool = False):
+    """Sem PAINEL: a vigia lê a cada poucos segundos e não pode deixar o relay ativo sozinha."""
+    if campainha:
+        relay_modo.campainha()
+    return await fila.vigia(espera)
 
 
 @router.post("/api/relay/modo", dependencies=PAINEL)
