@@ -2100,6 +2100,15 @@
             ],
             "title": "Max Fixes"
           },
+          "modo": {
+            "default": "codigo",
+            "enum": [
+              "codigo",
+              "documentacao"
+            ],
+            "title": "Modo",
+            "type": "string"
+          },
           "origem": {
             "anyOf": [
               {

@@ -118,6 +118,12 @@ VVPost com `vvpost.repo` nas páginas de plugin):
 
 O job desse repositório não abre PR nem comenta em issue: a entrega termina com a branch pronta para o VVPost trazer.
 
+Um pedido que é só documentação (specs, diagramas, ADRs) vai com `modo: "documentacao"` em `POST /api/jobs` (no
+plugin, o argumento `modo` do pedir e do iniciar-projeto). O prompt de cada passo de agente leva o escopo (só
+documentos, nada de código, testes, contrato ou configuração), o passo spec não roda, e os gates não rodam a suíte:
+conferem que o job mudou só documentos e que mudou algum. Um arquivo fora disso reprova, e o Fixer o desfaz
+(`orchestrator/app/modo_doc.py`).
+
 Um projeto (backlog) também roda nesse repositório: o orquestrador lê o backlog e junta cada item na principal dele, e
 o workspace traz a principal numa branch própria do VVBuilder (a principal, com o prefixo das branches do VVBuilder) ([Projetos](projetos.md#projeto-no-workspace-do-vvpost-sem-github)).
 O workspace sem nenhum commit é cadastrado com `"vazio": true`, e o VVBuilder começa o repositório. Um envio inteiro do

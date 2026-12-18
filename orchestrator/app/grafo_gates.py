@@ -10,6 +10,9 @@ from . import ambiente, curvas, db, esteira_nova, estimadores, falhas, graph, me
 
 def gates(state: graph.State) -> graph.State:
     job = graph.job_of(state)
+    from . import modo_doc
+    if modo_doc.ligado(graph._ticket(job)):
+        return modo_doc.gates(state)  # só documentação: confere que o job mudou só documentos, sem a suíte
     n = state.get("fixes", 0)
     junto = graph.revisor_junto(job, state)
     payload = {"iteration": n, **({"revisor": junto["pedido"]} if junto else {}), **ler_backlog_do_plano(job)}

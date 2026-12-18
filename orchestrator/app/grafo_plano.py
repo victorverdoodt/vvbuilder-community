@@ -299,7 +299,10 @@ def especificar(job: dict, plano: str) -> str:
     segue com o plano."""
     row = db.one("SELECT ticket, result FROM jobs WHERE id = %s", job["id"]) or {}
     ticket = row.get("ticket") or {}
-    if ticket.get("resolver_conflito") or not esteira_nova.ligada(ticket, "especificar") or not str(plano or "").strip():
+    from . import modo_doc
+    # No modo só documentação o passo spec não roda: ele grava contrato e cenários, que não são documentos.
+    if ticket.get("resolver_conflito") or modo_doc.ligado(ticket) or not esteira_nova.ligada(ticket, "especificar") \
+            or not str(plano or "").strip():
         return plano
     if feito := str((row.get("result") or {}).get("spec") or "").strip():
         return f"{plano.rstrip()}\n\n## Especificação gravada no VVPost (passo spec)\n\n{feito}\n"
