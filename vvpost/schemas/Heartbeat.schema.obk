@@ -1,6 +1,6 @@
 openbackend 1 Heartbeat
 
-schema required=["name"] title=Heartbeat type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"5cb8ebea70af6c06"}
+schema required=["name"] title=Heartbeat type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"d14c641c89595eab"}
   properties
     arch anyOf=[{"type":"string"},{"type":"null"}] title=Arch
     autenticacao additionalProperties={"additionalProperties":true,"type":"object"} default={} title=Autenticacao type=object
@@ -10,6 +10,7 @@ schema required=["name"] title=Heartbeat type=object x-vvpost={"source":"openapi
     chaves additionalProperties={"additionalProperties":true,"type":"object"} default={} title=Chaves type=object
     comporta_mb anyOf=[{"type":"integer"},{"type":"null"}] title="Comporta Mb"
     drenando anyOf=[{"type":"boolean"},{"type":"null"}] title=Drenando
+    kits default=[] items={"additionalProperties":true,"type":"object"} title=Kits type=array
     limites default=[] items={"additionalProperties":true,"type":"object"} title=Limites type=array
     name title=Name type=string
     passos anyOf=[{"items":{"type":"integer"},"type":"array"},{"type":"null"}] title=Passos

@@ -1,12 +1,12 @@
 openbackend 1 JobInput
 
-schema required=["title","issue","repo"] title=JobInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"89548011f345ea3e"}
+schema required=["title","issue","repo"] title=JobInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"1d3b8124f80365b3"}
   properties
     agent anyOf=[{"type":"string"},{"type":"null"}] title=Agent
     investigacao default=false title=Investigacao type=boolean
     issue maxLength=20000 minLength=3 title=Issue type=string
     max_fixes anyOf=[{"maximum":5,"minimum":0,"type":"integer"},{"type":"null"}] title="Max Fixes"
-    modo default=codigo enum=["codigo","documentacao"] title=Modo type=string
+    modo anyOf=[{"enum":["codigo","documentacao"],"type":"string"},{"type":"null"}] title=Modo
     origem anyOf=[{"maxLength":120,"type":"string"},{"additionalProperties":true,"type":"object"},{"type":"null"}] title=Origem
     repo title=Repo type=string
     require_approval anyOf=[{"type":"boolean"},{"type":"null"}] title="Require Approval"
