@@ -98,7 +98,8 @@ def campos(spec: dict) -> dict:
 # ------------------------------------------------------------------ banco → arquivo
 
 def _repos_do(cliente_id: int | None) -> list[dict]:
-    return db.q("""SELECT * FROM repos WHERE kind = 'github' AND client_id IS NOT DISTINCT FROM %s ORDER BY name""", cliente_id)
+    # Os da pasta do VVPost (kind vvpost) também: o arquivo dá as opções da etapa desenvolver deles (as ferramentas do relay).
+    return db.q("""SELECT * FROM repos WHERE kind IN ('github', 'vvpost') AND client_id IS NOT DISTINCT FROM %s ORDER BY name""", cliente_id)
 
 
 def _fonte(repo_id: int) -> dict | None:
@@ -201,6 +202,10 @@ def de_banco(row: dict) -> tuple[dict, list[str]]:
     gatilho: dict = {"issues": issues or False}
     if src and src["enabled"] and src["config"].get("quem_pode") is not None:
         gatilho["quem_pode"] = src["config"]["quem_pode"]
+    if row.get("kind") == "vvpost":
+        return {"repo": row["name"], "branch": None, "gatilho": {"issues": False}, "pasta_vvpost": True,
+                "vvpost": {"projeto": row["name"], "workspace": "vvpost", "ambiente": "vvbuilder"},
+                "etapas": [("desenvolver", d)], "sinais": None}, avisos
     spec = {"repo": row["full_name"] or row["name"], "branch": branch, "gatilho": gatilho,
             "vvpost": {"projeto": row["vvpost_project"] or row["name"].split("/")[-1], "workspace": row["vvpost_workspace"],
                        "ambiente": row["vvpost_environment"]},
@@ -269,9 +274,12 @@ def explicar(spec: dict) -> dict:
     revisao = ("uma pessoa aprova o código no painel do VVBuilder" if humana
                else f"o código entra sem pessoa com score ≥ {score}; abaixo disso, uma pessoa aprova no painel do VVBuilder")
     gatilho = (f"issue aberta com a etiqueta \"{issues}\" ou pedido no painel" if issues else "só pedido no painel (sem gatilho de issues)")
+    entrega = f"vira PR para {branch}"
+    if spec.get("pasta_vvpost"):
+        gatilho, entrega = "pedido no VVPost ou no painel", "vira a branch do job, que o VVPost traz para a pasta"
     out: list[dict] = [{"etapa": "desenvolver", "titulo": "Desenvolver", "texto":
                         f"{gatilho} vira job: plano, código, gates (contrato VVPost, testes, cenários) com até {correcoes} rodada(s) de "
-                        f"auto-correção do agente {agente}, score e revisão: {revisao}. Só o que passou em todos os gates vira PR para {branch}.{revisor}"
+                        f"auto-correção do agente {agente}, score e revisão: {revisao}. Só o que passou em todos os gates {entrega}.{revisor}"
                         + ("" if d else " Sem opções, valem as regras do painel (agente, correcoes, revisao e score_minimo mudam isso aqui).")}]
     tem_staging = "staging" in et
     prod = et.get("promover")
@@ -495,17 +503,20 @@ def para_yaml(doc: dict) -> str:
     for spec in doc["repositorios"]:
         exp = esteira.explicar(spec)
         l.append(f"  - repo: {esteira._esc(spec['repo'])}")
+        if spec.get("pasta_vvpost"):
+            l += esteira._quebra("da pasta do VVPost (sem GitHub): só a etapa desenvolver, com o agente, as ferramentas e a revisão", "    ")
         if spec.get("branch"):
             l += esteira._quebra("de onde saem os jobs e para onde vão os PRs", "    ")
             l.append(f"    branch: {esteira._esc(spec['branch'])}")
-        l.append("    gatilho:")
-        l += esteira._quebra("etiqueta das issues que viram job; false = só pedido no painel", "      ")
-        l.append(f"      issues: {esteira._esc(spec['gatilho']['issues'])}")
-        if spec["gatilho"].get("quem_pode") is not None:
-            l += esteira._quebra("quem pode pedir comentando na issue ou no PR do job; sem a lista, quem escreve no repositório", "      ")
-            l.append(f"      quem_pode: [{', '.join(esteira._esc(x) for x in spec['gatilho']['quem_pode'])}]")
-        l.append(f"    vvpost: {esteira._inline(spec['vvpost'])}")
-        l.append(f"    etapas:  # {exp['sequencia']}")
+        if not spec.get("pasta_vvpost"):
+            l.append("    gatilho:")
+            l += esteira._quebra("etiqueta das issues que viram job; false = só pedido no painel", "      ")
+            l.append(f"      issues: {esteira._esc(spec['gatilho']['issues'])}")
+            if spec["gatilho"].get("quem_pode") is not None:
+                l += esteira._quebra("quem pode pedir comentando na issue ou no PR do job; sem a lista, quem escreve no repositório", "      ")
+                l.append(f"      quem_pode: [{', '.join(esteira._esc(x) for x in spec['gatilho']['quem_pode'])}]")
+            l.append(f"    vvpost: {esteira._inline(spec['vvpost'])}")
+        l.append(f"    etapas:  # {'a branch do job, que o VVPost traz' if spec.get('pasta_vvpost') else exp['sequencia']}")
         textos = {e["etapa"]: e["texto"] for e in exp["etapas"]}
         for nome, valor in spec["etapas"]:
             l += esteira._quebra(textos.get(nome, ""), "      ")

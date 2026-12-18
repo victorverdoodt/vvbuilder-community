@@ -61,6 +61,54 @@ class NoArquivo(unittest.TestCase):
             self.assertIn("desenvolver.ferramentas", str(e.exception))
 
 
+PASTA = {"repo": "dashzappts", "etapas": [{"desenvolver": {"ferramentas": {
+    "code": {"permitir": ["relay:*", "plugin:vvpost-ferramenta-blender/*"], "bloquear": ["relay:rodar"]}}}}]}
+
+
+class DaPastaDoVvpost(unittest.TestCase):
+    """O repositório da pasta do VVPost (sem GitHub) entra no arquivo só pelo nome e só com a etapa desenvolver, e o
+    trecho colado sozinho diz onde entra (Victor, 18/12: "- desenvolver:" sozinho dava "precisa ser um objeto")."""
+
+    def test_so_pelo_nome_e_so_com_desenvolver(self):
+        spec = ev.validar_repo(PASTA, 0)
+        self.assertTrue(spec["pasta_vvpost"])
+        self.assertEqual(ea.campos(spec)["esteira"]["regras"]["ferramentas"], PASTA["etapas"][0]["desenvolver"]["ferramentas"])
+        for errado, trecho in (({**PASTA, "branch": "main"}, "branch vale para os repositórios do GitHub"),
+                               ({**PASTA, "gatilho": {"issues": "vvbuilder"}}, "gatilho"),
+                               ({**PASTA, "etapas": ["desenvolver", {"promover": "main"}]}, "só a etapa desenvolver"),
+                               ({**PASTA, "etapas": [{"promover": "main"}]}, "só a etapa desenvolver"),
+                               ({**PASTA, "repo": "dash zappts"}, "pasta do VVPost")):
+            with self.subTest(errado=errado), self.assertRaises(esteira.Invalido) as e:
+                ev.validar_repo(errado, 0)
+            self.assertIn(trecho, str(e.exception))
+
+    def test_exportar_e_aplicar_de_novo_nao_perde_nada(self):
+        row = {"id": 9, "name": "dashzappts", "kind": "vvpost", "full_name": None, "default_branch": "main", "vvpost_project": "dashzappts",
+               "vvpost_workspace": None, "vvpost_environment": None, "vvcloud_app": None,
+               "esteira": {"regras": {"ferramentas": PASTA["etapas"][0]["desenvolver"]["ferramentas"]}}}
+        with mock.patch.object(esteira, "_fonte", return_value=None), mock.patch.object(db, "settings", return_value=PAINEL), \
+             mock.patch.object(esteira, "regras", return_value={**PAINEL, "ferramentas": row["esteira"]["regras"]["ferramentas"]}):
+            spec, _ = ea.de_banco(row)
+            texto = ea.para_yaml({"cliente": None, "nome": None, "agentes": {}, "telemetria": None, "repositorios": [spec]})
+            de_novo = ev.validar(yaml.safe_load(texto))
+        self.assertIn("- repo: dashzappts", texto)
+        self.assertNotIn("issues:", texto)
+        self.assertNotIn("só o PR", texto.split("- repo: dashzappts", 1)[1])
+        self.assertIn("que o VVPost traz para a pasta", texto)
+        self.assertEqual(de_novo["repositorios"][0], spec)
+
+    def test_o_trecho_sozinho_diz_onde_entra(self):
+        trecho = "- desenvolver:\n    ferramentas:\n      code: {permitir: [\"relay:*\"], bloquear: [\"relay:rodar\"]}\n"
+        with self.assertRaises(esteira.Invalido) as e:
+            ev.ler(trecho)
+        msg = str(e.exception)
+        self.assertIn("Descartar", msg)
+        self.assertIn("repositorios", msg)
+        # O exemplo da mensagem é um arquivo que vale.
+        exemplo = msg.split("Por exemplo:\n\n", 1)[1].replace("dono/nome", "acme/api")
+        self.assertEqual(ev.validar(yaml.safe_load(exemplo))["repositorios"][0]["repo"], "acme/api")
+
+
 class NoPasso(unittest.TestCase):
     def regra(self, key, step, ferramentas=FERRAMENTAS):
         with mock.patch.object(esteira, "regras", return_value={"ferramentas": ferramentas}):

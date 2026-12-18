@@ -51,8 +51,13 @@ def aplicar(texto: str, simular: bool = False) -> dict:
                 dono = db.one("SELECT name FROM clients WHERE id = %s", row["client_id"]) if row["client_id"] else None
                 raise HTTPException(409, f"{spec['repo']} está {'no cliente ' + dono['name'] if dono else 'sem cliente'}: "
                                          f"mude com PATCH /api/repos/{row['id']} antes de pô-lo nesta esteira.")
-            if row["kind"] != "github":
+            if spec.get("pasta_vvpost") and row["kind"] != "vvpost":
+                raise HTTPException(400, f"{spec['repo']} não é um repositório da pasta do VVPost: o do GitHub vai como dono/nome.")
+            if row["kind"] not in ("github", "vvpost"):
                 raise HTTPException(400, f"{spec['repo']} é um exemplo local do worker, fora da esteira.")
+        elif spec.get("pasta_vvpost"):
+            raise HTTPException(400, f"Não há repositório {spec['repo']} da pasta do VVPost no VVBuilder: ele entra quando o VVPost liga a "
+                                     "pasta ao VVBuilder, com o nome que aparece na lista de repositórios. O do GitHub vai como dono/nome.")
         else:
             achado = esteira._achar_no_github(spec["repo"], cid)
             if achado is None:
@@ -60,6 +65,9 @@ def aplicar(texto: str, simular: bool = False) -> dict:
                                          f"{spec['repo']}: inclua o repositório na instalação do app (aba Conexões).")
             novo = {"connection": achado[0]["id"], **achado[1]}
         alvo = esteira.campos(spec)
+        if spec.get("pasta_vvpost"):
+            # Da pasta do VVPost, só as regras da etapa desenvolver: o projeto e a branch são do workspace, e não há issues.
+            alvo = {"esteira": alvo["esteira"]}
         for m in alvo.get("deploy_mirrors") or []:
             if db.one("SELECT 1 FROM clients WHERE name = %s", m["cliente"]) is None:
                 raise HTTPException(400, f"{spec['repo']}: o espelho vai para o cliente {m['cliente']}, que não está cadastrado.")
@@ -73,10 +81,10 @@ def aplicar(texto: str, simular: bool = False) -> dict:
         src = esteira._fonte(row["id"]) if row else None
         label_antes = src["config"].get("label") if src and src["enabled"] else False
         agente_fonte = (src or {}).get("config", {}).get("agent") if src else None
-        if label_antes != spec["gatilho"]["issues"] or agente_fonte:
+        if not spec.get("pasta_vvpost") and (label_antes != spec["gatilho"]["issues"] or agente_fonte):
             dif["gatilho.issues"] = [label_antes, spec["gatilho"]["issues"]]
         quem_antes = src["config"].get("quem_pode") if src and src["enabled"] else None
-        if spec["gatilho"]["issues"] is not False and quem_antes != spec["gatilho"].get("quem_pode"):
+        if not spec.get("pasta_vvpost") and spec["gatilho"]["issues"] is not False and quem_antes != spec["gatilho"].get("quem_pode"):
             dif["gatilho.quem_pode"] = [quem_antes, spec["gatilho"].get("quem_pode")]
         planos.append((spec, row, novo, alvo))
         if dif:
@@ -103,6 +111,8 @@ def aplicar(texto: str, simular: bool = False) -> dict:
                 else:
                     repo_id = row["id"]
                 conn.execute(f"UPDATE repos SET {', '.join(f'{k} = %s' for k in vals)} WHERE id = %s", (*vals.values(), repo_id))
+                if spec.get("pasta_vvpost"):
+                    continue
                 label = spec["gatilho"]["issues"]
                 src = conn.execute("SELECT id FROM ticket_sources WHERE repo_id = %s AND kind = 'github_issues' ORDER BY enabled DESC, id LIMIT 1",
                                    (repo_id,)).fetchone()

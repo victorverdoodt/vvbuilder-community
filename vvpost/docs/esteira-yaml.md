@@ -106,6 +106,23 @@ Em `desenvolver`, `ferramentas` diz que ferramentas cada etapa pode usar:
 
 O `GET /api/esteira.yaml` devolve as regras como foram gravadas.
 
+Um repositório da pasta do VVPost (o que o VVPost cadastrou pelo workspace, sem GitHub) entra no arquivo sem cliente
+pelo nome, sem dono, e só com a etapa `desenvolver`: o arquivo exportado já o traz, e aplicar grava só as opções dessa
+etapa (o projeto e a branch continuam os do workspace, e não há issues, deploy nem sinais):
+
+```yaml
+versao: 1
+repositorios:
+  - repo: dashzappts
+    etapas:
+      - desenvolver:
+          ferramentas:
+            code: {permitir: ["relay:*", "plugin:vvpost-ferramenta-blender/*"], bloquear: ["relay:rodar"]}
+```
+
+O arquivo é sempre inteiro. Colar só um trecho (como o `- desenvolver:` acima) volta com o exemplo de onde ele entra;
+**Descartar** na aba Esteira traz de volta o que está gravado.
+
 ### Resumo da execução do relay
 
 Em `desenvolver`, `relay_resumo` é o modelo (markdown, até 4000 caracteres) do bloco `resumo_md` que o chat do relay
