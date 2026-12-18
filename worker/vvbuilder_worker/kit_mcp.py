@@ -5,6 +5,10 @@ Roda no sandbox do job (o contêiner de ferramentas), que tem os kits da imagem 
 agente (o job, a entrada só leitura, o caderno). O agente pede executar(ferramenta, argumentos) e recebe o código de
 saída e o fim da saída; a ferramenta roda na pasta do job, e o que ela grava ali o agente vê. Só as ferramentas de KIT,
 sem shell: nada de pipe, redirecionamento nem comando composto (o agente monta isso com os arquivos da pasta).
+
+As regras do passo (esteira.yaml, desenvolver.ferramentas; o worker passa a do passo em VVBUILDER_KIT_REGRA, mcps.do_passo)
+valem aqui por plugin: com permitir: ["plugin:vvpost-ferramenta-blender/*"], só as ferramentas do kit que esse plugin traz
+aparecem e rodam (kits.permitido). O orquestrador confere de novo as ações do relay (relay_fila.conferir).
 """
 
 from __future__ import annotations
@@ -18,27 +22,53 @@ import sys
 from vvbuilder_worker import kits
 
 # As ferramentas vêm dos manifestos dos kits da imagem (kits.py); a imagem do community não traz kit, e a lista fica vazia.
-KIT = kits.ferramentas()
+KIT = kits.executaveis()
+
+
+def _regra() -> dict | None:
+    try:
+        regra = json.loads(os.environ.get("VVBUILDER_KIT_REGRA") or "null")
+    except ValueError:
+        # Uma regra que não se lê não libera nada: o passo fica sem as ferramentas do kit.
+        return {"permitir": [], "bloquear": ["*"]}
+    return regra if isinstance(regra, dict) else None
+
+
+REGRA = _regra()
 PRAZO_MAX_S = 840  # abaixo do timeout_s do catálogo (900)
 LINHAS = 200
 CARACTERES = 20000
 
-FERRAMENTAS = [
+def _caminho(nome: str) -> str | None:
+    e = KIT.get(nome) or {}
+    if e.get("caminho"):
+        return e["caminho"] if os.path.isfile(e["caminho"]) and os.access(e["caminho"], os.X_OK) else None
+    return shutil.which(nome)
+
+
+def permitida(nome: str) -> bool:
+    e = KIT.get(nome)
+    return e is not None and kits.permitido(nome, e.get("plugin"), REGRA)
+
+
+def disponiveis() -> dict[str, str]:
+    """As ferramentas do kit nesta máquina que a regra do passo deixa usar: nome -> uso."""
+    return {n: e["uso"] for n, e in KIT.items() if permitida(n) and _caminho(n)}
+
+
+def _ferramentas_mcp() -> list[dict]:
+    return [
     {"name": "executar",
      "description": ("Roda uma ferramenta do kit na pasta do job e devolve o código de saída e o fim da saída. Sem shell: "
                      "ferramenta é o nome, argumentos é a lista. O que ela gravar na pasta do job fica para você."),
      "inputSchema": {"type": "object", "additionalProperties": False, "required": ["ferramenta"],
-                     "properties": {"ferramenta": {"type": "string", "enum": sorted(KIT)},
+                     "properties": {"ferramenta": {"type": "string", "enum": sorted(disponiveis())},
                                     "argumentos": {"type": "array", "items": {"type": "string"}},
                                     "pasta": {"type": "string", "description": "subpasta do job onde rodar (padrão: o repositório)"},
                                     "prazo_s": {"type": "integer", "minimum": 1, "maximum": PRAZO_MAX_S}}}},
     {"name": "ferramentas", "description": "As ferramentas do kit desta máquina, com o uso de cada uma.",
      "inputSchema": {"type": "object", "additionalProperties": False, "properties": {}}},
-]
-
-
-def disponiveis() -> dict[str, str]:
-    return {n: uso for n, uso in KIT.items() if shutil.which(n)}
+    ]
 
 
 def _dentro(raiz: str, pasta: str | None) -> str:
@@ -54,7 +84,11 @@ def executar(args: dict, raiz: str) -> str:
     nome = args.get("ferramenta")
     if nome not in KIT:
         raise ValueError(f"ferramenta fora do kit: {nome}")
-    caminho = shutil.which(nome)
+    if not permitida(nome):
+        plugin = KIT[nome].get("plugin")
+        raise ValueError(f"{nome}{f' (do plugin {plugin})' if plugin else ''} está fora das regras deste passo (esteira.yaml, "
+                         "desenvolver.ferramentas): libere com plugin:<id>/* em permitir")
+    caminho = _caminho(nome)
     if not caminho:
         raise ValueError(f"{nome} não está nesta máquina")
     argumentos = args.get("argumentos") or []
@@ -72,7 +106,14 @@ def executar(args: dict, raiz: str) -> str:
 
 
 def ferramentas(args: dict, raiz: str) -> str:
-    return "\n".join(f"- {n}: {uso}" for n, uso in sorted(disponiveis().items())) or "nenhuma ferramenta do kit nesta máquina"
+    def linha(n: str, uso: str) -> str:
+        plugin = KIT[n].get("plugin")
+        return f"- {n}{f' (plugin {plugin})' if plugin else ''}: {uso}"
+    fora = sum(1 for n in KIT if not permitida(n) and _caminho(n))
+    linhas = [linha(n, uso) for n, uso in sorted(disponiveis().items())] or ["nenhuma ferramenta do kit nesta máquina"]
+    if fora:
+        linhas.append(f"({fora} ferramenta(s) de kit fora das regras deste passo não aparecem e não podem ser chamadas.)")
+    return "\n".join(linhas)
 
 
 ACOES = {"executar": executar, "ferramentas": ferramentas}
@@ -86,7 +127,7 @@ def responder(msg: dict, raiz: str) -> dict | None:
         versao = (msg.get("params") or {}).get("protocolVersion") or "2025-06-18"
         res = {"protocolVersion": versao, "capabilities": {"tools": {}}, "serverInfo": {"name": "kit", "version": "1"}}
     elif metodo == "tools/list":
-        res = {"tools": FERRAMENTAS}
+        res = {"tools": _ferramentas_mcp()}
     elif metodo == "tools/call":
         p = msg.get("params") or {}
         acao = ACOES.get(p.get("name"))

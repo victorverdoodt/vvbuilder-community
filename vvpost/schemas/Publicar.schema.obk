@@ -1,8 +1,9 @@
 openbackend 1 Publicar
 
-schema title=Publicar type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"6913349a16de25d8"}
+schema title=Publicar type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"6083cc8d472f4818"}
   properties
     id anyOf=[{"pattern":"^[\\w-]{1,80}$","type":"string"},{"type":"null"}] title=Id
+    kits anyOf=[{"items":{"additionalProperties":true,"type":"object"},"maxItems":200,"type":"array"},{"type":"null"}] title=Kits
     mcps items={"type":"string"} maxItems=50 title=Mcps type=array
     passo anyOf=[{"maxLength":80,"type":"string"},{"type":"null"}] title=Passo
     prompt default="" maxLength=4000000 title=Prompt type=string

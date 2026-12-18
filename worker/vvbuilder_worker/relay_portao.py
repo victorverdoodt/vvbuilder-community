@@ -12,13 +12,21 @@ As rotas que passam (ROTA), cada uma com o método dela:
     POST tarefas/<id>/encerrar            tira a tarefa da fila
 
 O 204 passa como veio (sem corpo), e a espera do GET cabe no prazo do repasse (PRAZO_S).
+
+A publicação leva também os kits desta máquina (kits_do_relay: cada ferramenta com o plugin que a traz), lidos aqui, no
+worker, e nunca do que o kit mandou: o orquestrador confere as chamadas ao MCP kit pela regra da esteira por plugin
+(relay_regras.kit_permitido) e manda ao chat as que a etapa pode usar.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
 from typing import Callable
+
+from . import kits
 
 ROTA = re.compile(r"^(tarefas|tarefas/[\w-]{1,80}/(acao(\?espera=\d{1,3}(\.\d+)?)?|resultado|encerrar))$")
 # O orquestrador espera no máximo 30 s por uma ação (relay_fila.ESPERA_MAX_S); o repasse dá folga para a resposta.
@@ -33,6 +41,20 @@ _passos: dict[int, str] = {}
 def ligar(api_bruto: Callable[..., tuple[int, bytes, str]], passos: dict[int, str]) -> None:
     global _api, _passos
     _api, _passos = api_bruto, passos
+
+
+KITS_MAX = 200
+
+
+def kits_do_relay(pasta: str | None = None) -> list[dict]:
+    """As ferramentas de kit desta máquina (as que estão no PATH ou no caminho do manifesto), com o plugin de cada uma."""
+    out = []
+    for nome, e in sorted(kits.executaveis(pasta).items()):
+        caminho = e.get("caminho")
+        if not (os.path.isfile(caminho) and os.access(caminho, os.X_OK) if caminho else shutil.which(nome)):
+            continue
+        out.append({"ferramenta": nome, "plugin": e.get("plugin"), "kit": e["kit"], "uso": e["uso"][:400]})
+    return out[:KITS_MAX]
 
 
 def _erro(status: int, texto: str) -> tuple[int, bytes, str]:
@@ -52,5 +74,5 @@ def repasse(job: int, metodo: str, rota: str, corpo: bytes) -> tuple[int, bytes,
             return _erro(400, "corpo inválido")
         if not isinstance(pedido, dict):
             return _erro(400, "corpo inválido")
-        corpo = json.dumps({**pedido, "passo": _passos.get(job)}).encode()
+        corpo = json.dumps({**pedido, "passo": _passos.get(job), "kits": kits_do_relay()}).encode()
     return _api(metodo, f"/relay/{job}/{rota}", corpo if metodo == "POST" else None, JSON, timeout=PRAZO_S)

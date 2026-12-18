@@ -29,6 +29,12 @@ commandToolName), e o namespace é do manifesto do plugin, que o orquestrador n�
 casa com o nome pelo namespace que o id dá: sem o prefixo "vvpost-" e com - trocado por _ (vvpost-vvbuilder dá
 vvbuilder_*, o único plugin oficial com comandos hoje). O MCP do VVPost, que conhece os manifestos, resolve os padrões
 plugin: pelo id de verdade no --tools.
+
+As ferramentas de kit (os plugins de ferramenta, como o vvpost-ferramenta-blender, que põem uma camada na imagem do
+worker) chegam ao passo pelo MCP kit (worker/vvbuilder_worker/kit_mcp.py: executar e ferramentas). O nome que conta para
+elas é o do executável e o plugin que o traz, que o worker manda na publicação (relay_portao.kits_do_relay): `plugin:<id>/*`
+libera ou bloqueia todas as do plugin, `plugin:<id>/<executável>` uma só (vv-blender), e `*` vale para todas. Um nome de
+ferramenta ou um perfil não casa com kit. O MCP kit aplica a mesma regra no worker (kits.permitido).
 """
 
 from __future__ import annotations
@@ -197,15 +203,66 @@ def ferramenta_permitida(nome: str, regra: dict | None) -> bool:
     return not permitir or any(casa(p, nome) for p in permitir)
 
 
-def filtrar_listagem(texto: str, regra: dict | None) -> str:
+KIT = "kit"
+KIT_FERRAMENTAS = ("executar", "ferramentas")
+
+
+def _casa_kit(padrao: str, nome: str, plugin: str | None) -> bool:
+    if padrao == "*":
+        return True
+    m = PLUGIN.match(padrao)
+    return bool(m and plugin and m[1] == plugin and (m[2] == "*" or m[2].replace("_", "-") == nome.replace("_", "-")))
+
+
+def kit_permitido(nome: str, plugin: str | None, regra: dict | None) -> bool:
+    """A ferramenta de kit `nome` (o executável, vv-blender), do plugin `plugin`, entra pela regra? bloquear vence;
+    permitir sem itens de ferramenta não restringe; com eles, só * e os plugin: do plugin dela liberam."""
+    if not regra:
+        return True
+    if any(_casa_kit(p, nome, plugin) for p in _de_ferramenta(regra.get("bloquear"))):
+        return False
+    permitir = _de_ferramenta(regra.get("permitir"))
+    return not permitir or any(_casa_kit(p, nome, plugin) for p in permitir)
+
+
+def _kits(kits: object) -> list[dict]:
+    return [k for k in kits if isinstance(k, dict) and isinstance(k.get("ferramenta"), str)] if isinstance(kits, list) else []
+
+
+def kits_permitidos(kits: object, regra: dict | None) -> list[dict]:
+    """As ferramentas de kit da máquina do passo (o que o worker publicou) que a regra deixa usar."""
+    return [{"ferramenta": k["ferramenta"], "plugin": k.get("plugin"), "uso": str(k.get("uso") or "")[:400]}
+            for k in _kits(kits) if kit_permitido(k["ferramenta"], k.get("plugin"), regra)]
+
+
+def plugin_do_kit(nome: str, kits: object) -> str | None:
+    return next((k.get("plugin") for k in _kits(kits) if k["ferramenta"] == nome), None)
+
+
+def kit_servidor_permitido(regra: dict | None, kits: object) -> bool:
+    """executar e ferramentas do MCP kit aparecem se alguma ferramenta de kit entra pela regra. Sem a lista do worker (um
+    worker mais antigo), vale o nome da ferramenta, como antes."""
+    if not regra:
+        return True
+    if kits is None:
+        return ferramenta_permitida("executar", regra)
+    return bool(kits_permitidos(kits, regra))
+
+
+def filtrar_listagem(texto: str, regra: dict | None, kits: object = None) -> str:
     """A saída do mcp_listar do kit ("## servidor" e uma linha "- nome: descrição" por ferramenta) sem as ferramentas que
-    a regra do passo tira, com uma nota de quantas saíram."""
+    a regra do passo tira, com uma nota de quantas saíram. No servidor kit, executar e ferramentas ficam se alguma
+    ferramenta de kit entra pela regra (kit_servidor_permitido)."""
     if not regra:
         return texto
-    fora, linhas = 0, []
+    fora, linhas, servidor = 0, [], None
     for linha in str(texto or "").splitlines():
+        if (h := re.match(r"^## ([^:\s]+)", linha)):
+            servidor = h[1]
         m = re.match(r"^- ([^:\s]+):", linha)
-        if m and not ferramenta_permitida(m[1], regra):
+        dentro = (kit_servidor_permitido(regra, kits) if servidor == KIT and m and m[1] in KIT_FERRAMENTAS
+                  else ferramenta_permitida(m[1], regra) if m else True)
+        if not dentro:
             fora += 1
             continue
         linhas.append(linha)
@@ -237,15 +294,19 @@ def tipos_relay(e: str | None, regra: dict | None) -> list[str]:
     return [] if "*" in tirar else [t for t in base if t not in tirar]
 
 
-def acoes(e: str | None, regra: dict | None) -> dict:
-    return {"relay": tipos_relay(e, regra),
-            "ferramentas_do_passo": {"permitir": (regra or {}).get("permitir"), "bloquear": list((regra or {}).get("bloquear") or [])}}
+def acoes(e: str | None, regra: dict | None, kits: object = None) -> dict:
+    """Os tipos de ação do relay e as ferramentas do passo; com a lista do worker, as ferramentas de kit que a etapa pode
+    usar (pelo MCP kit: mcp_chamar servidor kit, ferramenta executar)."""
+    do_passo: dict = {"permitir": (regra or {}).get("permitir"), "bloquear": list((regra or {}).get("bloquear") or [])}
+    if kits is not None:
+        do_passo["kits"] = kits_permitidos(kits, regra)
+    return {"relay": tipos_relay(e, regra), "ferramentas_do_passo": do_passo}
 
 
 def formato_entrega(e: str | None) -> dict:
     return {"resultado": "json"} if e in COM_RESULTADO else {}
 
 
-def da_etapa(e: str | None, regra: dict | None) -> dict:
+def da_etapa(e: str | None, regra: dict | None, kits: object = None) -> dict:
     """O que a etapa é para o chat: papel, instrucoes_papel, acoes e formato_entrega."""
-    return {"papel": papel(e), "instrucoes_papel": instrucoes(e), "acoes": acoes(e, regra), "formato_entrega": formato_entrega(e)}
+    return {"papel": papel(e), "instrucoes_papel": instrucoes(e), "acoes": acoes(e, regra, kits), "formato_entrega": formato_entrega(e)}

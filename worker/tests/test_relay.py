@@ -181,6 +181,35 @@ class Relay(unittest.TestCase):
         self.assertIn("[resultado do relay]", stream.text())
         self.assertEqual(steps.last_json(stream.text(), "veredito"), resultado)
 
+    def test_ler_imagem_volta_para_o_chat_e_binario_so_o_tamanho(self):
+        # O que o Blender do kit grava no repositório: um render PNG, um .glb e um PNG grande demais.
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+        with open(os.path.join(self.repo, "vista.png"), "wb") as f:
+            f.write(png)
+        with open(os.path.join(self.repo, "modelo.glb"), "wb") as f:
+            f.write(b"glTF\x02\x00\x00\x00" + b"\x00" * 32)
+        with open(os.path.join(self.repo, "grande.png"), "wb") as f:
+            f.write(b"\x89PNG" + b"\x01" * 1_000_001)
+        hub, r = self.rodar([
+            {"id": "1", "tipo": "ler", "args": {"caminho": "vista.png"}},
+            {"id": "2", "tipo": "ler", "args": {"caminho": "modelo.glb"}},
+            {"id": "3", "tipo": "ler", "args": {"caminho": "grande.png"}},
+            {"id": "4", "tipo": "ler", "args": {"caminho": "calc.py"}},
+            {"id": "5", "tipo": "entregar", "args": {"resumo": "fim"}},
+        ])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        por_acao = {x["acao"]: x for x in hub.resultados}
+        import base64
+        import hashlib
+        texto, _, imagem = por_acao["1"]["saida"].partition("\n[vvrelay:imagem]data:image/png;base64,")
+        self.assertEqual(base64.b64decode(imagem), png)
+        self.assertIn(f"vista.png ({len(png)} bytes, sha256 {hashlib.sha256(png).hexdigest()})", texto)
+        self.assertIn("binário: modelo.glb (40 bytes", por_acao["2"]["saida"])
+        self.assertIn("vai na entrega", por_acao["2"]["saida"])
+        self.assertNotIn("[vvrelay:imagem]", por_acao["3"]["saida"])
+        self.assertIn("Grande demais", por_acao["3"]["saida"])
+        self.assertIn("1\tdef soma", por_acao["4"]["saida"])
+
     def test_trocar_exige_trecho_unico(self):
         hub, r = self.rodar([
             {"id": "1", "tipo": "trocar", "args": {"caminho": "calc.py", "antigo": "nada disso", "novo": "x"}},
@@ -315,6 +344,21 @@ class Endereco(unittest.TestCase):
         self.assertEqual(gateway.job_of(token), 7)
 
 
+class KitsDoRelay(unittest.TestCase):
+    def test_so_os_que_estao_na_maquina_com_o_plugin(self):
+        with tempfile.TemporaryDirectory() as pasta, tempfile.TemporaryDirectory() as binarios:
+            os.makedirs(os.path.join(pasta, "blender"))
+            with open(os.path.join(pasta, "blender", "kit.json"), "w") as f:
+                json.dump({"id": "blender", "plugin": "vvpost-ferramenta-blender",
+                           "ferramentas": {"vv-blender render": "PNG", "vv-nao-instalado": "não está"}}, f)
+            with open(os.path.join(binarios, "vv-blender"), "w") as f:
+                f.write("#!/bin/sh\n")
+            os.chmod(os.path.join(binarios, "vv-blender"), 0o755)
+            with mock.patch.dict(os.environ, {"PATH": binarios}):
+                self.assertEqual(relay_portao.kits_do_relay(pasta),
+                                 [{"ferramenta": "vv-blender", "plugin": "vvpost-ferramenta-blender", "kit": "blender", "uso": "render: PNG"}])
+
+
 class Portao(unittest.TestCase):
     """O kit passa pelo portão de verdade: o job vem do token, o passo vem do worker, e o 204 da espera chega como veio."""
 
@@ -393,6 +437,8 @@ class Portao(unittest.TestCase):
         relay_portao.repasse(7, "POST", "tarefas", json.dumps({"id": "s1", "passo": "plan-9"}).encode())
         (metodo, caminho, corpo, tipo), k = chamadas[0]
         self.assertEqual((metodo, caminho, json.loads(corpo)["passo"]), ("POST", "/relay/7/tarefas", "code"))
+        # Os kits vêm do worker, não do que o kit do sandbox mandou.
+        self.assertEqual(json.loads(corpo)["kits"], relay_portao.kits_do_relay())
         relay_portao.repasse(7, "GET", "tarefas/s1/acao?espera=25", b"")
         self.assertEqual((chamadas[1][0][1], chamadas[1][0][2]), ("/relay/7/tarefas/s1/acao?espera=25", None))
 
