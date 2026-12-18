@@ -206,5 +206,52 @@ class PrincipalDoVvpost(unittest.TestCase):
         self.assertEqual(self.api.get("/api/repos/projeto/vvpost").json()["projetos"], [r["id"]])
 
 
+    def baixar_job(self, job_id, completo=False):
+        """O que o workspace faz com GET /api/jobs/{id}/vvpost (o Trazer a branch): o bundle inteiro, juntado das partes."""
+        partes, n, i = [], 1, 0
+        while i < n:
+            r = self.api.get(f"/api/jobs/{job_id}/vvpost?part={i}{'&completo=1' if completo else ''}")
+            self.assertEqual(r.status_code, 200, r.text)
+            n = r.json()["parts"]
+            partes.append(base64.b64decode(r.json()["data"]))
+            i += 1
+        arquivo = os.path.join(self.tmp.name, f"trazer-{job_id}-{int(completo)}.bundle")
+        with open(arquivo, "wb") as f:
+            f.write(b"".join(partes))
+        return arquivo, r.json()
+
+    def test_trazer_a_branch_sem_a_base_no_workspace_vem_com_o_historico(self):
+        # O projeto começou vazio: o "Estado inicial" foi o VVBuilder que fez, e a pasta do VVPost nunca o trouxe.
+        self.api.post("/api/repos/vvpost", json={"name": "projeto", "vazio": True})
+        worker = os.path.join(self.tmp.name, "worker")
+        self.trazer(worker)
+        self.job(6, worker, "docs/README.md", "o que o job fez\n")
+        head = git(worker, "rev-parse", "vvbuilder/job-6")
+        ws = os.path.join(self.tmp.name, "ws")
+        os.makedirs(ws)
+        git(ws, "init", "-q", "-b", "main")
+        git(ws, "commit", "-q", "--allow-empty", "-m", "outro começo")
+        # O bundle só com o job pede a base, que a pasta não tem: o erro que o Trazer a branch mostrava.
+        so_o_job, _ = self.baixar_job(6)
+        r = subprocess.run(["git", "bundle", "verify", so_o_job], cwd=ws, capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("prerequisite", r.stderr)
+        # Com completo=1 vem todo o histórico e a branch chega com o mesmo commit.
+        completo, info = self.baixar_job(6, completo=True)
+        self.assertEqual((info["branch"], info["head"]), ("vvbuilder/job-6", head))
+        git(ws, "fetch", "-q", completo, "+refs/heads/vvbuilder/job-6:refs/heads/vvbuilder/job-6")
+        self.assertEqual(git(ws, "rev-parse", "vvbuilder/job-6"), head)
+        self.assertEqual(git(ws, "show", "vvbuilder/job-6:docs/README.md"), "o que o job fez")
+        # Fica guardado; uma entrega nova do mesmo job o refaz.
+        self.assertIsNotNone(db.one("SELECT completo FROM job_bundles WHERE job_id = 6")["completo"])
+        self.job(6, worker, "docs/README.md", "de novo\n")
+        self.assertIsNone(db.one("SELECT completo FROM job_bundles WHERE job_id = 6")["completo"])
+        completo, info = self.baixar_job(6, completo=True)
+        self.assertEqual(info["head"], git(worker, "rev-parse", "vvbuilder/job-6"))
+        # A ref da branch não fica no cache da principal.
+        bare = principal_vvpost.caminho(principal_vvpost._repo({"name": "projeto"}))
+        self.assertEqual(git(bare, "for-each-ref", "refs/heads/vvbuilder"), "")
+
+
 if __name__ == "__main__":
     unittest.main()

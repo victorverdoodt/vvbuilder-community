@@ -210,6 +210,28 @@ def juntar(repo: dict, job_id: int, titulo: str) -> dict:
         return {"commit": commit, "ja_estava": False}
 
 
+def bundle_completo_do_job(repo: dict, job_id: int) -> bytes | None:
+    """A branch entregue do job com todo o histórico, num bundle sem pré-requisito: para o workspace que não tem a base
+    do bundle do job (o commit inicial ou um item que o VVBuilder juntou e a pasta nunca trouxe). None sem a branch."""
+    repo = _repo(repo)
+    job = db.one("SELECT branch, data FROM job_bundles WHERE job_id = %s", job_id)
+    if not job:
+        return None
+    with trava(repo["id"]):
+        _atualizar(repo)
+        bare = caminho(repo)
+        ref = f"refs/heads/{job['branch']}"
+        _aplicar(bare, bytes(job["data"]), job["branch"], ref)
+        try:
+            with tempfile.TemporaryDirectory(dir=PASTA) as pasta:
+                arquivo = os.path.join(pasta, "completo.bundle")
+                _git(["bundle", "create", "-q", arquivo, ref], bare)
+                with open(arquivo, "rb") as f:
+                    return f.read()
+        finally:
+            _git(["update-ref", "-d", ref], bare, ok=(0, 1))
+
+
 def contem_o_juntado(repo: dict, dados: bytes, ref: str) -> str | None:
     """O envio inteiro do workspace (sem since) que não traz o último commit que o VVBuilder juntou apagaria o que os
     itens entregaram: devolve esse commit, para a recusa. None quando o envio o contém ou quando não há nada juntado."""

@@ -112,7 +112,9 @@ VVPost com `vvpost.repo` nas páginas de plugin):
    Revisor: ele responde resolvida ou contestada, e a revisão seguinte confere cada nota (`notas_diff.py`).
 4. Na entrega, a branch `vvbuilder/job-<id>` fica no bare e volta ao orquestrador num bundle só com o que o job fez. A
    página traz a branch para o workspace (`GET /api/jobs/{id}/vvpost`), sem trocar a branch atual nem mexer nos
-   arquivos. O push e o PR ficam com você, pelo painel Git do VVPost.
+   arquivos. Quando a pasta não tem a principal do VVBuilder (o commit inicial ou um item juntado que ela nunca
+   trouxe), o bundle só do job não aplica, e a página pede a branch com todo o histórico (`?completo=1`). O push e o
+   PR ficam com você, pelo painel Git do VVPost.
 
 O job desse repositório não abre PR nem comenta em issue: a entrega termina com a branch pronta para o VVPost trazer.
 

@@ -12017,7 +12017,7 @@
     },
     "/api/jobs/{job_id}/vvpost": {
       "get": {
-        "description": "A branch do job num bundle, em partes de base64 (vvpost.repo.receive), depois da entrega.",
+        "description": "A branch do job num bundle, em partes de base64 (vvpost.repo.receive), depois da entrega. O bundle leva só o que\no job fez, sobre a principal do VVBuilder; com completo=1 leva todo o histórico, para o workspace que não tem essa\nprincipal (o receive recusa o bundle por falta de pré-requisito).",
         "operationId": "devolver_bundle_job",
         "parameters": [
           {
@@ -12037,6 +12037,16 @@
               "default": 0,
               "title": "Part",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "completo",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Completo",
+              "type": "boolean"
             }
           }
         ],
