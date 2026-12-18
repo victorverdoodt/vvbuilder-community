@@ -156,6 +156,7 @@ def heartbeat_loop(state: dict) -> None:
             state["limites"] = limites.para_heartbeat()  # a janela e o reset de cada plano (limites.py)
             state["sandboxes"] = sandbox.de_pe()
             state["pastas"] = disco.pastas()
+            state["kits"] = relay_portao.kits_da_maquina(log=service_log)
             with _uso_lock:
                 # Os passos que esta máquina roda: o orquestrador prova por eles que o passo sem sinal que falta aqui parou.
                 state["passos"] = sorted(_jobs_rodando)

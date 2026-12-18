@@ -512,9 +512,9 @@ def _desenvolver(valor, onde: str, agentes: dict) -> dict:
     if valor is None:
         return {}
     if not isinstance(valor, dict):
-        raise esteira.Invalido(f"{onde}: sem opções, ou {{agente, revisor, revisor_passadas, cache_gates, correcoes, revisao, score_minimo, sem_produto, mecanismos, workers, ferramentas, relay_resumo}}.")
+        raise esteira.Invalido(f"{onde}: sem opções, ou {{agente, revisor, revisor_passadas, cache_gates, correcoes, revisao, score_minimo, sem_produto, mecanismos, workers, ferramentas, relay_resumo, modo}}.")
     esteira._so(valor, onde, ("agente", "revisor", "revisor_passadas", "cache_gates", "correcoes", "revisao", "score_minimo", "sem_produto", "mecanismos", "workers",
-                              "ferramentas", "relay_resumo"))
+                              "ferramentas", "relay_resumo", "modo"))
     out: dict = {}
     if "agente" in valor:
         out["agente"] = esteira._agente(valor["agente"], f"{onde}.agente", agentes)
@@ -562,6 +562,12 @@ def _desenvolver(valor, onde: str, agentes: dict) -> dict:
             out["ferramentas"] = relay_regras.validar(valor["ferramentas"], f"{onde}.ferramentas")
         except relay_regras.Invalido as e:
             raise esteira.Invalido(str(e)) from None
+    if "modo" in valor:
+        # O modo padrão dos pedidos do repositório (modo_doc.py): documentacao num repositório só de documentos, para o
+        # pedido que não diz o modo não virar código (o pedido de docs que a frente implementou, 17/12).
+        if valor["modo"] not in ("codigo", "documentacao"):
+            raise esteira.Invalido(f"{onde}.modo: codigo (a esteira de sempre) ou documentacao (só documentos, sem código nem testes), o padrão dos pedidos.")
+        out["modo"] = valor["modo"]
     if "relay_resumo" in valor:
         # O modelo do resumo da execução que o chat do relay mostra à pessoa (relay_resumo.py), preenchido pela fila.
         from . import relay_resumo

@@ -1855,6 +1855,15 @@
             ],
             "title": "Drenando"
           },
+          "kits": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Kits",
+            "type": "array"
+          },
           "limites": {
             "default": [],
             "items": {
@@ -2101,13 +2110,19 @@
             "title": "Max Fixes"
           },
           "modo": {
-            "default": "codigo",
-            "enum": [
-              "codigo",
-              "documentacao"
+            "anyOf": [
+              {
+                "enum": [
+                  "codigo",
+                  "documentacao"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Modo",
-            "type": "string"
+            "title": "Modo"
           },
           "origem": {
             "anyOf": [
@@ -9340,6 +9355,50 @@
           }
         },
         "summary": "Api Protocolo"
+      }
+    },
+    "/api/esteira/regras": {
+      "get": {
+        "operationId": "get_regras",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "repo",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Repo"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Regras"
       }
     },
     "/api/esteira/regressao": {

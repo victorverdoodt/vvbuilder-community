@@ -74,6 +74,8 @@ def campos(spec: dict) -> dict:
         r["ferramentas"] = d["ferramentas"]
     if "relay_resumo" in d:
         r["relay_resumo"] = d["relay_resumo"]
+    if "modo" in d:
+        r["modo"] = d["modo"]
     if d.get("revisao") == "humana":
         r.update(require_approval=True, auto_approve_score=101)
     elif d.get("revisao") == "automatica":
@@ -145,6 +147,8 @@ def de_banco(row: dict) -> tuple[dict, list[str]]:
         d["ferramentas"] = reg["ferramentas"]
     if isinstance(reg.get("relay_resumo"), str) and reg["relay_resumo"].strip():
         d["relay_resumo"] = reg["relay_resumo"]
+    if reg.get("modo") in ("codigo", "documentacao"):
+        d["modo"] = reg["modo"]
     if "require_approval" in reg or "auto_approve_score" in reg:
         if reg.get("require_approval", s["require_approval"]) or int(reg.get("auto_approve_score", s["auto_approve_score"])) > 100:
             d["revisao"] = "humana"
@@ -523,7 +527,7 @@ def para_yaml(doc: dict) -> str:
             if nome == "desenvolver" and valor:
                 l.append("      - desenvolver:")
                 for k in ("agente", "revisor", "revisor_passadas", "cache_gates", "correcoes", "revisao", "score_minimo",
-                          "sem_produto", "mecanismos", "workers", "ferramentas", "relay_resumo"):
+                          "sem_produto", "mecanismos", "workers", "ferramentas", "relay_resumo", "modo"):
                     if k == "agente" and k in valor:
                         l.append(f"          agente: {esteira._esc(valor['agente']['nome'])}  # um nome de agentes ou a CLI direto")
                     elif k == "revisor" and k in valor:
@@ -535,7 +539,8 @@ def para_yaml(doc: dict) -> str:
                         l.append(f"          workers: [{', '.join(esteira._esc(n) for n in valor[k])}]  # só estes workers pegam passo deste repositório")
                     elif k == "ferramentas" and k in valor:
                         l.append("          ferramentas:  # por etapa (todos, plan, spec, code, fix, critique, analyze, conversa): permitir e "
-                                 "bloquear, com curingas; bloquear vence, e sem regra vale a tabela de cada papel")
+                                 "bloquear, com curingas; bloquear vence, sem regra vale a tabela de cada papel, e ferramenta de plugin "
+                                 "só entra com * ou plugin:<id>/* em permitir")
                         for etapa, regra in valor[k].items():
                             l.append(f"            {etapa}: {esteira._inline(regra)}")
                     elif k == "relay_resumo" and k in valor:
@@ -543,7 +548,8 @@ def para_yaml(doc: dict) -> str:
                                  "{papel} {etapa} {job} {repo} {linhas} {arquivos} {comandos} {tempo}, preenchidos pelo servidor)")
                     elif k in valor:
                         nota = {"revisao": "  # humana | automatica (a partir de score_minimo)", "correcoes": "  # rodadas de auto-correção (0 a 5)",
-                                "revisor_passadas": "  # 1 | 2 | auto (uma só em diff pequeno, sem gate nem infraestrutura)"}.get(k, "")
+                                "revisor_passadas": "  # 1 | 2 | auto (uma só em diff pequeno, sem gate nem infraestrutura)",
+                                "modo": "  # o padrão dos pedidos: codigo | documentacao (só documentos)"}.get(k, "")
                         l.append(f"          {k}: {esteira._esc(valor[k])}{nota}")
             elif valor is None or valor == {}:
                 l.append(f"      - {nome}")

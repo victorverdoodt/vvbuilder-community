@@ -24,6 +24,7 @@ import json
 import os
 import re
 import shutil
+import time
 from typing import Callable
 
 from . import kits
@@ -55,6 +56,26 @@ def kits_do_relay(pasta: str | None = None) -> list[dict]:
             continue
         out.append({"ferramenta": nome, "plugin": e.get("plugin"), "kit": e["kit"], "uso": e["uso"][:400]})
     return out[:KITS_MAX]
+
+
+_kits_lidos: tuple[float, list[dict]] = (0.0, [])
+
+
+def kits_da_maquina(agora: float | None = None, log=None) -> list[dict]:
+    """As ferramentas de kit da máquina (kits_do_relay), relidas a cada minuto: vão no heartbeat para o orquestrador
+    montar as regras da esteira (GET /api/esteira/regras, os plugins instalados e o plugin:<id>/* de cada um)."""
+    global _kits_lidos
+    agora = time.monotonic() if agora is None else agora
+    if _kits_lidos[0] and agora - _kits_lidos[0] < 60:
+        return _kits_lidos[1]
+    try:
+        lidos = [{**k, "uso": k["uso"][:200]} for k in kits_do_relay()]
+    except Exception as e:  # um manifesto quebrado não para o heartbeat
+        if log:
+            log(f"os kits da máquina não foram lidos para o heartbeat: {e}")
+        lidos = _kits_lidos[1]
+    _kits_lidos = (agora, lidos)
+    return lidos
 
 
 def _erro(status: int, texto: str) -> tuple[int, bytes, str]:

@@ -54,6 +54,9 @@ class Heartbeat(BaseModel):
     # Os passos que a máquina roda agora (ids): o passo em estado desconhecido dela que não está aqui parou (parada.py).
     # None no worker antigo, que não manda a lista: aí a falta não prova nada.
     passos: list[int] | None = None
+    # As ferramentas de kit da máquina, com o plugin de cada uma (worker relay_portao.kits_do_relay): as regras da
+    # esteira (GET /api/esteira/regras) listam por elas os plugins instalados e o plugin:<id>/* de cada um.
+    kits: list[dict] = []
 
 
 @router.post("/api/worker/heartbeat")

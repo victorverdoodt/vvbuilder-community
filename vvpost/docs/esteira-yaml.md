@@ -46,7 +46,7 @@ repositorios:
 
 | Etapa | O que faz |
 | --- | --- |
-| `desenvolver` | Ticket ou pedido no painel → plano, código, gates com auto-correção, score e revisão do código. `agente` (um nome de `agentes` ou a CLI), `revisor` (o Revisor: um nome de `agentes`, a CLI, `auto` ou `off`), `revisor_passadas` (`1`, `2` ou `auto`), `correcoes` (0 a 5), `revisao` (`humana`, ou `automatica` com `score_minimo`) e `sem_produto` (`pedir`, `prototipar` ou `parar`: o que a esteira faz com o item de projeto que precisa de um produto para gravar e o projeto não tem repositório, página nem protótipo; ver **Recursos da entrega** em [Projetos](projetos.md)), `ferramentas` (as regras de ferramentas por etapa, abaixo) e `relay_resumo` (o modelo do resumo da execução do relay, abaixo); sem opções, valem as regras do painel |
+| `desenvolver` | Ticket ou pedido no painel → plano, código, gates com auto-correção, score e revisão do código. `agente` (um nome de `agentes` ou a CLI), `revisor` (o Revisor: um nome de `agentes`, a CLI, `auto` ou `off`), `revisor_passadas` (`1`, `2` ou `auto`), `correcoes` (0 a 5), `revisao` (`humana`, ou `automatica` com `score_minimo`) e `sem_produto` (`pedir`, `prototipar` ou `parar`: o que a esteira faz com o item de projeto que precisa de um produto para gravar e o projeto não tem repositório, página nem protótipo; ver **Recursos da entrega** em [Projetos](projetos.md)), `ferramentas` (as regras de ferramentas por etapa, abaixo) `relay_resumo` (o modelo do resumo da execução do relay, abaixo) e `modo` (`codigo` ou `documentacao`: o padrão dos pedidos que não dizem o modo; num repositório só de documentos, `documentacao` faz o pedido mudar só documentos, sem código nem testes); sem opções, valem as regras do painel |
 | `staging` | A imagem do PR sobe em staging no app do VVCloud (`vvcloud`, `servico` do template), ou o workflow do próprio repositório roda com `ambiente=staging` (`github_actions`), ou a imagem do commit sobe no Deployment do cluster do cliente (`kubernetes`) ou no serviço do Amazon ECS dele (`aws_ecs`; os três abaixo) |
 | `promover` | A branch de trabalho vai para a de produção por PR juntado; conflito vira o job "Juntar main na develop" |
 | `aprovar` | Pedido de produção no painel do VVCloud (serviço: a imagem; app de celular: a versão, com notas e changelog), ou os revisores obrigatórios do environment do GitHub (`github_actions`), ou o painel do VVBuilder (`kubernetes` e `aws_ecs`) |
@@ -309,7 +309,13 @@ CLI (sem `sistema`), e o mecanismo `sistema_coder` desliga para um repositório 
 curl -s '<VVBUILDER>/api/esteira.yaml?cliente=acme' > esteira.yaml               # a esteira que vale hoje, explicada
 curl -X PUT '<VVBUILDER>/api/esteira?simular=true' --data-binary @esteira.yaml     # o que mudaria, sem gravar
 curl -X PUT '<VVBUILDER>/api/esteira' --data-binary @esteira.yaml                  # aplica, tudo ou nada
+curl -s '<VVBUILDER>/api/esteira/regras?repo=dash'                                # as regras para montar a esteira
 ```
+
+`GET /api/esteira/regras` só lê: devolve o formato do `desenvolver` com o que cada opção faz, as etapas com o papel e as
+instruções de cada uma, os perfis de ferramentas, os plugins que têm ferramenta num worker online (com o `plugin:<id>/*`
+que os libera e as etapas em que a regra do repositório já os libera) e a esteira que vale para o repositório. É dele que
+o `iniciar-projeto` do plugin do VVBuilder no VVPost monta a esteira do objetivo quando o repositório ainda não tem uma.
 
 Aplicar grava os campos de cada repositório (os mesmos do `PATCH /api/repos/{id}`), liga ou desliga o gatilho de
 issues e cadastra o repositório que ainda não está no VVBuilder, se uma conexão do GitHub do cliente o enxerga. O que é

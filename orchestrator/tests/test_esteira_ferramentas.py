@@ -50,6 +50,27 @@ class NoArquivo(unittest.TestCase):
             spec, _ = ea.de_banco(row)
         self.assertEqual(dict(spec["etapas"])["desenvolver"]["ferramentas"], FERRAMENTAS)
 
+    def test_o_modo_padrao_do_repositorio_vai_e_volta(self):
+        repo = {**REPO, "etapas": [{"desenvolver": {"modo": "documentacao"}}]}
+        spec = ev.validar_repo(repo, 0)
+        self.assertEqual(ea.campos(spec)["esteira"]["regras"]["modo"], "documentacao")
+        with mock.patch.object(db, "settings", return_value=PAINEL):
+            doc = ev.validar({"versao": 1, "repositorios": [repo]})
+            texto = ea.para_yaml(doc)
+            de_novo = ev.validar(yaml.safe_load(texto))
+        self.assertIn("modo: documentacao  # o padrão dos pedidos", texto)
+        self.assertEqual(de_novo["repositorios"][0]["etapas"], doc["repositorios"][0]["etapas"])
+        row = {"id": 1, "name": "api", "full_name": "acme/api", "default_branch": "main", "vvpost_project": "api",
+               "vvpost_workspace": "vvpost", "vvpost_environment": "vvbuilder", "vvcloud_app": None,
+               "esteira": {"regras": {"modo": "documentacao"}}}
+        with mock.patch.object(esteira, "_fonte", return_value=None), \
+             mock.patch.object(esteira, "regras", return_value={**db.DEFAULT_SETTINGS, "modo": "documentacao"}):
+            spec, _ = ea.de_banco(row)
+        self.assertEqual(dict(spec["etapas"])["desenvolver"]["modo"], "documentacao")
+        with self.assertRaises(esteira.Invalido) as e:
+            ev.validar_repo({**REPO, "etapas": [{"desenvolver": {"modo": "docs"}}]}, 0)
+        self.assertIn("codigo", str(e.exception))
+
     def test_chave_desconhecida_e_padrao_invalido(self):
         for f, trecho in (({"deploy": {"permitir": ["*"]}}, "todos, plan, spec, code, fix, critique, analyze, conversa"),
                           ({"plan": {"permitir": ["Get Source"]}}, "não é um padrão"),

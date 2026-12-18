@@ -104,7 +104,7 @@ class Spec(unittest.TestCase):
 
 
 class Criar(unittest.TestCase):
-    def criar(self, **corpo):
+    def criar(self, regras=None, **corpo):
         inseridos = []
 
         def one(sql, *args):
@@ -113,7 +113,7 @@ class Criar(unittest.TestCase):
                 return {"id": 9}
             return {"?column?": 1}
         with mock.patch.object(api_jobs.db, "one", side_effect=one), mock.patch.object(api_jobs.db, "event") as event, \
-                mock.patch.object(api_jobs.esteira, "regras", return_value={"max_fixes": 2, "require_approval": True}), \
+                mock.patch.object(api_jobs.esteira, "regras", return_value={"max_fixes": 2, "require_approval": True, **(regras or {})}), \
                 mock.patch.object(api_jobs.esteira, "agente_padrao", return_value="claude"), \
                 mock.patch.object(api_jobs.central, "exigir_abrir"), mock.patch.object(api_jobs.central, "origem_de", return_value=None), \
                 mock.patch.object(api_jobs.central_brief, "exigir", return_value=None), mock.patch.object(api_jobs.conducao, "start"):
@@ -129,6 +129,16 @@ class Criar(unittest.TestCase):
         ticket, evento = self.criar()
         self.assertIsNone(ticket)
         self.assertNotIn("documentação", evento)
+
+    def test_sem_o_modo_vale_o_do_repositorio_e_o_pedido_ainda_escolhe(self):
+        # desenvolver.modo do esteira.yaml: o repositório só de documentos não vira código num pedido que não diz o modo.
+        ticket, evento = self.criar(regras={"modo": "documentacao"})
+        self.assertEqual(ticket, {"modo": "documentacao"})
+        self.assertIn("só documentação", evento)
+        ticket, _ = self.criar(regras={"modo": "documentacao"}, modo="codigo")
+        self.assertIsNone(ticket)
+        ticket, _ = self.criar(regras={"modo": "outro"})
+        self.assertIsNone(ticket)
 
     def test_modo_desconhecido_e_recusado(self):
         with self.assertRaises(ValidationError):
