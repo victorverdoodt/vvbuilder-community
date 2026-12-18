@@ -13870,6 +13870,61 @@
         "summary": "Relay Tarefas"
       }
     },
+    "/api/relay/vigia": {
+      "get": {
+        "description": "Sem PAINEL: a vigia lê a cada poucos segundos e não pode deixar o relay ativo sozinha.",
+        "operationId": "relay_vigia",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "espera",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Espera"
+            }
+          },
+          {
+            "in": "query",
+            "name": "campainha",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Campainha",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Relay Vigia"
+      }
+    },
     "/api/repos": {
       "get": {
         "operationId": "list_repos",
