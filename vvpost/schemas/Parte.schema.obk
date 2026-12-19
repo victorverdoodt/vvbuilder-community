@@ -1,6 +1,6 @@
 openbackend 1 Parte
 
-schema required=["ref","head","part","parts","data"] title=Parte type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"b8774c6c89b352c5"}
+schema required=["ref","head","part","parts","data"] title=Parte type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"f49fdea0ace5d6bf"}
   example data="UEFSVEU=" head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa part=0 parts=1 ref=main
   properties
     data title=Data type=string
@@ -9,3 +9,4 @@ schema required=["ref","head","part","parts","data"] title=Parte type=object x-v
     parts maximum=128 minimum=1 title=Parts type=integer
     ref pattern=^[\w./-]{1,100}$ title=Ref type=string
     since anyOf=[{"pattern":"^[0-9a-f]{40,64}$","type":"string"},{"type":"null"}] title=Since
+    transfer anyOf=[{"pattern":"^[a-f0-9]{64}$","type":"string"},{"type":"null"}] title=Transfer
