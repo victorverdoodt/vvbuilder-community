@@ -286,7 +286,7 @@ def execute(task: dict) -> None:
             if step == "gates" and (task.get("cache_gates") == "ligado"
                                     or (task.get("cache_gates") == "completo" and int(task.get("iteration") or 0))):
                 # O cache dos testes (cache_gates.py) é decidido aqui, fora do sandbox: o agente não chega nele.
-                chaves, inner["_cache_gates"] = consultar_cache(task, log)
+                chaves, inner["_cache_gates"] = cache_gates.consultar_cache(task, log)
             if step == "gates" and segredos_vvpost.configurado():
                 # Os segredos dos cenários (segredos_vvpost.py) são lidos aqui, fora do sandbox: o token do VVPost não
                 # entra nele, e os valores vão só pelo stdin do passo, sem passar pelo disco.
@@ -383,21 +383,6 @@ def execute(task: dict) -> None:
         except Exception as e:
             service_log(f"job #{task['job']['id']}: uso do áudio não registrado: {e}")
         use_job(None)
-
-
-def consultar_cache(task: dict, log) -> tuple[dict[str, str], dict[str, dict]]:
-    """As chaves dos grupos de teste e os já aprovados, lidos da pasta do job nesta máquina."""
-    from . import entrada, manifest
-    repo = f"{steps.DATA}/work/job-{task['job']['id']}/repo"
-    try:
-        spec = manifest.load(repo)
-    except manifest.ManifestError:
-        return {}, {}
-    if not spec.grupos:
-        return {}, {}
-    chaves, acertos = cache_gates.consultar(repo, [g["raw"] for g in spec.grupos], entrada.pasta_repo(task["repo"]["name"]))
-    log(f"[worker] cache dos testes: {len(acertos)} de {len(chaves)} grupo(s) já aprovados com os mesmos arquivos")
-    return chaves, acertos
 
 
 # Quanto o resultado de um passo espera o orquestrador voltar (reinício, deploy), em segundos, antes de desistir.

@@ -72,6 +72,6 @@ services:
     image: redis:7-alpine
 ~~~
 
-Para baixar dependências em RUN, o administrador pode definir VVBUILDER_BUILD_NETWORK=default
-no .env da instalação e recriar o worker. Isto permite acesso de rede durante o build de todos
+Para baixar dependências em RUN, o administrador pode criar o arquivo /etc/vvbuilder/allow-build-network
+em uma imagem personalizada do worker e recriar o worker. Isto permite acesso de rede durante o build de todos
 os projetos desse worker. Reserve essa opção a projetos confiáveis em um host dedicado.

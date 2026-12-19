@@ -131,3 +131,18 @@ def gravar(chaves: dict[str, str], resultado: dict, job_id: int) -> None:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(cache, f)
         os.replace(tmp, ARQUIVO)
+
+
+def consultar_cache(task: dict, log) -> tuple[dict[str, str], dict[str, dict]]:
+    """As chaves dos grupos de teste e os já aprovados, lidos da pasta do job nesta máquina."""
+    from . import entrada, manifest, steps
+    repo = f"{steps.DATA}/work/job-{task['job']['id']}/repo"
+    try:
+        spec = manifest.load(repo)
+    except manifest.ManifestError:
+        return {}, {}
+    if not spec.grupos:
+        return {}, {}
+    chaves, acertos = consultar(repo, [g["raw"] for g in spec.grupos], entrada.pasta_repo(task["repo"]["name"]))
+    log(f"[worker] cache dos testes: {len(acertos)} de {len(chaves)} grupo(s) já aprovados com os mesmos arquivos")
+    return chaves, acertos

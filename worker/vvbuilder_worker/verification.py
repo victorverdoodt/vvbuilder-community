@@ -43,7 +43,7 @@ def context(repo, revision, root):
 
 
 def build(root, name, labels=()):
-    network = "default" if os.getenv("VVBUILDER_BUILD_NETWORK") == "default" else "none"
+    network = "default" if Path("/etc/vvbuilder/allow-build-network").is_file() else "none"
     docker("build", "--network=" + network, "--quiet", "--tag", name, *labels, ".", cwd=root, timeout=300)
 
 
