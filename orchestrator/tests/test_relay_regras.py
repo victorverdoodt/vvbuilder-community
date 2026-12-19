@@ -9,7 +9,7 @@ from app import relay_regras as rr
 
 EXEMPLO = {
     "todos": {"bloquear": ["install_plugins", "app_settings"]},
-    "plan": {"permitir": ["leitura", "vvbuilder_estado_*"]},
+    "plan": {"permitir": ["leitura", "vvbuilder_pipeline_*"]},
     "spec": {"permitir": ["contrato", "docs"]},
     "code": {"permitir": ["*"], "bloquear": ["plugin:vvpost-prototipos/*"]},
     "critique": {"permitir": ["leitura", "execute_flow", "execute_dry_run"]},
@@ -51,7 +51,7 @@ class RegraEfetiva(unittest.TestCase):
         self.assertIsNone(rr.regra_efetiva({"plan": {"permitir": ["leitura"]}}, "code"))
 
     def test_permitir_do_passo_e_bloquear_unido(self):
-        self.assertEqual(rr.regra_efetiva(EXEMPLO, "plan"), {"permitir": ["leitura", "vvbuilder_estado_*"],
+        self.assertEqual(rr.regra_efetiva(EXEMPLO, "plan"), {"permitir": ["leitura", "vvbuilder_pipeline_*"],
                                                             "bloquear": ["install_plugins", "app_settings"]})
         self.assertEqual(rr.regra_efetiva(EXEMPLO, "code")["bloquear"], ["install_plugins", "app_settings", "plugin:vvpost-prototipos/*"])
 
@@ -76,7 +76,7 @@ class RegraEfetiva(unittest.TestCase):
 class Casamento(unittest.TestCase):
     def test_padroes(self):
         self.assertTrue(rr.casa("*", "qualquer"))
-        self.assertTrue(rr.casa("vvbuilder_*", "vvbuilder_estado_da_esteira"))
+        self.assertTrue(rr.casa("vvbuilder_*", "vvbuilder_pipeline_status"))
         self.assertTrue(rr.casa("*_docs*", "export_docs"))
         self.assertTrue(rr.casa("*_docs*", "get_docs_project"))
         self.assertFalse(rr.casa("vvbuilder_*", "get_source"))
@@ -87,11 +87,11 @@ class Casamento(unittest.TestCase):
 
     def test_plugin_pelo_prefixo_do_vvpost(self):
         self.assertEqual(rr.namespace_do_plugin("vvpost-vvbuilder"), "vvbuilder")
-        self.assertTrue(rr.casa("plugin:vvpost-vvbuilder/*", "vvbuilder_pegar_tarefa"))
-        self.assertTrue(rr.casa("plugin:vvpost-vvbuilder/pegar-tarefa", "vvbuilder_pegar_tarefa"))
-        self.assertFalse(rr.casa("plugin:vvpost-vvbuilder/pegar-tarefa", "vvbuilder_entregar"))
+        self.assertTrue(rr.casa("plugin:vvpost-vvbuilder/*", "vvbuilder_claim_task"))
+        self.assertTrue(rr.casa("plugin:vvpost-vvbuilder/pegar-tarefa", "vvbuilder_claim_task"))
+        self.assertFalse(rr.casa("plugin:vvpost-vvbuilder/pegar-tarefa", "vvbuilder_submit_task"))
         self.assertTrue(rr.casa("plugin:vvpost-prototipos/*", "prototipos_abrir"))
-        self.assertFalse(rr.casa("plugin:vvpost-prototipos/*", "vvbuilder_entregar"))
+        self.assertFalse(rr.casa("plugin:vvpost-prototipos/*", "vvbuilder_submit_task"))
 
     def test_bloquear_vence_e_permitir_so_de_relay_nao_restringe(self):
         regra = rr.regra_efetiva(EXEMPLO, "code")
@@ -99,7 +99,7 @@ class Casamento(unittest.TestCase):
         self.assertFalse(rr.ferramenta_permitida("install_plugins", regra))
         self.assertFalse(rr.ferramenta_permitida("prototipos_abrir", regra))
         plan = rr.regra_efetiva(EXEMPLO, "plan")
-        self.assertTrue(rr.ferramenta_permitida("vvbuilder_estado_da_esteira", plan))
+        self.assertTrue(rr.ferramenta_permitida("vvbuilder_pipeline_status", plan))
         self.assertFalse(rr.ferramenta_permitida("execute_flow", plan))
         self.assertTrue(rr.ferramenta_permitida("execute_flow", {"permitir": ["relay:ler"], "bloquear": []}))
         self.assertTrue(rr.ferramenta_permitida("o_que_for", None))
@@ -189,6 +189,11 @@ class Papel(unittest.TestCase):
         for e, p in (("plan", "Planner"), ("spec", "Especificador"), ("code", "Coder"), ("fix", "Fixer"), ("critique", "Revisor"),
                      ("analyze", "Analista"), ("conversa", "Conversa"), (None, "Agente"), ("deliver", "Agente")):
             self.assertEqual(rr.papel(e), p)
+
+    def test_documentacao_no_vvpost(self):
+        for etapa in ('plan', 'spec', 'code'):
+            self.assertIn('write_docs_page', rr.instrucoes(etapa))
+            self.assertIn('Git do worker', rr.instrucoes(etapa))
 
     def test_instrucoes_curtas_e_resultado_no_entregar(self):
         for e in (*rr.CHAVES, None):

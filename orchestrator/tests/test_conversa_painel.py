@@ -72,6 +72,20 @@ class Conversa(unittest.TestCase):
     def mensagens(self, job_id):
         return [(m["turno"], m["autor"]) for m in cp.get_conversa(job_id)["mensagens"]]
 
+    def test_previa_por_turno_e_interrupcao(self):
+        with self.despacho({"resposta": "Editei", "diff_stat": "app.py", "previa_conversa": {"head": "a"*40}}, {"resposta": "Desfiz", "diff_stat": ""}):
+            jid = cp.criar(cp.ConversaInput(repo="demo", agente="claude", mensagem="Edite o projeto"))["id"]
+            self.assertEqual(cp.get_conversa(jid)["previa"]["head"], "a"*40)
+            cp.enviar(jid, cp.MensagemInput(texto="Desfaça"))
+            self.assertIsNone(cp.get_conversa(jid)["previa"])
+        self.db.set_job(jid, status="running", current_step="turno-3")
+        self.db.q("INSERT INTO tasks (job_id, key, step, payload) VALUES (%s, 'turno-3', 'conversa', '{}')", jid)
+        with self.assertRaises(cp.HTTPException) as exc:
+            cp.interromper(jid, 2)
+        self.assertEqual(exc.exception.status_code, 409)
+        cp.interromper(jid, 3)
+        self.assertEqual(self.db.one("SELECT status FROM tasks WHERE job_id=%s", jid)["status"], "cancelled")
+
     def test_dois_turnos_continuam_a_sessao(self):
         with self.despacho({"resposta": "Olá, li o README.", "session": "s1", "diff_stat": ""},
                            {"resposta": "Mudei o app.js.", "session": "s2", "diff_stat": " src/app.js | 2 +-", "arquivos": ["src/app.js"]}):

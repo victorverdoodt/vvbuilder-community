@@ -110,6 +110,8 @@ def _dispatch_rota(job: dict, key: str, step: str, extra: dict | None = None, ti
     a CLI e o modelo do passo pelo nível (nivel: (nível, motivo); sem ele, o padrão do passo) e, se o provedor recusa,
     o passo roda de novo no próximo candidato, com a chave <key>-r2, <key>-r3. O resultado traz a "rota" escolhida."""
     extra = dict(extra or {})
+    from . import esteira_visual
+    job, extra = esteira_visual.configurar(job, key, step, extra)
     # O Fixer continua a sessão do passo anterior só se for a mesma CLI.
     resume_agent = extra.pop("resume_agent", None)
     if job.get("agent") != roteador.AUTO or step not in roteador.PASSOS:
@@ -377,6 +379,10 @@ def extra_do_passo(job: dict, ticket: dict, key: str, step: str, extra: dict, ro
             db.log("guarda", f"job #{job['id']}: envelope não calculado: {e}", "warn")
     # O modo só documentação (modo_doc.py): o escopo no fim do prompt de cada passo de agente.
     from . import modo_doc
+    from . import esteira_visual
+    if modo_doc.ligado(ticket) and any((extra.get("visual_etapa") or {}).get(k) for k in ("executar", "arquivo")):
+        raise graph.StepFailed("Documentação exclusiva não admite operações ou arquivos do worker.")
+    esteira_visual.preparar(extra)
     extra = modo_doc.com_escopo(ticket, step, extra)
     return model, extra
 
@@ -462,14 +468,14 @@ def _dispatch(job: dict, key: str, step: str, extra: dict | None, timeout_s: int
                                      "continue_from": (ticket.get("continuacao") or {}).get("branch") or (resolver or {}).get("branch")}, **(extra or {})}
     # A cadeia com o disjuntor aberto (três falhas de início, parada.py) não despacha nada até uma pessoa reabrir.
     parada.exigir_fechado(job["id"], key)
-    db.q("INSERT INTO tasks (job_id, key, step, payload) VALUES (%s, %s, %s, %s) ON CONFLICT (job_id, key) DO NOTHING",
-         job["id"], key, step, db.j(payload))
+    from . import esteira_visual
+    aguarda = esteira_visual.agendar(job["id"], key, step, payload)
     if not db.job_rodando(job["id"], current_step=key):
         # Cancelado enquanto o passo se montava: o passo que acabou de entrar sai da fila, como o Cancelar faz.
         db.q("UPDATE tasks SET status = 'cancelled', error = 'job cancelado', finished_at = now() WHERE job_id = %s AND key = %s "
-             "AND status = 'queued'", job["id"], key)
+             "AND status IN ('queued', 'aguardando_pessoa')", job["id"], key)
         raise graph.Cancelled(key)
-    db.event(job["id"], "step", f"{key}: na fila do execution plane", key)
+    db.event(job["id"], "step", f"{key}: aguardando aprovação em Configuração › Esteira" if aguarda else f"{key}: na fila do execution plane", key)
     # O agente conduzido (o relay: uma pessoa conduz um chat que age no repositório) trabalha no ritmo da conversa: o
     # worker dá ao passo o teto dele (clis.teto_conduzido) e o relay para sozinho quando o chat fica parado; aqui o
     # tempo limite acompanha esse teto, com a mesma folga de 5 min para a fila e a volta do resultado.

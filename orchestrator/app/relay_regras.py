@@ -8,7 +8,7 @@ prompt pediu. Daí as duas metades deste módulo, ambas funções puras (sem ban
 
       ferramentas:
         todos:    {bloquear: [install_plugins, app_settings]}
-        plan:     {permitir: [leitura, "vvbuilder_estado_*"]}
+        plan:     {permitir: [leitura, "vvbuilder_pipeline_*"]}
         code:     {permitir: ["*"], bloquear: ["plugin:vvpost-prototipos/*"]}
 
   `validar` confere o formato; `regra_efetiva` dá a regra de um passo, {permitir: [..] | None, bloquear: [..]}, que o
@@ -176,6 +176,45 @@ def etapa(key: str | None, step: str | None = None) -> str | None:
 
 # ------------------------------------------------------------------ o casamento
 
+MCP_COMMANDS = {
+    "vvbuilder_pedir": "vvbuilder_create_job",
+    "vvbuilder_iniciar_projeto": "vvbuilder_start_project",
+    "vvbuilder_montar_esteira": "vvbuilder_configure_pipeline",
+    "vvbuilder_responder": "vvbuilder_answer_job",
+    "vvbuilder_mensagem": "vvbuilder_send_message",
+    "vvbuilder_caixa": "vvbuilder_inbox",
+    "vvbuilder_aprovar": "vvbuilder_approve",
+    "vvbuilder_pedir_mudanca": "vvbuilder_request_changes",
+    "vvbuilder_recusar": "vvbuilder_reject",
+    "vvbuilder_cancelar": "vvbuilder_cancel",
+    "vvbuilder_liberar": "vvbuilder_release",
+    "vvbuilder_tentar_de_novo": "vvbuilder_retry",
+    "vvbuilder_contas": "vvbuilder_list_accounts",
+    "vvbuilder_cota": "vvbuilder_set_quota",
+    "vvbuilder_regras": "vvbuilder_get_rules",
+    "vvbuilder_regras_aplicar": "vvbuilder_apply_rules",
+    "vvbuilder_simular": "vvbuilder_simulate",
+    "vvbuilder_estado_da_esteira": "vvbuilder_pipeline_status",
+    "vvbuilder_modo_relay": "vvbuilder_set_relay_mode",
+    "vvbuilder_listar_tarefas": "vvbuilder_list_tasks",
+    "vvbuilder_pegar_tarefa": "vvbuilder_claim_task",
+    "vvbuilder_instrucoes_da_etapa": "vvbuilder_stage_instructions",
+    "vvbuilder_listar_arquivos": "vvbuilder_list_files",
+    "vvbuilder_ler_arquivo": "vvbuilder_read_file",
+    "vvbuilder_buscar": "vvbuilder_search",
+    "vvbuilder_escrever_arquivo": "vvbuilder_write_file",
+    "vvbuilder_trocar_trecho": "vvbuilder_replace_text",
+    "vvbuilder_rodar_comando": "vvbuilder_run_command",
+    "vvbuilder_ferramentas_do_passo": "vvbuilder_list_step_tools",
+    "vvbuilder_esquema_da_ferramenta": "vvbuilder_get_tool_schema",
+    "vvbuilder_chamar_ferramenta_do_passo": "vvbuilder_call_step_tool",
+    "vvbuilder_aguardar_resultado": "vvbuilder_wait_for_result",
+    "vvbuilder_entregar": "vvbuilder_submit_task",
+    "vvbuilder_aguardar_tarefa": "vvbuilder_wait_for_task",
+    "vvbuilder_desistir": "vvbuilder_abandon_task"
+}
+
+
 def namespace_do_plugin(plugin_id: str) -> str:
     """O prefixo das ferramentas de um plugin pelo id (o VVPost usa o namespace do manifesto): vvpost-vvbuilder → vvbuilder."""
     return re.sub(r"^vvpost-", "", plugin_id).replace("-", "_")
@@ -188,7 +227,8 @@ def casa(padrao: str, nome: str) -> bool:
     if padrao in PERFIS:
         return nome in PERFIS[padrao]
     if m := PLUGIN.match(padrao):
-        return fnmatchcase(nome, f"{namespace_do_plugin(m[1])}_{m[2].replace('-', '_')}")
+        command = f"{namespace_do_plugin(m[1])}_{m[2].replace('-', '_')}"
+        return fnmatchcase(nome, MCP_COMMANDS.get(command, command))
     if padrao.startswith("relay:"):
         return False
     return fnmatchcase(nome, padrao)
@@ -281,7 +321,12 @@ def papel(e: str | None) -> str:
 
 
 def instrucoes(e: str | None) -> str:
-    return INSTRUCOES.get(e or "", INSTRUCOES_PADRAO)[:INSTRUCOES_MAX]
+    texto = INSTRUCOES.get(e or "", INSTRUCOES_PADRAO)
+    if e in ("plan", "spec", "code"):
+        texto += (" Documentação e diagramas C4 pertencem ao projeto no VVPost. A central usa write_docs_page "
+                  "diretamente, sem criar outra execução. Não grave documentos no Git do worker. Se faltar acesso "
+                  "ao projeto, indique a pendência no resumo em vez de criar arquivos locais.")
+    return texto[:INSTRUCOES_MAX]
 
 
 def tipos_relay(e: str | None, regra: dict | None) -> list[str]:

@@ -2494,6 +2494,18 @@
               }
             ],
             "title": "Since"
+          },
+          "transfer": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transfer"
           }
         },
         "required": [
@@ -7362,6 +7374,53 @@
         "summary": "Post Encerrar"
       }
     },
+    "/api/conversas/{job_id}/interromper/{turno}": {
+      "post": {
+        "description": "Cancela apenas o turno mostrado. O despacho devolve a conversa à espera da pessoa.",
+        "operationId": "interromper",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "turno",
+            "required": true,
+            "schema": {
+              "title": "Turno",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Interromper"
+      }
+    },
     "/api/conversas/{job_id}/liberar": {
       "post": {
         "description": "Liberar tudo: a conversa deixa de pedir aprovação de cada ferramenta até o fim, e o que estava aberto é aprovado.",
@@ -9255,6 +9314,101 @@
         "summary": "Api Tique"
       }
     },
+    "/api/esteira/pendentes": {
+      "get": {
+        "operationId": "pendentes",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pendentes"
+      }
+    },
+    "/api/esteira/pendentes/{tarefa}": {
+      "post": {
+        "operationId": "decidir",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tarefa",
+            "required": true,
+            "schema": {
+              "title": "Tarefa",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decidir"
+      }
+    },
     "/api/esteira/plano-revisao": {
       "get": {
         "description": "Os jobs com o veredito da sombra, por veredito: quantos, quantos entregaram, as rodadas de correção e o custo do\npasso. \"refazer\" com mais rodadas que \"pronto\" é o sinal de que o Revisor do plano vê o que importa.",
@@ -10200,6 +10354,100 @@
           }
         },
         "summary": "Api Turnos"
+      }
+    },
+    "/api/esteira/visual": {
+      "get": {
+        "operationId": "obter",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Obter"
+      },
+      "put": {
+        "operationId": "salvar",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "title": "Repo",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "simular",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Simular",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Salvar"
       }
     },
     "/api/externos": {
@@ -12163,6 +12411,22 @@
               "default": 0,
               "title": "Part",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expected",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expected"
             }
           }
         ],

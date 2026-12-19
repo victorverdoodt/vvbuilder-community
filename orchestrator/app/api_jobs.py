@@ -131,6 +131,8 @@ def page_jobs(page: int = 0, size: int = 20, status: str = "", repo: str = "", q
     args = (statuses, statuses, repo or None, repo or None, like, like, q.strip().lstrip("#"))
     total = db.one(f"SELECT count(*) AS n FROM jobs j {where}", *args)
     jobs = db.q(f"""SELECT j.id, j.title, j.repo, j.agent, j.status, j.current_step, j.score, j.ticket, j.result->'delivery'->>'pr_url' AS pr_url,
+                    EXISTS (SELECT 1 FROM canal_mensagens m WHERE m.job_id=j.id AND m.para='pessoa'
+                            AND m.tipo='pergunta' AND m.estado='aberta') AS pergunta_pessoa,
                     c.name AS client, j.created_at, j.updated_at FROM jobs j LEFT JOIN clients c ON c.id = j.client_id {where}
                     ORDER BY j.id DESC LIMIT %s OFFSET %s""", *args, size, page * size)
     usage = observability.jobs_usage([j["id"] for j in jobs])

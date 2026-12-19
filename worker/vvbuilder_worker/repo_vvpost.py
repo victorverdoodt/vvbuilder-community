@@ -75,6 +75,9 @@ def sincronizar(task: dict, api: Callable, api_bytes: Callable, log: Callable[[s
                 f.write(dados)
                 f.flush()
                 ref = f"refs/heads/{item['ref']}"
+                refs = steps.git(["bundle", "list-heads", f.name, ref], caminho).strip()
+                if refs != f"{item['head']} {ref}":
+                    raise RuntimeError(f"o bundle {item['id']} não corresponde ao commit anunciado pelo VVPost")
                 steps.git(["fetch", "-q", "--no-tags", "--force", "--no-auto-maintenance", f.name, f"+{ref}:{ref}"], caminho)
             with open(os.path.join(caminho, MARCA), "w", encoding="utf-8") as m:
                 m.write(str(item["id"]))
@@ -122,7 +125,7 @@ def previa(task: dict, api_bytes: Callable, log: Callable[[str], None]) -> dict 
     commit sobre o HEAD num index à parte, sem mexer na pasta, no index nem na branch do job, e vai ao orquestrador num
     bundle só com o que o workspace do VVPost não tem. O VVPost mostra o diff no painel Git antes da aprovação."""
     cfg = task.get("repo") or {}
-    if not e_vvpost(cfg) or task.get("_pasta") or task.get("conversa"):
+    if not e_vvpost(cfg) or task.get("_pasta") or (task.get("conversa") and task.get("step") != "conversa"):
         # A verificação da conversa (orquestrador conversa_verificar.py) não é aprovação: sem prévia no painel Git.
         return None
     job_id = task["job"]["id"]
@@ -136,6 +139,8 @@ def previa(task: dict, api_bytes: Callable, log: Callable[[str], None]) -> dict 
         _git(["add", "-A"], repo, indice)
         # A mídia das evidências nunca entra (como no deliver).
         _git(["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", midia.PASTA], repo, indice)
+        if task.get("step") == "conversa":
+            _git(["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ".vvbuilder-anexos"], repo, indice)
         arvore = _git(["write-tree"], repo, indice).strip()
         pai = _git(["rev-parse", "HEAD"], repo).strip()
         head = _git(["commit-tree", arvore, "-p", pai, "-m", f"Prévia do job #{job_id} (antes da aprovação)"], repo).strip()

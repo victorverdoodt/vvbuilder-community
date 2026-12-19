@@ -30,7 +30,7 @@ class Caixa(unittest.TestCase):
         job, passo, texto, chave = insert.args[1:]
         self.assertEqual((job, passo, chave), (12, "gates", "estado:gates_failed:0:gates"))
         self.assertTrue(texto.startswith("#12 API de reservas: parou com gates falhando no passo gates."))
-        self.assertIn("vvbuilder_job { id: 12, eventos: true }", texto)
+        self.assertIn("vvbuilder_job { id: 12, events: true }", texto)
 
     def test_fim_da_frente_vem_com_o_resumo(self):
         """C4: a frente que terminou avisa sozinha, com o score e a entrega, e a central não precisa consultar."""

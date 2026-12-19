@@ -514,7 +514,7 @@ def _desenvolver(valor, onde: str, agentes: dict) -> dict:
     if not isinstance(valor, dict):
         raise esteira.Invalido(f"{onde}: sem opções, ou {{agente, revisor, revisor_passadas, cache_gates, correcoes, revisao, score_minimo, sem_produto, mecanismos, workers, ferramentas, relay_resumo, modo}}.")
     esteira._so(valor, onde, ("agente", "revisor", "revisor_passadas", "cache_gates", "correcoes", "revisao", "score_minimo", "sem_produto", "mecanismos", "workers",
-                              "ferramentas", "relay_resumo", "modo"))
+                              "ferramentas", "visual", "relay_resumo", "modo"))
     out: dict = {}
     if "agente" in valor:
         out["agente"] = esteira._agente(valor["agente"], f"{onde}.agente", agentes)
@@ -562,6 +562,9 @@ def _desenvolver(valor, onde: str, agentes: dict) -> dict:
             out["ferramentas"] = relay_regras.validar(valor["ferramentas"], f"{onde}.ferramentas")
         except relay_regras.Invalido as e:
             raise esteira.Invalido(str(e)) from None
+    if "visual" in valor:
+        from . import esteira_visual
+        out["visual"] = esteira_visual.validar(valor["visual"], out.get("ferramentas"), f"{onde}.visual")
     if "modo" in valor:
         # O modo padrão dos pedidos do repositório (modo_doc.py): documentacao num repositório só de documentos, para o
         # pedido que não diz o modo não virar código (o pedido de docs que a frente implementou, 17/12).

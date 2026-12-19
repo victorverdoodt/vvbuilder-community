@@ -1,0 +1,9 @@
+openbackend 1 interromper
+
+flow vvbuilder.interromper "Interromper" description="Cancela apenas o turno mostrado. O despacho devolve a conversa à espera da pessoa." extends=vvbuilder order=282
+  node request "Request" type=request request={"method":"POST","url":"/api/conversas/{job_id}/interromper/{turno}"}
+  example ok-200 "200 Successful Response" status=200 headers={"Content-Type":"application/json"}
+    schema: any
+  example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
+    schema: HTTPValidationError
+  source operation="POST /api/conversas/{job_id}/interromper/{turno}" hash=37fbfe9500d568cb operationId=interromper

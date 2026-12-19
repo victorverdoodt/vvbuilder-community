@@ -67,7 +67,7 @@ Em `desenvolver`, `ferramentas` diz que ferramentas cada etapa pode usar:
     agente: acp-relay
     ferramentas:
       todos:    {bloquear: [install_plugins, app_settings]}
-      plan:     {permitir: [leitura, "vvbuilder_estado_*"]}
+      plan:     {permitir: [leitura, "vvbuilder_pipeline_*"]}
       spec:     {permitir: [contrato, docs]}
       code:     {permitir: ["*"], bloquear: ["plugin:vvpost-prototipos/*"]}
       critique: {permitir: [leitura, execute_flow, execute_dry_run]}
@@ -90,7 +90,7 @@ Em `desenvolver`, `ferramentas` diz que ferramentas cada etapa pode usar:
   `plugin:vvpost-ferramenta-blender/vv-blender` só essa; o `bloquear` vence. Ferramenta de plugin só entra liberada:
   sem regra, ou com um `permitir` sem `*` nem o `plugin:` do kit (só com `relay:`, nomes ou perfis do MCP do VVPost),
   nenhuma ferramenta de kit aparece nem roda, e o passo nem ganha o MCP `kit`. O kit.json diz de que plugin ele é
-  (`"plugin": "vvpost-ferramenta-blender"`); kit sem `plugin` só entra por `*`. No relay, o chat as chama com `vvbuilder_chamar_ferramenta_do_passo`
+  (`"plugin": "vvpost-ferramenta-blender"`); kit sem `plugin` só entra por `*`. No relay, o chat as chama com `vvbuilder_call_step_tool`
   (`servidor: kit`, `ferramenta: executar`, `argumentos: {ferramenta, argumentos: [...]}`); o orquestrador confere a
   regra antes de repassar e o MCP `kit` do worker confere de novo. A etapa lista as liberadas em
   `acoes.ferramentas_do_passo.kits`. O que a ferramenta grava fica no repositório do job e vai na entrega; o `ler` do
@@ -321,3 +321,13 @@ Aplicar grava os campos de cada repositório (os mesmos do `PATCH /api/repos/{id
 issues e cadastra o repositório que ainda não está no VVBuilder, se uma conexão do GitHub do cliente o enxerga. O que é
 do cliente e não está no arquivo fica como está e sai em `fora_do_arquivo`. Exportar e aplicar de novo não muda nada;
 cada etapa sai explicada num comentário. JSON também vale (é YAML).
+
+## Plugins por etapa
+
+Abra **VVBuilder → Configuração → Esteira** e escolha o repositório. Em um fluxo com o conector VVBuilder, **Plugins por etapa** abre esse mesmo editor. As regras são compartilhadas pelas execuções do repositório. A seleção de uma etapa não a adiciona ao fluxo.
+
+O catálogo mostra plugins anunciados por workers online. Marcar uma ferramenta altera a lista de permissões MCP da etapa. Bloqueios gerais prevalecem e a especificação herda as permissões de código enquanto não tiver regra própria.
+
+Em Código e Correção, **Exigir** adiciona uma operação após o agente. Escreva um argumento por linha. O worker isolado executa as operações em ordem e verifica o arquivo opcional. Falta da ferramenta, saída diferente de zero ou arquivo ausente ou vazio impedem a conclusão. A validação confere a configuração sem executar as ferramentas.
+
+**Pedir minha aprovação** pausa antes da etapa. Volte à Esteira do repositório para aprovar ou recusar. O agente de relay segue o pareamento do projeto.

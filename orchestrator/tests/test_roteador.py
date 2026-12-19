@@ -283,7 +283,7 @@ class Dispatch(unittest.TestCase):
         self.assertEqual(sent[0][2]["resume"], "s-1")
 
     def test_agente_fixo_nao_passa_pelo_roteador(self):
-        with mock.patch.object(graph, "_dispatch", return_value={"x": 1}) as d:
+        with mock.patch("app.esteira.regras", return_value={}), mock.patch.object(graph, "_dispatch", return_value={"x": 1}) as d:
             self.assertEqual(graph.dispatch({**JOB, "agent": "claude-code"}, "code", "code", {}), {"x": 1})
         self.assertEqual(d.call_args.args[:3], ({**JOB, "agent": "claude-code"}, "code", "code"))
 
@@ -326,6 +326,7 @@ class Nos(unittest.TestCase):
         self.assertEqual(seen["nivel"], ("simples", "o Planner classificou"))
         self.assertEqual((out["nivel"], out["session_agent"]), ("simples", "opencode"))
 
+    @mock.patch.object(graph.db, "one", new=lambda *args: None)
     def test_fix_sobe_de_nivel_e_manda_a_cli_da_sessao(self):
         seen = {}
 
@@ -343,6 +344,10 @@ class Nos(unittest.TestCase):
         # Trocou de CLI: a sessão do OpenCode não serve para o Claude Code.
         self.assertEqual((out["session"], out["session_agent"]), ("", "claude-code"))
 
+    def test_revisor_visual_do_projeto(self):
+        with mock.patch.object(esteira, "regras", return_value={"visual": {"critique": {"agente": "codex"}}}), mock.patch.object(graph.db, "one", return_value={"ticket": {"kind": "projeto"}}):
+            self.assertEqual(graph.reviewer_for(JOB), {"agent": "codex", "same": False})
+
     def test_revisor_do_auto_usa_outra_cli(self):
         with mock.patch.object(graph.esteira, "regras", return_value={"reviewer_agent": "auto"}), \
              mock.patch.object(roteador, "ultima", return_value={"agent": "claude-code", "model": "claude-sonnet-5-5"}), \
@@ -354,6 +359,7 @@ class Nos(unittest.TestCase):
 
 
 class GatesPeloAmbiente(unittest.TestCase):
+    @mock.patch.object(graph.db, "one", new=lambda *args: None)
     def test_falha_de_infraestrutura_para_o_job_sem_fixer(self):
         # Regressão do job #184: EROFS no worker virava gates_failed depois de duas correções inúteis.
         erro = graph.StepFailed("gates-0: infraestrutura: o gate falhou por causa do ambiente do worker (tests: EROFS)")
@@ -366,6 +372,7 @@ class GatesPeloAmbiente(unittest.TestCase):
 
 
 class RevisorRecusado(unittest.TestCase):
+    @mock.patch.object(graph.db, "one", new=lambda *args: None)
     def test_provedor_do_revisor_recusa_e_o_roteador_escolhe_outro(self):
         whos = iter([{"agent": "claude-code", "model": "claude-haiku-5-5", "same": False}, {"agent": "opencode", "model": "x", "same": False}])
         sent, recusados = [], []

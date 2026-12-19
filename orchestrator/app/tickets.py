@@ -34,7 +34,7 @@ def cancel_job(job_id: int, by: str, motivo: str = "") -> list[str]:
     """Encerra o job: os passos na fila saem dela e o worker que roda um passo dele para o processo do agente (ele vê o
     cancelamento ao mandar o log). Devolve as chaves dos passos parados."""
     db.set_job(job_id, status="cancelled", current_step=None)
-    stopped = db.q("UPDATE tasks SET status = 'cancelled', error = %s, finished_at = now() WHERE job_id = %s AND status IN ('queued', 'running') "
+    stopped = db.q("UPDATE tasks SET status = 'cancelled', error = %s, finished_at = now() WHERE job_id = %s AND status IN ('queued', 'running', 'aguardando_pessoa') "
                    "RETURNING key, worker", f"cancelado por {by}", job_id)
     running_on = [t["worker"] for t in stopped if t["worker"]]
     db.event(job_id, "info", f"Cancelado por {by}{f' ({motivo})' if motivo else ''}." +

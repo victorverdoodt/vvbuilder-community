@@ -75,13 +75,11 @@ def revisor_passadas(job: dict) -> int | str:
 
 
 def reviewer_for(job: dict) -> dict | None:
-    """O agente do Revisor: o das regras (reviewer_agent) ou, em "auto", uma CLI pronta diferente da que escreveu o
-    código; sem outra, a mesma numa sessão nova (sem nada do que ela fez). "off" desliga. Job de projeto (projetos.py):
-    o agente e o modelo do projeto, numa sessão nova, para o projeto inteiro ficar no modelo que ele escolheu. Com o relay
-    ativo (relay_modo.py), o "auto" é o relay; no projeto, o roteador decide (roteador.escolher vai ao relay quando o
-    agente do projeto é auto ou o próprio relay)."""
+    """Escolhe o revisor da etapa. No automático prefere outra CLI em sessão nova.
+    Benchmarks têm escolha própria. Projetos usam o roteador e o relay conforme as regras."""
     s = esteira.regras(job["repo"])
-    choice = str(s.get("reviewer_agent") or "auto")
+    visual = ((s.get("visual") or {}).get("critique") or {}).get("agente")
+    choice = str(visual or s.get("reviewer_agent") or "auto")
     if choice == "off":
         return None
     ticket = (db.one("SELECT ticket FROM jobs WHERE id = %s", job["id"]) or {}).get("ticket") or {}
@@ -91,6 +89,8 @@ def reviewer_for(job: dict) -> dict | None:
         if r["agent"] == "off":
             return None
         return {"agent": r["agent"], "model": r.get("model") or None, "same": r["agent"] == job["agent"] and (r.get("model") or None) == ticket.get("model")}
+    if visual and visual != "auto":
+        return {"agent": visual, "same": visual == job["agent"]}
     if ticket.get("kind") == "projeto":
         # O modelo do Revisor do item (backlog) ou do projeto, com o agente do projeto. Sem eles, os candidatos do
         # Revisor do roteador (o Sonnet e, sem saldo, o v4-pro); nenhum pronto, o agente e o modelo do projeto.

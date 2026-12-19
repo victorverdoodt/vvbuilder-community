@@ -17,7 +17,7 @@ from app import esteira_validacao as ev
 
 FERRAMENTAS = {
     "todos": {"bloquear": ["install_plugins", "app_settings"]},
-    "plan": {"permitir": ["leitura", "vvbuilder_estado_*"]},
+    "plan": {"permitir": ["leitura", "vvbuilder_pipeline_*"]},
     "spec": {"permitir": ["contrato", "docs"]},
     "code": {"permitir": ["*"], "bloquear": ["plugin:vvpost-prototipos/*"]},
     "critique": {"permitir": ["leitura", "execute_flow", "execute_dry_run"]},
@@ -38,7 +38,7 @@ class NoArquivo(unittest.TestCase):
             texto = ea.para_yaml(doc)
             de_novo = ev.validar(yaml.safe_load(texto))
         self.assertIn("ferramentas:  # por etapa", texto)
-        self.assertIn('plan: {permitir: [leitura, "vvbuilder_estado_*"]}', texto)
+        self.assertIn('plan: {permitir: [leitura, "vvbuilder_pipeline_*"]}', texto)
         self.assertEqual(de_novo["repositorios"][0]["etapas"], doc["repositorios"][0]["etapas"])
 
     def test_do_banco_volta_ao_arquivo(self):
@@ -136,7 +136,7 @@ class NoPasso(unittest.TestCase):
             return grafo_despacho.ferramentas_do_passo({"id": 7, "repo": "api"}, key, step)
 
     def test_a_regra_efetiva_de_cada_passo(self):
-        self.assertEqual(self.regra("plan", "plan"), {"permitir": ["leitura", "vvbuilder_estado_*"], "bloquear": ["install_plugins", "app_settings"]})
+        self.assertEqual(self.regra("plan", "plan"), {"permitir": ["leitura", "vvbuilder_pipeline_*"], "bloquear": ["install_plugins", "app_settings"]})
         self.assertEqual(self.regra("spec", "code")["permitir"], ["contrato", "docs"])
         self.assertEqual(self.regra("code", "code")["permitir"], ["*"])
         self.assertEqual(self.regra("fix-2", "fix"), {"permitir": None, "bloquear": ["install_plugins", "app_settings"]})

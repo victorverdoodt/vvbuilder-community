@@ -105,6 +105,9 @@ def revisor_junto(job: dict, state: graph.State) -> dict | None:
     ticket = (db.one("SELECT ticket FROM jobs WHERE id = %s", job["id"]) or {}).get("ticket") or {}
     if ticket.get("kind") != "projeto" or ticket.get("resolver_conflito") or state.get("human_changes") or state.get("human_review"):
         return None
+    from . import esteira
+    if (esteira.regras(job.get("repo")).get("visual") or {}).get("critique"):
+        return None  # A revisão configurada precisa do próprio despacho e da própria aprovação.
     if not (db.one("SELECT revisor_paralelo FROM projetos WHERE id = %s", ticket.get("projeto")) or {}).get("revisor_paralelo"):
         return None
     if (who := graph.reviewer_for(job)) is None:

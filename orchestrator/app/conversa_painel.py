@@ -250,7 +250,7 @@ def rodar(job_id: int) -> None:
                                "desfeito": out.get("desfeito")}.items() if v}
     responder(job_id, n, "agente", str(out.get("resposta") or "(o agente terminou sem texto)"), info)
     patch = out.get("patch")
-    db.merge_result(job_id, {"sessao": out.get("session") or "", "sessao_agente": rota.get("agent") or job["agent"],
+    db.merge_result(job_id, {"previa_conversa": out.get("previa_conversa"), "sessao": out.get("session") or "", "sessao_agente": rota.get("agent") or job["agent"],
                              **({"diff_stat": out.get("diff_stat") or ""} if "diff_stat" in out else {})})
     db.set_job(job_id, status="conversa", current_step=None)
     _fim_da_resposta(job, str(out.get("resposta") or ""), patch)
@@ -355,6 +355,7 @@ def diff(job_id: int) -> str:
 def visao(job: dict, mensagens: bool = True) -> dict:
     out = {"id": job["id"], "titulo": job["title"].removeprefix("[conversa] "), "repo": job["repo"], "agente": job["agent"],
            "modo": (job["ticket"] or {}).get("modo"), "status": job["status"], "turno_atual": job["current_step"],
+           "previa": (job["result"] or {}).get("previa_conversa"),
            "diff_stat": (job["result"] or {}).get("diff_stat") or "", "criada": job["created_at"], "atualizada": job["updated_at"],
            "automatico": job["agent"] == roteador.AUTO, "virou_job": (job["result"] or {}).get("virou_job"),
            "aprovar_ferramentas": bool((job["ticket"] or {}).get("aprovar_ferramentas")),
@@ -398,6 +399,20 @@ def get_diff(job_id: int):
 @router.post("/api/conversas/{job_id}/virar-job", status_code=201)
 def post_virar_job(job_id: int, body: VirarJobInput | None = None):
     return virar_job(job_id, body or VirarJobInput())
+
+
+@router.post("/api/conversas/{job_id}/interromper/{turno}")
+def interromper(job_id: int, turno: int):
+    """Cancela apenas o turno mostrado. O despacho devolve a conversa à espera da pessoa."""
+    _conversa(job_id)
+    linhas = db.q("""UPDATE tasks t SET status='cancelled', finished_at=now(), error='Interrompido pela pessoa'
+                     FROM jobs j WHERE j.id=t.job_id AND j.id=%s AND j.status='running'
+                     AND t.step='conversa' AND t.status IN ('queued','running')
+                     AND (t.key=%s OR t.payload->>'turno'=%s) RETURNING t.id""", job_id, f"turno-{turno}", str(turno))
+    if not linhas:
+        raise HTTPException(409, "O turno já mudou ou ainda está iniciando. Atualize a conversa.")
+    db.event(job_id, "info", "Resposta interrompida. Envie outra orientação.", f"turno-{turno}")
+    return {"ok": True}
 
 
 @router.post("/api/conversas/{job_id}/encerrar")

@@ -35,13 +35,13 @@ class Regra(unittest.TestCase):
         self.assertEqual(ferramentas.mcp_tools_regra("code", conhece, regra, False), "*,-install_plugins,-app_settings")
 
     def test_relay_nao_vai_ao_vvpost(self):
-        regra = {"permitir": ["leitura", "relay:ler", "vvbuilder_estado_*"], "bloquear": ["relay:escrever", "get_brand"]}
-        self.assertEqual(ferramentas.mcp_tools_regra("plan", conhece, regra), "leitura,vvbuilder_estado_*,-get_brand")
+        regra = {"permitir": ["leitura", "relay:ler", "vvbuilder_pipeline_*"], "bloquear": ["relay:escrever", "get_brand"]}
+        self.assertEqual(ferramentas.mcp_tools_regra("plan", conhece, regra), "leitura,vvbuilder_pipeline_*,-get_brand")
         # permitir só com relay: as ferramentas ficam na tabela.
         self.assertEqual(ferramentas.mcp_tools_regra("plan", conhece, {"permitir": ["relay:ler"], "bloquear": []}), "leitura")
 
     def test_nome_exato_desconhecido_sai_e_permitir_vazio_vira_nada(self):
-        regra = {"permitir": ["get_source", "vvbuilder_estado_da_esteira"], "bloquear": []}
+        regra = {"permitir": ["get_source", "vvbuilder_pipeline_status"], "bloquear": []}
         self.assertEqual(ferramentas.mcp_tools_regra("plan", conhece, regra), "get_source")
         self.assertEqual(ferramentas.mcp_tools_regra("plan", conhece, {"permitir": ["nao_existe"], "bloquear": []}), "-*")
 
