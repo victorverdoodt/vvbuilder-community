@@ -30,26 +30,33 @@ def materialize(repo, sha, root):
         total += int(size)
         if total > 150 * 1024**2 or len(files) >= 15000:
             raise ValueError("limit")
-        files.append((root / path, oid, int(size)))
-    data = git("cat-file", "--batch", input=b"".join(oid + b"\n" for _, oid, _ in files))
+        files.append((root / path, oid, int(size), mode))
+    data = git("cat-file", "--batch", input=b"".join(oid + b"\n" for _, oid, _, _ in files))
     pos = 0
-    for path, oid, size in files:
+    for path, oid, size, mode in files:
         end = data.index(b"\n", pos)
         if data[pos:end].split() != [oid, b"blob", str(size).encode()]:
             raise ValueError("blob")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data[end + 1:end + 1 + size])
+        if mode == b"100755":
+            path.chmod(0o755)
         pos = end + size + 2
 
 
-def recheck(repo, sha, control):
+def blocking(findings, threshold):
+    ranks = {"all": 0, "info": 0, "low": 1, "medium": 2, "moderate": 2, "high": 3, "critical": 4}
+    return [x for x in findings if ranks.get(str(x.get("severity")).lower(), 5) >= ranks[threshold]]
+
+
+def recheck(repo, sha, control, threshold="all"):
     proof = {"commit": sha, "control": control, "status": "unavailable"}
     try:
         if not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", sha):
             return proof
-        if control not in BASE | {"gitleaks", "trivy", "osv"}:
+        if control not in BASE | {"baseline", "gitleaks", "trivy", "osv"}:
             return proof
-        args = [str(KIT / "check.py")] if control in BASE else [str(KIT / "runner.py"), control]
+        args = [str(KIT / "check.py")] if control in BASE | {"baseline"} else [str(KIT / "runner.py"), control]
         if not Path(args[0]).is_file():
             return proof
         with tempfile.TemporaryDirectory() as folder:
@@ -60,12 +67,20 @@ def recheck(repo, sha, control):
             report = json.loads(result.stdout)
             if not isinstance(report.get("findings"), list) or report.get("error"):
                 return proof
-            if control in BASE:
+            denied = blocking(report["findings"], threshold)
+            proof.update(threshold=threshold, findings=len(report["findings"]), blocking=len(denied))
+            if control == "baseline":
+                checks = report["checks"]
+                if not checks:
+                    return proof
+                proof["failed"] = [c["name"] for c in checks if c["passed"] is not True and c["name"] in BASE]
+                passed = not denied and (bool(report["findings"]) or all(c["passed"] is True for c in checks))
+            elif control in BASE:
                 passed = next(c["passed"] for c in report["checks"] if c["name"] == control)
             else:
                 if not report.get("files"):
                     return proof
-                passed = not report["findings"]
+                passed = not denied
             proof["status"] = "passed" if passed is True else "failed"
     except (OSError, ValueError, TypeError, AttributeError, KeyError, StopIteration, subprocess.SubprocessError):
         pass

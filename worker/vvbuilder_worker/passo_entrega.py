@@ -70,7 +70,10 @@ def juntar_principal_no_deliver(task: dict, repo: str, log: steps.Log) -> dict:
         log(f"[deliver] {principal} juntada na pasta do item @ {sha[:10]}, sem agente; a principal mudou código "
             f"({', '.join(fora[:5])}): os gates rodam antes do envio")
         return {"atualizado": False, "juntado": sha, "arquivos": mudou[:50], "codigo": fora[:50]}
-    steps.git(["push", "-q", "origin", f"HEAD:refs/heads/{steps.branch(job)}"], repo, cfg)
+    if task.get("required_checks"):
+        from .verification import before_push
+        before_push(task, repo, sha, log)
+    steps.git(["push", "-q", "origin", f"{sha}:refs/heads/{steps.branch(job)}"], repo, cfg)
     log(f"[deliver] {steps.branch(job)} atualizada com a {principal} @ {sha[:10]} (só {', '.join(mudou[:5])}), sem agente")
     steps.audit(task, "delivered.atualizado", branch=steps.branch(job), commit=sha, arquivos=mudou[:50])
     return {"atualizado": True, "commit": sha, "arquivos": mudou[:50]}
@@ -82,7 +85,10 @@ def enviar_juntado(task: dict, repo: str, sha: str, log: steps.Log) -> dict:
     job, cfg = task["job"], task["repo"]
     if steps.git(["rev-parse", "HEAD"], repo).strip() != sha:
         return {"atualizado": False, "motivo": f"a pasta do job não está mais no merge {sha[:10]} (o job mudou de máquina?)"}
-    steps.git(["push", "-q", "origin", f"HEAD:refs/heads/{steps.branch(job)}"], repo, cfg)
+    if task.get("required_checks"):
+        from .verification import before_push
+        before_push(task, repo, sha, log)
+    steps.git(["push", "-q", "origin", f"{sha}:refs/heads/{steps.branch(job)}"], repo, cfg)
     log(f"[deliver] {steps.branch(job)} atualizada com a principal @ {sha[:10]} depois dos gates, sem agente")
     steps.audit(task, "delivered.atualizado", branch=steps.branch(job), commit=sha, gates=True)
     return {"atualizado": True, "commit": sha}
@@ -102,7 +108,10 @@ def step_deliver(task: dict, log: steps.Log, upload: Callable[[str, str, str], N
     if merging or steps.git(["status", "--porcelain"], repo).strip():
         steps.git(["commit", "-q", "-m", f"{job['title']}\n\nVVBuilder job #{job['id']} (agente: {job['agent']}).\nAprovado por: {task.get('approvedBy') or 'automático'}"], repo)
     sha = steps.git(["rev-parse", "HEAD"], repo).strip()
-    steps.git(["push", "-q", "origin", f"HEAD:refs/heads/{steps.branch(job)}"], repo, cfg)
+    if task.get("required_checks"):
+        from .verification import before_push
+        before_push(task, repo, sha, log)
+    steps.git(["push", "-q", "origin", f"{sha}:refs/heads/{steps.branch(job)}"], repo, cfg)
     log(f"[deliver] {steps.branch(job)} @ {sha[:10]} enviado para {cfg.get('full_name') or cfg['name']}")
     out: dict = {"branch": steps.branch(job), "commit": sha}
     if control := task.get("security_control"):

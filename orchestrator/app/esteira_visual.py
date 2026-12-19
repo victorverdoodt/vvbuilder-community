@@ -14,6 +14,22 @@ def validar(valor, ferramentas, onde="visual"):
 
     exigir(isinstance(valor, dict), "use um mapa de etapas")
     for etapa, cfg in valor.items():
+        if etapa == "security_fix":
+            exigir(isinstance(cfg, dict) and set(cfg) <= {"agente", "skills", "instrucoes", "aprovar"},
+                   "configuração inválida da correção de segurança")
+            validar({"fix": cfg}, ferramentas, "security_fix")
+            continue
+        if etapa == "security":
+            controls = cfg.get("controls") if isinstance(cfg, dict) else None
+            exigir(isinstance(controls, list) and controls and all(isinstance(x, str) and x in
+                   ("baseline", "node-lock", "python-pins", "explicit-nonroot", "env-ignore", "gitleaks", "trivy", "osv")
+                   for x in controls) and len(set(controls)) == len(controls)
+                   and set(cfg) <= {"controls", "threshold"}
+                   and cfg.get("threshold", "all") in ("all", "medium", "high", "critical"), "controles de segurança inválidos")
+            continue
+        if etapa == "environment":
+            exigir(cfg == {"mode": "healthcheck"}, "ambiente inválido")
+            continue
         exigir(etapa in relay_regras.CHAVES[1:] and isinstance(cfg, dict), f"etapa inválida: {etapa}")
         exigir(not set(cfg) - {"agente", "instrucoes", "aprovar", "arquivo", "executar", "skills"}, f"{etapa}: opção desconhecida")
         if "agente" in cfg:
@@ -72,7 +88,7 @@ def obter(repo: str):
     regras = doc.get("regras") or {}
     g = guia(repo)
     return {"visual": regras.get("visual") or {}, "ferramentas": regras.get("ferramentas") or {},
-            "suporta_skills": True, "versao": versao(doc), "plugins": g["plugins"], "etapas": g["etapas"]}
+            "supports_checks": True, "suporta_skills": True, "versao": versao(doc), "plugins": g["plugins"], "etapas": g["etapas"]}
 
 
 @esteira.router.put("/api/esteira/visual")
@@ -125,10 +141,29 @@ def decidir(repo: str, tarefa: int, body: dict):
 
 def configurar(job, key, step, extra):
     extra = {k: v for k, v in extra.items() if k != "visual_etapa"}
+    if step in ("gates", "deliver") and job.get("repo"):
+        visual = esteira.regras(job["repo"]).get("visual") or {}
+        checks = {k: visual[k] for k in ("security", "environment") if k in visual}
+        if step == "gates" and extra.get("conversa"):
+            if extra.get("security"):
+                checks.setdefault("security", {"controls": ["baseline"]})
+            if extra.get("environment"):
+                checks["environment"] = {"mode": "healthcheck"}
+        if checks:
+            validar(checks, {})
+            extra["required_checks"] = checks
+        return job, extra
     if step not in ("plan", "code", "fix", "analyze", "critique", "conversa") or not job.get("repo"):
         return job, extra
     etapa = relay_regras.etapa(key, step)
-    cfg = (esteira.regras(job["repo"]).get("visual") or {}).get(etapa)
+    visual = esteira.regras(job["repo"]).get("visual") or {}
+    cfg = visual.get(etapa)
+    if etapa == "fix" and extra.get("security_fix") and visual.get("security_fix"):
+        base = cfg or {}
+        cfg = {**base, **visual["security_fix"]}
+        if base.get("aprovar"):
+            cfg["aprovar"] = True
+        extra.pop("resume", None)
     if not cfg:
         return job, extra
     extra = {**extra, "visual_etapa": cfg}

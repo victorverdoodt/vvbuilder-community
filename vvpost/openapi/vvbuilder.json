@@ -4675,15 +4675,59 @@
       },
       "VerificarInput": {
         "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "start",
+                  "status",
+                  "logs",
+                  "follow",
+                  "restart",
+                  "stop",
+                  "destroy"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
+          "environment": {
+            "default": false,
+            "title": "Environment",
+            "type": "boolean"
+          },
+          "minutes": {
+            "default": 60,
+            "maximum": 1440.0,
+            "minimum": 5.0,
+            "title": "Minutes",
+            "type": "integer"
+          },
           "por": {
             "default": "painel",
             "maxLength": 120,
             "title": "Por",
             "type": "string"
           },
+          "port": {
+            "default": 8080,
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Port",
+            "type": "integer"
+          },
           "revisor": {
             "default": false,
             "title": "Revisor",
+            "type": "boolean"
+          },
+          "security": {
+            "default": false,
+            "title": "Security",
             "type": "boolean"
           }
         },

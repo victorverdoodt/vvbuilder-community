@@ -65,7 +65,7 @@ RUN for k in ${CLIS}; do set -- "$@" "/tmp/kits/$k"; done \
 # (initdb/pg_ctl) para o banco descartável de cada rodada. O Postgres não roda como serviço na imagem. O ripgrep no PATH
 # é o que a busca do OpenCode usa; sem ele, ela tenta baixar o rg no sandbox sem internet e falha (job #329 do DW3).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends postgresql libicu76 ripgrep ccache python3-venv \
+ && apt-get install -y --no-install-recommends postgresql libicu76 ripgrep ccache python3-yaml python3-venv \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=mcr.microsoft.com/dotnet/sdk:10.0 /usr/share/dotnet /usr/share/dotnet
 RUN ln -s /usr/share/dotnet/dotnet /usr/local/bin/dotnet

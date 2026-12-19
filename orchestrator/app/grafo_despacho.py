@@ -512,7 +512,14 @@ def _dispatch(job: dict, key: str, step: str, extra: dict | None, timeout_s: int
                 # O que o worker quer à vista sem falhar o passo (o vvbuilder.json da principal que não abriu, por exemplo).
                 for aviso in ((task["result"] or {}).get("avisos") or [])[:5] if isinstance(task["result"], dict) else []:
                     db.event(job["id"], "error", f"{key}: {str(aviso)[:500]}", key)
-                return task["result"] or {}
+                result = task["result"] or {}
+                required = payload.get("required_checks")
+                if step == "gates" and required and not payload.get("preview") and result.get("ok"):
+                    gates = result.get("gates") or {}
+                    if result.get("verified_checks") != required or any(
+                            (gates.get(k) or {}).get("ok") is not True for k in required):
+                        raise graph.StepFailed(f"{key}: worker sem evidência dos controles exigidos. Atualize o worker.")
+                return result
             if task and task["status"] == "failed":
                 cotas.do_passo(job["id"], task["error"])
                 if teto_turnos.e_teto(task["error"]) and step not in ("gates", "release"):

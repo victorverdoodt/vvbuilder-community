@@ -298,7 +298,7 @@ def pedido_da_conversa(job_id: int, diff_stat: str) -> str:
     pedidos = [f"- (turno {m['turno']}) {m['texto'].strip()}" for m in msgs
                if m["autor"] == "pessoa" and not (m.get("info") or {}).get("verificar")]
     ultima = next((m["texto"].strip() for m in reversed(msgs) if m["autor"] == "agente"), "")
-    verificacao = next((m for m in reversed(msgs) if m["autor"] == "verificacao"), None)
+    verificacao = next((m for m in reversed(msgs) if m["autor"] == "verificacao" and not (m.get("info") or {}).get("preview")), None)
     partes = [f"Pedido que nasceu de uma conversa no painel do VVBuilder (conversa #{job_id}).", "O que a pessoa pediu na conversa:",
               "\n".join(pedidos) or "(nada)"]
     if ultima:

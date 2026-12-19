@@ -23,6 +23,7 @@ O pedido é a mensagem da pessoa com info.verificar, então o turno pendente vol
 
 from __future__ import annotations
 
+from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
@@ -39,11 +40,18 @@ ACHADOS_MAX = 12
 
 
 class VerificarInput(BaseModel):
+    action: Literal["start", "status", "logs", "follow", "restart", "stop", "destroy"] | None = None
+    port: int = Field(default=8080, ge=1, le=65535)
+    minutes: int = Field(default=60, ge=5, le=1440)
+    security: bool = False
+    environment: bool = False
     revisor: bool = False
     por: str = Field(default="painel", max_length=120)
 
 
 def pedir(job_id: int, body: VerificarInput) -> dict:
+    if body.action and (body.revisor or body.security or body.environment):
+        raise HTTPException(400, "Execute a operação de ambiente separadamente.")
     job = cp._conversa(job_id)
     if job["status"] != "conversa":
         raise HTTPException(409, "O agente ainda está respondendo." if job["status"] == "running" else "A conversa está fechada.")
@@ -53,9 +61,16 @@ def pedir(job_id: int, body: VerificarInput) -> dict:
     if not db.q("UPDATE jobs SET status = 'running', current_step = %s, updated_at = now() WHERE id = %s AND status = 'conversa' "
                 "RETURNING id", f"verificar-{n}", job_id):
         raise HTTPException(409, "O agente ainda está respondendo.")
-    texto = "Verificar o que a conversa mudou: os gates" + (" e o Revisor." if body.revisor else ".")
+    checks = {k: True for k in ("security", "environment") if getattr(body, k)}
+    texto = "Verificar o que a conversa mudou: os gates"
+    texto += ", segurança" if body.security else ""
+    texto += ", Dockerfile" if body.environment else ""
+    texto += " e o Revisor." if body.revisor else "."
+    if body.action:
+        checks["preview"] = {"action": body.action, "port": body.port, "minutes": body.minutes}
+        texto = "Ambiente do projeto · " + body.action
     db.q("INSERT INTO conversa_mensagens (job_id, turno, autor, texto, por, info) VALUES (%s, %s, 'pessoa', %s, %s, %s)",
-         job_id, n, texto, body.por, db.j({"verificar": {"revisor": body.revisor}}))
+         job_id, n, texto, body.por, db.j({"verificar": {"revisor": body.revisor, **checks}}))
     db.event(job_id, "info", f"Verificação pedida por {body.por}: os gates{' e o Revisor' if body.revisor else ''}.", f"verificar-{n}")
     cp.retomar(job_id)
     return {"ok": True, "turno": n}
@@ -66,8 +81,18 @@ def rodar(job: dict, n: int, pedido: dict) -> None:
     from .graph import Cancelled, StepFailed, dispatch
 
     job_id, key = job["id"], f"verificar-{n}"
+    if pedido.get("preview"):
+        try:
+            out = dispatch(job, key, "gates", {"iteration": 0, "conversa": True, "preview": pedido["preview"]})
+            cp.responder(job_id, n, AUTOR, out.get("preview") or "Atualize o worker para usar ambientes.",
+                         {"ok": bool(out.get("ok") and out.get("preview")), "preview": True})
+        except (StepFailed, Cancelled):
+            cp.responder(job_id, n, "erro", "Operação de ambiente interrompida.")
+        if (db.one("SELECT status FROM jobs WHERE id = %s", job_id) or {}).get("status") != "cancelled":
+            db.set_job(job_id, status="conversa", current_step=None)
+        return
     try:
-        r = dispatch(job, key, "gates", {"iteration": 0, "conversa": True})
+        r = dispatch(job, key, "gates", {"iteration": 0, "conversa": True, **{k: True for k in ("security", "environment") if pedido.get(k)}})
     except Cancelled:
         if (db.one("SELECT status FROM jobs WHERE id = %s", job_id) or {}).get("status") == "cancelled":
             cp.responder(job_id, n, "erro", "A verificação foi cancelada.")

@@ -1,6 +1,11 @@
 openbackend 1 VerificarInput
 
-schema title=VerificarInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"43a984a99c598f0a"}
+schema title=VerificarInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"ca5f5d83fe1f6e52"}
   properties
+    action anyOf=[{"enum":["start","status","logs","follow","restart","stop","destroy"],"type":"string"},{"type":"null"}] title=Action
+    environment default=false title=Environment type=boolean
+    minutes default=60 maximum=1440 minimum=5 title=Minutes type=integer
     por default=painel maxLength=120 title=Por type=string
+    port default=8080 maximum=65535 minimum=1 title=Port type=integer
     revisor default=false title=Revisor type=boolean
+    security default=false title=Security type=boolean
