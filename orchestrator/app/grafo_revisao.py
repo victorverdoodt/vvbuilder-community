@@ -75,11 +75,8 @@ def revisor_passadas(job: dict) -> int | str:
 
 
 def reviewer_for(job: dict) -> dict | None:
-    """O agente do Revisor: o das regras (reviewer_agent) ou, em "auto", uma CLI pronta diferente da que escreveu o
-    código; sem outra, a mesma numa sessão nova (sem nada do que ela fez). "off" desliga. Job de projeto (projetos.py):
-    o agente e o modelo do projeto, numa sessão nova, para o projeto inteiro ficar no modelo que ele escolheu. Com o relay
-    ativo (relay_modo.py), o "auto" é o relay; no projeto, o roteador decide (roteador.escolher vai ao relay quando o
-    agente do projeto é auto ou o próprio relay)."""
+    """Escolhe o revisor da etapa. No automático prefere outra CLI em sessão nova.
+    Benchmarks têm escolha própria. Projetos usam o roteador e o relay conforme as regras."""
     s = esteira.regras(job["repo"])
     visual = ((s.get("visual") or {}).get("critique") or {}).get("agente")
     choice = str(visual or s.get("reviewer_agent") or "auto")

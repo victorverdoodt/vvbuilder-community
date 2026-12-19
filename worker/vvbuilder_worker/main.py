@@ -2,9 +2,7 @@
 
 Registra as CLIs de agente prontas nesta máquina, pega os passos, transmite a saída e devolve o resultado.
 
-Os passos andam em faixas (WORKER_LANES), cada uma um passo por vez: agentes (plano, código, correção, análise,
-revisão), conversa (os turnos da conversa do painel, com as vagas que o painel pede: vagas_conversa.py) e operação
-(gates, entrega, deploy, documentação). "WORKER_LANES=*" volta ao worker de um passo por vez.
+WORKER_LANES separa agentes, conversas e operações. Use "*" para executar um passo por vez.
 
 "agentes*3=plan,code,..." dá três vagas à faixa (jobs diferentes; um job anda um passo por vez). As vagas além da
 primeira só pedem passo quando a CPU e a memória aguentam (carga.py); a carga e as vagas vão no heartbeat.
