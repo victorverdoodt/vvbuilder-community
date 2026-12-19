@@ -210,3 +210,17 @@ class Portao2(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TesteEditor(unittest.TestCase):
+    def test_pedido_sem_comandos(self):
+        args = {"operation": "test", "scene": "level.tscn", "revision": "a" * 40}
+        with mock.patch.object(canal_mcp, "perguntar") as enviar:
+            canal_mcp.solicitar_editor(args, ".")
+            enviado = enviar.call_args.args[0]
+            self.assertEqual(enviado["para"], "central")
+            self.assertEqual(json.loads(enviado["texto"].split(" ", 1)[1]), args)
+            for extra in [{"scene": "../fora"}, {"operation": "shell"}, {"cmd": "x"}]:
+                with self.assertRaises(ValueError):
+                    canal_mcp.solicitar_editor({**args, **extra}, ".")
+            enviar.assert_called_once()

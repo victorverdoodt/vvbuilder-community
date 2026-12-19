@@ -32,6 +32,12 @@ TIPOS = ("texto", "pergunta", "achado", "passagem", "evidencia", "nota")
 # O que canal_ler filtra, além do que o agente posta: a resposta e a tarefa delegada (canal_delegar).
 
 FERRAMENTAS = [
+    {"name": "engine_request",
+     "description": "Pede à Central uma operação no editor local. Use o commit que está no VVPost e uma cena relativa ao projeto. Exige aprovação local. Leia a resposta pelo canal, sem reenviar.",
+     "inputSchema": {"type": "object", "additionalProperties": False,
+                     "properties": {"revision": {"type": "string"}, "scene": {"type": "string"},
+                                    "operation": {"type": "string", "enum": ["inspect", "test", "build", "capture", "apply"]}},
+                     "required": ["revision", "scene", "operation"]}},
     {"name": "canal_ler",
      "description": ("As mensagens do canal do job, as mais novas por último: quem escreveu (planner, coder, gates, revisor, "
                      "fixer, pessoa), para quem, o tipo, o estado das perguntas e dos achados, e os anexos (nome e sha256)."),
@@ -222,7 +228,20 @@ def delegar(args: dict, raiz: str) -> str:
     return perguntar(args, raiz, delegar=True)
 
 
-ACOES = {"canal_ler": ler, "canal_postar": postar, "canal_responder": responder_mensagem, "canal_perguntar": perguntar,
+def solicitar_editor(args: dict, raiz: str) -> str:
+    import re
+    cena = args.get("scene")
+    if (not isinstance(cena, str) or not cena or len(cena) > 360 or
+            any(c in cena for c in ("\\", ":", "\n", "\r")) or ".." in cena.split("/") or cena.startswith("/") or
+            not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", str(args.get("revision"))) or
+            args.get("operation") not in ("inspect", "test", "build", "capture", "apply") or
+            set(args) != {"scene", "operation", "revision"}):
+        raise ValueError("Pedido de editor inválido")
+    return perguntar({"para": "central", "texto": "VVPOST_EDITOR_V1 " + json.dumps(args),
+                      "esperar": False}, raiz)
+
+
+ACOES = {"engine_request": solicitar_editor, "canal_ler": ler, "canal_postar": postar, "canal_responder": responder_mensagem, "canal_perguntar": perguntar,
          "canal_delegar": delegar, "canal_anexo": baixar}
 
 

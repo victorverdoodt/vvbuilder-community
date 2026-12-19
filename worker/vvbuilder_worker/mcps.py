@@ -156,6 +156,7 @@ CATALOGO["canal"] = {
              "pessoas conversam, fora do repositório. canal_ler() traz as mensagens; canal_postar(texto, para, tipo, anexos) "
              "escreve, e anexos são caminhos na pasta do job (uma captura, um log, um GIF), que sobem pelo sha256 sem entrar "
              "no git; canal_responder(id, texto, estado) responde uma pergunta ou um achado (resolvida, contestada); "
+             "engine_request(operation, scene, revision) pede ao editor local uma operação com aprovação da pessoa. Aguarde a resposta no canal. "
              "canal_anexo(sha256, destino) baixa um anexo para a pasta; canal_perguntar(para, texto) pergunta a outro papel "
              "(planner, coder, fixer, revisor) e espera a resposta, até 10 minutos, quando ela destrava o seu trabalho: na "
              "dúvida sobre o que o plano pede ou o que um achado quis dizer, pergunte em vez de adivinhar. canal_delegar(para, "
