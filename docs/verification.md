@@ -72,6 +72,8 @@ services:
     image: redis:7-alpine
 ~~~
 
-Para baixar dependências em RUN, o administrador pode criar o arquivo /etc/vvbuilder/allow-build-network
-em uma imagem personalizada do worker e recriar o worker. Isto permite acesso de rede durante o build de todos
+Para baixar dependências durante RUN, use o VVPost 0.5.62-beta ou posterior e o plugin VVBuilder 0.46.5
+ou posterior. Em Configuração → Instalação, marque Rede durante o build, salve e confirme a montagem.
+Recrie o worker quando não houver trabalho em andamento. Desmarque e repita para revogar.
+Em instalações manuais, a imagem personalizada pode incluir /etc/vvbuilder/allow-build-network. Isto permite acesso de rede durante o build de todos
 os projetos desse worker. Reserve essa opção a projetos confiáveis em um host dedicado.
