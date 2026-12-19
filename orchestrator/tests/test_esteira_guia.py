@@ -43,6 +43,41 @@ class Guia(unittest.TestCase):
     def tearDown(self):
         db.pool.close()
 
+    def test_visual_por_etapa(self):
+        from app import esteira_visual as v
+        from fastapi import HTTPException
+        cfg = {"agente": "codex", "instrucoes": "Conferir texturas", "aprovar": True, "arquivo": "arte.png",
+               "executar": [{"plugin": BLENDER["plugin"], "ferramenta": "vv-blender", "argumentos": ["render"]}]}
+        body = {"versao": v.obter("dash")["versao"], "visual": {"code": cfg}, "ferramentas": {}}
+        with self.assertRaises(HTTPException):
+            v.salvar("dash", body)
+        body["ferramentas"] = {"code": {"permitir": ["plugin:vvpost-ferramenta-blender/vv-blender"]}}
+        v.salvar("dash", body, True)
+        self.assertFalse(v.obter("dash")["visual"])
+        v.salvar("dash", body)
+        with self.assertRaises(HTTPException):
+            v.salvar("dash", body)
+        self.assertEqual(v.obter("dash")["visual"], body["visual"])
+        doc = esteira.exportar(None)["yaml"]
+        esteira.aplicar(doc, False)
+        self.assertEqual(v.obter("dash")["visual"], body["visual"])
+        job = {"agent": "claude-code", "repo": "dash"}
+        alterado, extra = v.configurar(job, "code-1", "code", {})
+        self.assertEqual(alterado["agent"], "codex")
+        v.preparar(extra)
+        self.assertIn("texturas", extra["sistema"]["texto"])
+        self.assertEqual(v.configurar(job, "plan", "plan", {})[1], {})
+        jid = db.one("INSERT INTO jobs (title,issue,repo,agent,status) VALUES ('teste','t','dash','codex','running') RETURNING id")["id"]
+        v.agendar(jid, "code-1", "code", extra)
+        tarefa = v.pendentes("dash")[0]["id"]
+        with self.assertRaises(HTTPException):
+            v.decidir("outro", tarefa, {"aprovar": True})
+        v.decidir("dash", tarefa, {"aprovar": True})
+        self.assertEqual(db.one("SELECT status FROM tasks WHERE id=%s", tarefa)["status"], "queued")
+        self.assertEqual(v.pendentes("dash"), [])
+        with self.assertRaises(HTTPException):
+            v.decidir("dash", tarefa, {"aprovar": False})
+
     def test_sem_esteira_traz_o_formato_as_etapas_e_os_plugins_sem_liberar(self):
         g = esteira_guia.guia("dash")
         self.assertIn("modo", g["opcoes_desenvolver"])

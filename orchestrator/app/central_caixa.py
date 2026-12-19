@@ -18,14 +18,14 @@ LIMITE = 50
 # O estado de uma frente da central que pede alguém: vira aviso na caixa, para a central acordar sem a frente perguntar
 # (teste de aceite de 14/12: a frente pausou esperando a nota do gerente e a central não soube por 4 min).
 AVISOS = {
-    "paused": "pausou{passo}. Se espera a nota do gerente, mande com vvbuilder_mensagem; vvbuilder_job {{ id: {id}, eventos: true }} diz o porquê",
-    "failed": "falhou{passo}. vvbuilder_job {{ id: {id}, eventos: true }} diz o porquê; corrija o pedido ou o contrato e use vvbuilder_tentar_de_novo",
-    "gates_failed": "parou com gates falhando{passo}. vvbuilder_job {{ id: {id}, eventos: true }} diz qual; erro de ambiente ou de contrato é seu, não do código",
-    "error": "deu erro{passo}. vvbuilder_job {{ id: {id}, eventos: true }} diz o porquê",
-    "awaiting_approval": "espera aprovação: confira gates e revisão e use vvbuilder_aprovar ou vvbuilder_pedir_mudanca",
-    "awaiting_answer": "o Planner fez uma pergunta: vvbuilder_job {{ id: {id} }} mostra; responda com vvbuilder_responder",
+    "paused": "pausou{passo}. Se espera a nota do gerente, mande com vvbuilder_send_message; vvbuilder_job {{ id: {id}, events: true }} diz o porquê",
+    "failed": "falhou{passo}. vvbuilder_job {{ id: {id}, events: true }} diz o porquê; corrija o pedido ou o contrato e use vvbuilder_retry",
+    "gates_failed": "parou com gates falhando{passo}. vvbuilder_job {{ id: {id}, events: true }} diz qual; erro de ambiente ou de contrato é seu, não do código",
+    "error": "deu erro{passo}. vvbuilder_job {{ id: {id}, events: true }} diz o porquê",
+    "awaiting_approval": "espera aprovação: confira gates e revisão e use vvbuilder_approve ou vvbuilder_request_changes",
+    "awaiting_answer": "o Planner fez uma pergunta: vvbuilder_job {{ id: {id} }} mostra; responda com vvbuilder_answer_job",
     "budget_exceeded": "parou no teto de gasto{passo}. Subir o teto é da pessoa: conte a ela quanto gastou e o que falta",
-    "release_failed": "falhou ao publicar{passo}. vvbuilder_job {{ id: {id}, eventos: true }} diz o porquê; produção é da pessoa",
+    "release_failed": "falhou ao publicar{passo}. vvbuilder_job {{ id: {id}, events: true }} diz o porquê; produção é da pessoa",
     # Fim: o aviso leva o resumo, para a central não precisar consultar a frente.
     "delivered": "terminou e entregou{entrega}. Junte a entrega quando ela chegar (vvbuilder/principal) e siga o plano",
     "released": "terminou e foi publicada{entrega}",
@@ -98,7 +98,7 @@ def avisar_paradas() -> int:
         passo = f" no passo {r['current_step']}" if r.get("current_step") else ""
         ultima = degrau == len(CONFERENCIAS_MIN)
         texto = (f"#{r['id']} {r.get('title') or ''}: sem evento novo há {int(minutos)} min{passo} (conferência {degrau} de "
-                 f"{len(CONFERENCIAS_MIN)}). vvbuilder_job {{ id: {r['id']}, eventos: true }} diz onde parou; "
+                 f"{len(CONFERENCIAS_MIN)}). vvbuilder_job {{ id: {r['id']}, events: true }} diz onde parou; "
                  + ("é a última conferência automática: conte à pessoa e espere ela." if ultima else
                     "não consulte de novo antes do próximo aviso."))
         db.q("""INSERT INTO canal_mensagens (job_id, passo, de, para, tipo, texto, espelho)

@@ -70,6 +70,8 @@ def campos(spec: dict) -> dict:
         r["mecanismos"] = d["mecanismos"]
     if "workers" in d:
         r["workers"] = d["workers"]
+    if d.get("visual"):
+        r["visual"] = d["visual"]
     if "ferramentas" in d:
         r["ferramentas"] = d["ferramentas"]
     if "relay_resumo" in d:
@@ -143,6 +145,8 @@ def de_banco(row: dict) -> tuple[dict, list[str]]:
         d["mecanismos"] = {k: bool(v) for k, v in reg["mecanismos"].items()}
     if isinstance(reg.get("workers"), list) and reg["workers"]:
         d["workers"] = [str(n) for n in reg["workers"]]
+    if reg.get("visual"):
+        d["visual"] = reg["visual"]
     if isinstance(reg.get("ferramentas"), dict) and reg["ferramentas"]:
         d["ferramentas"] = reg["ferramentas"]
     if isinstance(reg.get("relay_resumo"), str) and reg["relay_resumo"].strip():
@@ -527,7 +531,7 @@ def para_yaml(doc: dict) -> str:
             if nome == "desenvolver" and valor:
                 l.append("      - desenvolver:")
                 for k in ("agente", "revisor", "revisor_passadas", "cache_gates", "correcoes", "revisao", "score_minimo",
-                          "sem_produto", "mecanismos", "workers", "ferramentas", "relay_resumo", "modo"):
+                          "sem_produto", "mecanismos", "workers", "ferramentas", "visual", "relay_resumo", "modo"):
                     if k == "agente" and k in valor:
                         l.append(f"          agente: {esteira._esc(valor['agente']['nome'])}  # um nome de agentes ou a CLI direto")
                     elif k == "revisor" and k in valor:
@@ -543,6 +547,8 @@ def para_yaml(doc: dict) -> str:
                                  "só entra com * ou plugin:<id>/* em permitir")
                         for etapa, regra in valor[k].items():
                             l.append(f"            {etapa}: {esteira._inline(regra)}")
+                    elif k == "visual" and k in valor:
+                        l.append("          visual: " + json.dumps(valor[k], ensure_ascii=False))
                     elif k == "relay_resumo" and k in valor:
                         l.append(f"          relay_resumo: {esteira._esc(valor[k])}  # o resumo da execução que o chat do relay mostra (markdown; "
                                  "{papel} {etapa} {job} {repo} {linhas} {arquivos} {comandos} {tempo}, preenchidos pelo servidor)")

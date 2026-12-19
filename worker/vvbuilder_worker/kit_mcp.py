@@ -87,11 +87,15 @@ def _dentro(raiz: str, pasta: str | None) -> str:
     return destino
 
 
-def executar(args: dict, raiz: str) -> str:
+def executar(args: dict, raiz: str, *, obrigatoria: tuple[str, dict] | None = None) -> str:
     nome = args.get("ferramenta")
     if nome not in KIT:
         raise ValueError(f"ferramenta fora do kit: {nome}")
-    if not permitida(nome):
+    if obrigatoria is not None:
+        plugin, regra = obrigatoria
+        if KIT[nome].get("plugin") != plugin or not kits.permitido(nome, plugin, regra):
+            raise ValueError(f"{plugin}/{nome}: ferramenta indisponível ou bloqueada nesta etapa")
+    elif not permitida(nome):
         plugin = KIT[nome].get("plugin")
         raise ValueError(f"{nome}{f' (do plugin {plugin})' if plugin else ''} está fora das regras deste passo (esteira.yaml, "
                          "desenvolver.ferramentas): libere com plugin:<id>/* em permitir")
@@ -109,6 +113,8 @@ def executar(args: dict, raiz: str) -> str:
         codigo, saida = r.returncode, r.stdout
     except subprocess.TimeoutExpired as e:
         codigo, saida = f"tempo esgotado ({prazo} s)", (e.stdout or "") if isinstance(e.stdout, str) else ""
+    if obrigatoria is not None and codigo != 0:
+        raise RuntimeError(f"{nome}: operação obrigatória falhou (saída {codigo})")
     linhas = saida.splitlines()[-LINHAS:]
     return f"saída {codigo}\n" + "\n".join(linhas)[-CARACTERES:]
 

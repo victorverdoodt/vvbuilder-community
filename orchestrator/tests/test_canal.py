@@ -135,6 +135,18 @@ class Banco(unittest.TestCase):
     def job(self, repo):
         return self.db.one("INSERT INTO jobs (repo, title, issue, agent, status) VALUES (%s, 't', '', 'simulado', 'running') RETURNING id", repo)["id"]
 
+    def test_perguntas_na_pagina_de_jobs(self):
+        from app.api_jobs import page_jobs
+        from app import observability
+        observability.init()
+        job, outro = self.job("loja"), self.job("outra")
+        self.db.q("INSERT INTO canal_mensagens(job_id,de,para,tipo,texto,estado) VALUES (%s,'plan','pessoa','pergunta','?','aberta')", job)
+        def estados():
+            return {j["id"]: j["pergunta_pessoa"] for j in page_jobs()["rows"]}
+        self.assertEqual(estados(), {job: True, outro: False})
+        self.db.q("UPDATE canal_mensagens SET estado='respondida' WHERE job_id=%s", job)
+        self.assertFalse(estados()[job])
+
     def test_mensagem_cita_o_anexo_e_o_download_fica_no_repo(self):
         dw3, outro = self.job("dw3"), self.job("outro")
         a = canal.guardar(GIF, "m6.gif", "jogo")

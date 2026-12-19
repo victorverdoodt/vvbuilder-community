@@ -252,6 +252,8 @@ def execute(task: dict) -> None:
         gateway.definir_escopo(int(task["job"]["id"]), conta_passo, cliente_passo.get("name"), bool(cliente_passo.get("so_chave_propria")))
         vaga = login_cli.vaga((task.get("reviewer") or {}).get("agent") or task["job"]["agent"] if step == "critique"
                              else task["job"]["agent"], conta_passo, task["job"]["id"]) if step in preparo.PASSOS_AGENTE else contextlib.nullcontext()
+        if (task.get("visual_etapa") or {}).get("executar") and not sandbox.isolated(step):
+            raise RuntimeError("Operações obrigatórias de plugins exigem o sandbox do worker.")
         if sandbox.isolated(step):
             inner = steps.prepare_for_sandbox(task)
             # O índice do código do commit do job (codigo.py), numa thread: o passo não espera por ele.
@@ -315,6 +317,11 @@ def execute(task: dict) -> None:
         avisos += anexos_do_canal(task, log, antes=False)
         if avisos and isinstance(result, dict):
             result = {**result, "avisos": [*(result.get("avisos") or []), *avisos]}
+        if step == "conversa" and (task.get("modo") or "edicao") == "edicao" and result.get("diff_stat"):
+            try:
+                result["previa_conversa"] = repo_vvpost.previa(task, api_bytes, log)
+            except Exception as e:
+                log(f"[vvpost] Não foi possível preparar as alterações da conversa: {e}")
         save_checkpoint(task, result, log)
         log.close()
         complete(tid, {"ok": True, "result": result})

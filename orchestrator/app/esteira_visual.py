@@ -1,0 +1,142 @@
+"""Configuração visual por etapa do desenvolver."""
+import hashlib
+import json
+import re
+
+from fastapi import HTTPException
+from . import db, esteira, relay_regras
+
+
+def validar(valor, ferramentas, onde="visual"):
+    def exigir(ok, mensagem):
+        if not ok:
+            raise esteira.Invalido(f"{onde}: {mensagem}")
+
+    exigir(isinstance(valor, dict), "use um mapa de etapas")
+    for etapa, cfg in valor.items():
+        exigir(etapa in relay_regras.CHAVES[1:] and isinstance(cfg, dict), f"etapa inválida: {etapa}")
+        exigir(not set(cfg) - {"agente", "instrucoes", "aprovar", "arquivo", "executar"}, f"{etapa}: opção desconhecida")
+        if "agente" in cfg:
+            exigir(esteira.e_cli(cfg["agente"]), f"{etapa}: agente inválido")
+        texto = cfg.get("instrucoes", "")
+        exigir(isinstance(texto, str) and len(texto) <= 2000, f"{etapa}: instruções de até 2000 caracteres")
+        exigir(isinstance(cfg.get("aprovar", False), bool), f"{etapa}: aprovação precisa ser booleana")
+        arquivo = cfg.get("arquivo", "")
+        exigir(isinstance(arquivo, str) and len(arquivo) <= 240 and (not arquivo or
+               (re.fullmatch(r"[\w./ -]+", arquivo) and not set(arquivo.split("/")) & {"", ".", "..", ".git"})),
+               f"{etapa}: use um arquivo relativo ao projeto")
+        acoes = cfg.get("executar", [])
+        exigir(isinstance(acoes, list) and len(acoes) <= 8, f"{etapa}: até oito operações")
+        exigir(not (acoes or arquivo) or etapa in ("code", "fix"), "operações e arquivos de saída só em código e correção")
+        regra = relay_regras.regra_efetiva(ferramentas, etapa)
+        for acao in acoes:
+            exigir(isinstance(acao, dict) and set(acao) <= {"plugin", "ferramenta", "argumentos"}, "operação inválida")
+            plugin, nome = acao.get("plugin"), acao.get("ferramenta")
+            exigir(isinstance(plugin, str) and isinstance(nome, str) and re.fullmatch("[a-z0-9-]{1,100}", plugin)
+                   and re.fullmatch("[a-z0-9_-]{1,100}", nome), "plugin ou ferramenta inválida")
+            exigir(relay_regras.kit_permitido(nome, plugin, regra), f"{etapa}: libere {plugin}/{nome} antes de exigir a operação")
+            args = acao.get("argumentos", [])
+            exigir(isinstance(args, list) and len(args) <= 32 and all(isinstance(x, str) and len(x) <= 500 and chr(0) not in x for x in args),
+                   f"{etapa}: até 32 argumentos de texto")
+    return valor
+
+
+def versao(doc):
+    return hashlib.sha256(json.dumps(doc, sort_keys=True).encode()).hexdigest()
+
+
+def atual(repo):
+    row = db.one("SELECT esteira FROM repos WHERE name=%s", repo)
+    if not row:
+        raise HTTPException(404, "Repositório não encontrado.")
+    return row["esteira"] or {}
+
+
+@esteira.router.get("/api/esteira/visual")
+def obter(repo: str):
+    from .esteira_guia import guia
+    doc = atual(repo)
+    regras = doc.get("regras") or {}
+    g = guia(repo)
+    return {"visual": regras.get("visual") or {}, "ferramentas": regras.get("ferramentas") or {},
+            "versao": versao(doc), "plugins": g["plugins"], "etapas": g["etapas"]}
+
+
+@esteira.router.put("/api/esteira/visual")
+def salvar(repo: str, body: dict, simular: bool = False):
+    doc = atual(repo)
+    if versao(doc) != body.get("versao"):
+        raise HTTPException(409, "A esteira mudou. Recarregue antes de salvar.")
+    if len(json.dumps(body, ensure_ascii=False).encode()) > 120000:
+        raise HTTPException(413, "Configuração muito grande.")
+    try:
+        ferramentas = {} if body.get("ferramentas") == {} else relay_regras.validar(body.get("ferramentas"))
+        visual = validar(body.get("visual"), ferramentas)
+    except (relay_regras.Invalido, esteira.Invalido) as e:
+        raise HTTPException(400, str(e)) from None
+    novo = {**doc, "regras": dict(doc.get("regras") or {})}
+    for campo, valor in (("visual", visual), ("ferramentas", ferramentas)):
+        if valor:
+            novo["regras"][campo] = valor
+        else:
+            novo["regras"].pop(campo, None)
+    if not novo["regras"]:
+        del novo["regras"]
+    if not simular and doc != novo:
+        if not db.q("UPDATE repos SET esteira=%s WHERE name=%s AND coalesce(esteira, '{}'::jsonb)=%s RETURNING id",
+                    db.j(novo), repo, db.j(doc)):
+            raise HTTPException(409, "A esteira mudou. Recarregue antes de salvar.")
+    return {"simulado": simular, "mudou": doc != novo, "versao": versao(novo)}
+
+
+@esteira.router.get("/api/esteira/pendentes")
+def pendentes(repo: str):
+    return db.q("""SELECT t.id, t.job_id, t.key, j.title, t.payload->'visual_etapa' AS visual
+                   FROM tasks t JOIN jobs j ON j.id=t.job_id WHERE j.repo=%s AND t.status='aguardando_pessoa'
+                   AND j.status='running' ORDER BY t.id""", repo)
+
+
+@esteira.router.post("/api/esteira/pendentes/{tarefa}")
+def decidir(repo: str, tarefa: int, body: dict):
+    aprovar = body.get("aprovar")
+    if type(aprovar) is not bool:
+        raise HTTPException(400, "Escolha aprovar ou recusar.")
+    rows = db.q("""UPDATE tasks t SET status=%s, error=%s, finished_at=CASE WHEN %s THEN NULL ELSE now() END
+                   FROM jobs j WHERE t.id=%s AND t.job_id=j.id AND j.repo=%s AND j.status='running'
+                   AND t.status='aguardando_pessoa' RETURNING t.job_id, t.key""",
+                "queued" if aprovar else "failed", None if aprovar else "Etapa recusada pela pessoa", aprovar, tarefa, repo)
+    if not rows:
+        raise HTTPException(409, "Esta etapa não aguarda mais uma decisão.")
+    db.event(rows[0]["job_id"], "info", "Etapa aprovada" if aprovar else "Etapa recusada", rows[0]["key"])
+    return {"ok": True}
+
+def configurar(job, key, step, extra):
+    extra = {k: v for k, v in extra.items() if k != "visual_etapa"}
+    if step not in ("plan", "code", "fix", "analyze", "critique", "conversa") or not job.get("repo"):
+        return job, extra
+    etapa = relay_regras.etapa(key, step)
+    cfg = (esteira.regras(job["repo"]).get("visual") or {}).get(etapa)
+    if not cfg:
+        return job, extra
+    extra = {**extra, "visual_etapa": cfg}
+    if cfg.get("agente") and etapa != "critique":
+        if cfg["agente"] != job.get("agent"):
+            extra.pop("resume", None)
+        job = {**job, "agent": cfg["agente"]}
+    return job, extra
+
+
+def preparar(extra):
+    cfg = extra.get("visual_etapa") or {}
+    if cfg.get("instrucoes"):
+        sistema = extra.get("sistema") or {}
+        extra["sistema"] = {"modo": sistema.get("modo", "anexar"),
+                            "texto": (sistema.get("texto", "") + "\n\n" + cfg["instrucoes"]).strip()}
+
+
+def agendar(job_id, key, step, payload):
+    aprovar = (payload.get("visual_etapa") or {}).get("aprovar", False)
+    estado = "aguardando_pessoa" if aprovar else "queued"
+    db.q("INSERT INTO tasks (job_id, key, step, payload, status) VALUES (%s, %s, %s, %s, %s) ON CONFLICT (job_id, key) DO NOTHING",
+         job_id, key, step, db.j(payload), estado)
+    return aprovar

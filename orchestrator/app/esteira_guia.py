@@ -87,3 +87,6 @@ def guia(repo: str | None) -> dict:
 @esteira.router.get("/api/esteira/regras")
 def get_regras(repo: str | None = None):
     return guia(repo or None)
+
+
+from . import esteira_visual  # noqa: E402,F401 - registra rotas no mesmo router

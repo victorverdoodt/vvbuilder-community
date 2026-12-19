@@ -5,6 +5,7 @@ worker lê e a branch do job que volta em partes. Contra Postgres (VVBUILDER_TES
 """
 
 import base64
+import hashlib
 import os
 import subprocess
 import tempfile
@@ -115,6 +116,20 @@ class RepoDoVvpost(unittest.TestCase):
             git(bare, "fetch", "-q", arquivo, "+refs/heads/main:refs/heads/main")
         self.assertEqual(git(bare, "rev-parse", "main"), head2)
 
+    def test_envios_interrompidos_nao_misturam_partes_do_mesmo_commit(self):
+        self.api.post("/api/repos/vvpost", json={"name": "projeto"})
+        head = git(self.repo, "rev-parse", "HEAD")
+        data = self.bundle("refs/heads/main")
+        url = "/api/repos/projeto/vvpost"
+        body = {"head": head, "ref": "main", "parts": 2, "transfer": hashlib.sha256(data).hexdigest()}
+        def send(n, transfer):
+            chunk = data[:30] if not n else data[30:]
+            return self.api.post(url, json={**body, "part": n, "transfer": transfer, "data": base64.b64encode(chunk).decode()})
+        self.assertEqual(send(0, "0" * 64).json()["faltam"], 1)
+        self.assertEqual(send(1, body["transfer"]).json()["faltam"], 1)
+        self.assertEqual(send(0, body["transfer"]).json()["head"], head)
+        self.assertEqual(self.mandar(data, "f" * 40, partes=1)[0].status_code, 400)
+
     def test_recusa_outra_branch_base64_ruim_e_repositorio_que_nao_e_do_vvpost(self):
         self.api.post("/api/repos/vvpost", json={"name": "projeto"})
         corpo = {"ref": "outra", "head": "a" * 40, "part": 0, "parts": 1, "data": "AA=="}
@@ -166,6 +181,8 @@ class RepoDoVvpost(unittest.TestCase):
         self.assertEqual(r.json(), {"job": job, "head": head, "bytes": len(dados)})
         self.assertEqual(db.one("SELECT result FROM jobs WHERE id = %s", job)["result"]["previa_vvpost"],
                          {"head": head, "base": "main", "bytes": len(dados)})
+        self.assertEqual(self.api.get(f"/api/jobs/{job}/vvpost/previa?expected={head}").status_code, 200)
+        self.assertEqual(self.api.get(f"/api/jobs/{job}/vvpost/previa?expected=antigo").status_code, 409)
         antes, repo_vvpost.PARTE = repo_vvpost.PARTE, 100
         try:
             primeira = self.api.get(f"/api/jobs/{job}/vvpost/previa?part=0").json()

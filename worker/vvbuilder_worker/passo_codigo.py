@@ -112,6 +112,22 @@ def puro(task: dict, repo: str, log: steps.Log, info: dict) -> tuple[str, str]:
     return out[-3000:], out
 
 
+def concluir_visual(task, repo, log):
+    from pathlib import Path
+    from . import kit_mcp
+    cfg = task.get("visual_etapa") or {}
+    for op in cfg.get("executar", []):
+        nome, plugin = op["ferramenta"], op["plugin"]
+        log(f"[esteira] Executando {plugin}/{nome}")
+        kit_mcp.executar(op, repo, obrigatoria=(plugin, task.get("ferramentas") or {}))
+        log(f"[esteira] {nome} concluído")
+    if arquivo := cfg.get("arquivo"):
+        raiz = Path(repo).resolve()
+        saida = (raiz / arquivo).resolve()
+        if not saida.is_relative_to(raiz) or not saida.is_file() or not saida.stat().st_size:
+            raise RuntimeError(f"A etapa exige um arquivo não vazio no projeto: {arquivo}")
+
+
 def step_code(task: dict, log: steps.Log, upload: Callable[[str, str, str], None]) -> dict:
     job = task["job"]
     repo = steps.workdir(task)
@@ -205,7 +221,11 @@ def step_code(task: dict, log: steps.Log, upload: Callable[[str, str, str], None
         elif code != 0:
             raise RuntimeError(f"O agente saiu com {code}" + (" (SIGTERM de dentro da execução, duas vezes)" if code == -signal.SIGTERM else ""))
         summary, saida_agente = out[-3000:], out
-    guarded = steps.restore_gate_files(repo, log, criar=(task.get("projeto") or {}).get("fase") == "planejamento")
+    try:
+        if task.get("visual_etapa"):
+            concluir_visual(task, repo, log)
+    finally:
+        guarded = steps.restore_gate_files(repo, log, criar=(task.get("projeto") or {}).get("fase") == "planejamento")
     copias = entrada.guarda(repo, steps.protegidos(task), log)
     # A rodada, do começo do passo até aqui, com o que veio antes de uma pausa e o que o agente comitou. Os arquivos são os
     # que o orquestrador confere para ver se a correção mexeu no que bloqueou (esteira nova fix_exige_diff).

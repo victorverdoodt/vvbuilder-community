@@ -77,6 +77,12 @@ class RepoDoVvpost(unittest.TestCase):
             self.assertEqual(repo_vvpost.sincronizar(self.task, chega_na_segunda, self.api_bytes, lambda _: None), 1)
         self.assertEqual(len(voltas), 2)
 
+    def test_recusa_commit_diferente_do_anunciado(self):
+        self.publicar()
+        self.servidor[1][0]["head"] = "f" * 40
+        with self.assertRaisesRegex(RuntimeError, "commit anunciado"):
+            repo_vvpost.sincronizar(self.task, self.api, self.api_bytes, lambda _: None)
+
     def test_bundles_na_ordem_uma_vez_so_e_a_branch_volta_so_com_o_job(self):
         logs = []
         self.publicar()
@@ -158,6 +164,21 @@ class RepoDoVvpost(unittest.TestCase):
             f.write(self.guardado["dados"])
         git(self.origem, "fetch", "-q", arquivo, f"{repo_vvpost.PREVIA}:refs/vvpost/review/x")
         self.assertEqual(git(self.origem, "diff", "--name-status", "main", "refs/vvpost/review/x").split("\n"), ["M\ta.txt", "A\tnovo.txt"])
+
+    def test_previa_da_conversa_sem_anexos(self):
+        self.publicar()
+        repo_vvpost.sincronizar(self.task, self.api, self.api_bytes, print)
+        job = os.path.join(steps.DATA, "work", "job-7", "repo")
+        os.makedirs(os.path.dirname(job))
+        git(self.tmp.name, "clone", "-q", "--branch", "main", repo_vvpost.bare(self.task["repo"]), job)
+        os.makedirs(os.path.join(job, ".vvbuilder-anexos"))
+        for name in ("nova.txt", ".vvbuilder-anexos/privado.txt"):
+            with open(os.path.join(job, name), "w") as arq:
+                arq.write("teste")
+        r = repo_vvpost.previa({**self.task, "step": "conversa"}, self.api_bytes, print)
+        nomes = git(job, "ls-tree", "-r", "--name-only", r["head"])
+        self.assertIn("nova.txt", nomes)
+        self.assertNotIn("privado.txt", nomes)
 
     def test_a_verificacao_da_conversa_nao_manda_previa(self):
         # Os gates pedidos na conversa (orquestrador conversa_verificar.py) não são a aprovação de um job.

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -45,6 +46,7 @@ CREATE TABLE IF NOT EXISTS repo_bundle_partes (
   criado_em timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (repo_id, head, parte)
 );
+ALTER TABLE repo_bundle_partes ADD COLUMN IF NOT EXISTS transfer text;
 CREATE TABLE IF NOT EXISTS job_bundles (
   job_id int PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
   branch text NOT NULL,
@@ -139,6 +141,7 @@ class Parte(BaseModel):
     ref: str = Field(pattern=r"^[\w./-]{1,100}$")
     head: str = Field(pattern=SHA.pattern)
     since: str | None = Field(default=None, pattern=SHA.pattern)
+    transfer: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     part: int = Field(ge=0, lt=MAX_PARTES)
     parts: int = Field(ge=1, le=MAX_PARTES)
     data: str
@@ -162,14 +165,20 @@ def receber_bundle_vvpost(nome: str, body: Parte):
         raise HTTPException(400, "data não é base64")
     if not dados:
         raise HTTPException(400, "parte vazia")
-    db.q("""INSERT INTO repo_bundle_partes (repo_id, head, parte, partes, data) VALUES (%s, %s, %s, %s, %s)
-            ON CONFLICT (repo_id, head, parte) DO UPDATE SET data = EXCLUDED.data, partes = EXCLUDED.partes, criado_em = now()""",
-         repo["id"], body.head, body.part, body.parts, dados)
-    partes = db.q("SELECT parte, data FROM repo_bundle_partes WHERE repo_id = %s AND head = %s AND partes = %s ORDER BY parte",
-                  repo["id"], body.head, body.parts)
+    db.q("""INSERT INTO repo_bundle_partes (repo_id, head, parte, partes, data, transfer) VALUES (%s, %s, %s, %s, %s, %s)
+            ON CONFLICT (repo_id, head, parte) DO UPDATE SET data = EXCLUDED.data, partes = EXCLUDED.partes, transfer = EXCLUDED.transfer, criado_em = now()""",
+         repo["id"], body.head, body.part, body.parts, dados, body.transfer)
+    partes = db.q("SELECT parte, data FROM repo_bundle_partes WHERE repo_id = %s AND head = %s AND partes = %s AND transfer IS NOT DISTINCT FROM %s ORDER BY parte",
+                  repo["id"], body.head, body.parts, body.transfer)
     if [p["parte"] for p in partes] != list(range(body.parts)):
         return {"recebido": body.part, "faltam": body.parts - len(partes)}
     bundle = b"".join(bytes(p["data"]) for p in partes)
+    if body.transfer and hashlib.sha256(bundle).hexdigest() != body.transfer:
+        raise HTTPException(400, "As partes recebidas não correspondem ao pacote Git enviado.")
+    end = bundle.find(b"\n\n")
+    header = bundle[:end].splitlines() if end > 0 else []
+    if f"{body.head} refs/heads/{body.ref}".encode() not in header:
+        raise HTTPException(400, "O commit ou a branch indicada não corresponde ao pacote Git.")
     if not body.since and (falta := principal_vvpost.contem_o_juntado(repo, bundle, body.ref)):
         # O envio inteiro sem o que o VVBuilder juntou (o workspace não trouxe a principal) apagaria os itens entregues.
         db.q("DELETE FROM repo_bundle_partes WHERE repo_id = %s AND head = %s", repo["id"], body.head)
@@ -229,16 +238,20 @@ def devolver_bundle_job(job_id: int, part: int = 0, completo: bool = False):
 
 
 @router.get("/api/jobs/{job_id}/vvpost/previa")
-def devolver_previa_job(job_id: int, part: int = 0):
+def devolver_previa_job(job_id: int, part: int = 0, expected: str | None = None):
     """A prévia do job num bundle, em partes de base64 (o review do VVPost): o que o job fez até os últimos gates, para a
     pessoa ler o diff no painel Git antes de aprovar. O commit da prévia fica numa ref só dela, nunca numa branch."""
     row = db.one("SELECT head, base, length(data) AS n, criado_em FROM job_previas WHERE job_id = %s", job_id)
     if not row:
         raise HTTPException(404, f"O job #{job_id} ainda não tem prévia (ela chega depois dos gates).")
+    if expected is not None and row["head"] != expected:
+        raise HTTPException(409, "A conversa mudou. Revise as alterações novamente.")
     partes = max(1, -(-row["n"] // PARTE))
     if part < 0 or part >= partes:
         raise HTTPException(400, f"part vai de 0 a {partes - 1}")
-    pedaco = db.one("SELECT substring(data FROM %s FOR %s) AS d FROM job_previas WHERE job_id = %s", part * PARTE + 1, PARTE, job_id)
+    pedaco = db.one("SELECT substring(data FROM %s FOR %s) AS d FROM job_previas WHERE job_id = %s AND head = %s", part * PARTE + 1, PARTE, job_id, row["head"])
+    if not pedaco:
+        raise HTTPException(409, "A prévia mudou. Atualize a conversa.")
     return {"parts": partes, "part": part, "head": row["head"], "base": row["base"], "em": row["criado_em"],
             "data": base64.b64encode(bytes(pedaco["d"])).decode()}
 

@@ -81,7 +81,8 @@ def reviewer_for(job: dict) -> dict | None:
     ativo (relay_modo.py), o "auto" é o relay; no projeto, o roteador decide (roteador.escolher vai ao relay quando o
     agente do projeto é auto ou o próprio relay)."""
     s = esteira.regras(job["repo"])
-    choice = str(s.get("reviewer_agent") or "auto")
+    visual = ((s.get("visual") or {}).get("critique") or {}).get("agente")
+    choice = str(visual or s.get("reviewer_agent") or "auto")
     if choice == "off":
         return None
     ticket = (db.one("SELECT ticket FROM jobs WHERE id = %s", job["id"]) or {}).get("ticket") or {}
@@ -91,6 +92,8 @@ def reviewer_for(job: dict) -> dict | None:
         if r["agent"] == "off":
             return None
         return {"agent": r["agent"], "model": r.get("model") or None, "same": r["agent"] == job["agent"] and (r.get("model") or None) == ticket.get("model")}
+    if visual and visual != "auto":
+        return {"agent": visual, "same": visual == job["agent"]}
     if ticket.get("kind") == "projeto":
         # O modelo do Revisor do item (backlog) ou do projeto, com o agente do projeto. Sem eles, os candidatos do
         # Revisor do roteador (o Sonnet e, sem saldo, o v4-pro); nenhum pronto, o agente e o modelo do projeto.
