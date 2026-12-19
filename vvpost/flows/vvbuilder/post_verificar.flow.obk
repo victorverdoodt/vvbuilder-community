@@ -5,13 +5,14 @@ flow vvbuilder.post_verificar "Post Verificar" extends=vvbuilder order=256
     Roda os gates do repositório e, com revisor, o Revisor na pasta da conversa em modo edição, sem virar job; o
     resultado volta como mensagem da conversa.
   node request "Request" type=request
-    request method=POST url=/api/conversas/{job_id}/verificar body={"por":"painel","revisor":false}
+    request method=POST url=/api/conversas/{job_id}/verificar
+      body action=start environment=false minutes=60 por=painel port=8080 revisor=false security=false
       bodySchema: any json{"anyOf":[{"$ref":"schema:VerificarInput"},{"type":"null"}],"title":"Body"}
   example ok-201 "201 Successful Response" status=201 headers={"Content-Type":"application/json"}
     schema: any
   example erro-422 "422 Validation Error" status=422 headers={"Content-Type":"application/json"} body={"detail":[{"ctx":{},"loc":["string"],"msg":"string","type":"string"}]}
     schema: HTTPValidationError
-  source operation="POST /api/conversas/{job_id}/verificar" hash=b27194d36e383faa operationId=post_verificar
+  source operation="POST /api/conversas/{job_id}/verificar" hash=3f78ce7eb2b8654d operationId=post_verificar
   scenario conversa_inexistente "Conversa que não existe: 404"
     overrides
       pathParams job_id="999999"
