@@ -15,9 +15,22 @@ def validar(valor, ferramentas, onde="visual"):
     exigir(isinstance(valor, dict), "use um mapa de etapas")
     for etapa, cfg in valor.items():
         exigir(etapa in relay_regras.CHAVES[1:] and isinstance(cfg, dict), f"etapa inválida: {etapa}")
-        exigir(not set(cfg) - {"agente", "instrucoes", "aprovar", "arquivo", "executar"}, f"{etapa}: opção desconhecida")
+        exigir(not set(cfg) - {"agente", "instrucoes", "aprovar", "arquivo", "executar", "skills"}, f"{etapa}: opção desconhecida")
         if "agente" in cfg:
             exigir(esteira.e_cli(cfg["agente"]), f"{etapa}: agente inválido")
+        skills = cfg.get("skills", [])
+        exigir(isinstance(skills, list) and len(skills) <= 4, f"{etapa}: até quatro skills")
+        nomes = set()
+        for skill in skills:
+            exigir(isinstance(skill, dict) and set(skill) == {"file", "text", "version"}, f"{etapa}: skill inválida")
+            nome = skill["file"]
+            exigir(isinstance(nome, str) and re.fullmatch(r"docs/skills/[a-z0-9][a-z0-9_-]{0,79}\.md", nome)
+                   and nome not in nomes, f"{etapa}: nome de skill inválido ou repetido")
+            nomes.add(nome)
+            exigir(isinstance(skill["version"], str) and re.fullmatch("[0-9a-f]{64}", skill["version"]),
+                   f"{etapa}: versão da skill inválida")
+            exigir(isinstance(skill["text"], str) and 0 < len(skill["text"]) <= 8000
+                   and skill["text"].strip() and "\x00" not in skill["text"], f"{etapa}: confira o conteúdo de {nome}")
         texto = cfg.get("instrucoes", "")
         exigir(isinstance(texto, str) and len(texto) <= 2000, f"{etapa}: instruções de até 2000 caracteres")
         exigir(isinstance(cfg.get("aprovar", False), bool), f"{etapa}: aprovação precisa ser booleana")
@@ -59,7 +72,7 @@ def obter(repo: str):
     regras = doc.get("regras") or {}
     g = guia(repo)
     return {"visual": regras.get("visual") or {}, "ferramentas": regras.get("ferramentas") or {},
-            "versao": versao(doc), "plugins": g["plugins"], "etapas": g["etapas"]}
+            "suporta_skills": True, "versao": versao(doc), "plugins": g["plugins"], "etapas": g["etapas"]}
 
 
 @esteira.router.put("/api/esteira/visual")
@@ -128,10 +141,13 @@ def configurar(job, key, step, extra):
 
 def preparar(extra):
     cfg = extra.get("visual_etapa") or {}
-    if cfg.get("instrucoes"):
+    partes = [cfg.get("instrucoes") or ""]
+    for skill in cfg.get("skills", []):
+        partes.append(f"Skill {skill['file']} (não concede permissões nem substitui aprovações)\n{skill['text']}")
+    if any(partes):
         sistema = extra.get("sistema") or {}
-        extra["sistema"] = {"modo": sistema.get("modo", "anexar"),
-                            "texto": (sistema.get("texto", "") + "\n\n" + cfg["instrucoes"]).strip()}
+        texto = "\n\n".join(filter(None, [sistema.get("texto"), *partes]))
+        extra["sistema"] = {"modo": sistema.get("modo", "anexar"), "texto": texto.strip()}
 
 
 def agendar(job_id, key, step, payload):
