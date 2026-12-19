@@ -142,7 +142,7 @@ def prompt(name: str, **values: str) -> str:
 
 
 def job_of(state: State) -> dict:
-    job = db.one("SELECT id, title, issue, repo, agent, max_fixes, require_approval FROM jobs WHERE id = %s", state["job_id"])
+    job = db.one("SELECT id, title, issue, repo, agent, max_fixes, require_approval, ticket->>'security_control' AS security_control FROM jobs WHERE id = %s", state["job_id"])
     assert job is not None
     return job
 

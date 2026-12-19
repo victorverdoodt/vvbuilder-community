@@ -19,6 +19,7 @@ router = APIRouter()
 
 
 class JobInput(BaseModel):
+    security_control: Literal["node-lock", "python-pins", "env-ignore", "explicit-nonroot", "osv", "gitleaks", "trivy"] | None = None
     title: str = Field(min_length=3, max_length=200)
     issue: str = Field(min_length=3, max_length=20000)
     repo: str
@@ -94,7 +95,8 @@ def create_job(body: JobInput):
     max_fixes = s["max_fixes"] if body.max_fixes is None else body.max_fixes
     approval = s["require_approval"] if body.require_approval is None else body.require_approval
     origem = central.origem_de(body.quem())
-    ticket = {**({"investigacao": True} if body.investigacao else {}), **({"area": area} if area else {}),
+    ticket = {**({"security_control": body.security_control} if body.security_control else {}),
+              **({"investigacao": True} if body.investigacao else {}), **({"area": area} if area else {}),
               **({"modo": modo} if modo != "codigo" else {}),
               **({"origem": o} if (o := origem_repo.limpar(body.origem)) else {})}
     job = db.one("INSERT INTO jobs (title, issue, repo, agent, max_fixes, require_approval, ticket, origem) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
@@ -202,6 +204,17 @@ def metricas_intervencoes(days: int = 30):
 def metricas_resumo(days: int = 7):
     """Os quatro números do alto de Uso e custo, na janela e na anterior do mesmo tamanho (metrics.resumo)."""
     return metrics.resumo(max(1, min(days, 365)))
+
+
+@router.get("/api/jobs/{job_id}/security-history")
+def security_history(job_id: int, after: int = 0):
+    job = db.one("SELECT id, title, repo, agent FROM jobs WHERE id = %s", job_id)
+    if not job:
+        raise HTTPException(404)
+    rows = db.q("SELECT id, at, step, kind FROM job_events WHERE job_id = %s AND id > %s ORDER BY id LIMIT 101",
+                job_id, max(after, 0))
+    tasks = db.q("SELECT id, step, status, worker, claimed_at, finished_at FROM tasks WHERE job_id = %s ORDER BY id", job_id)
+    return {"job": job, "events": rows[:100], "more": len(rows) > 100, "tasks": tasks}
 
 
 @router.get("/api/jobs/{job_id}")

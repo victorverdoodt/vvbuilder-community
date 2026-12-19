@@ -105,6 +105,10 @@ def step_deliver(task: dict, log: steps.Log, upload: Callable[[str, str, str], N
     steps.git(["push", "-q", "origin", f"HEAD:refs/heads/{steps.branch(job)}"], repo, cfg)
     log(f"[deliver] {steps.branch(job)} @ {sha[:10]} enviado para {cfg.get('full_name') or cfg['name']}")
     out: dict = {"branch": steps.branch(job), "commit": sha}
+    if control := task.get("security_control"):
+        from .security_review import recheck
+        out["security"] = recheck(repo, sha, control)
+        log(f"[security] {control} @ {sha[:10]} · {out['security']['status']}")
     # As capturas da rodada que passou vão para a branch de evidências; falhar aqui não desfaz a entrega.
     try:
         published = screenshots.publish(repo, job["id"], steps.git, cfg, steps.GIT_ENV, log)

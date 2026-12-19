@@ -33,7 +33,13 @@ def deliver(state: graph.State) -> graph.State:
         db.merge_result(job["id"], {"nothing": motivo})
         db.event(job["id"], "info", f"Não entreguei: {motivo}", "deliver")
         return {"delivery": {"sem_entrega": motivo}}
-    r = graph.dispatch(job, "deliver", "deliver", {"approvedBy": state["approval"].get("by")})
+    extra = {"approvedBy": state["approval"].get("by")}
+    if control := job.get("security_control"):
+        extra["security_control"] = control
+    r = graph.dispatch(job, "deliver", "deliver", extra)
+    if control:
+        proof = r.get("security") or {}
+        db.event(job["id"], "info", f"Revalidação {control} · {proof.get('status', 'unavailable')} · {r.get('commit', '')}", "deliver")
     if repo and repo["kind"] == "github" and repo["connection_id"]:
         pr = github.open_pull_request(repo["connection_id"], repo["full_name"], r["branch"], repo["default_branch"], job["title"], graph.pr_body(job, state, r, repo["full_name"]))
         r["pr_url"] = pr.get("html_url")
