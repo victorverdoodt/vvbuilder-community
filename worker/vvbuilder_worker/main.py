@@ -252,7 +252,12 @@ def execute(task: dict) -> None:
                              else task["job"]["agent"], conta_passo, task["job"]["id"]) if step in preparo.PASSOS_AGENTE else contextlib.nullcontext()
         if (task.get("visual_etapa") or {}).get("executar") and not sandbox.isolated(step):
             raise RuntimeError("Operações obrigatórias de plugins exigem o sandbox do worker.")
-        if sandbox.isolated(step):
+        if step == "gates" and task.get("conversa") and task.get("preview"):
+            from .preview import operate
+            ok, text = operate(task, steps.workdir_path(task), log)
+            result = {"ok": ok, "preview": text}
+            chaves = {}
+        elif sandbox.isolated(step):
             inner = steps.prepare_for_sandbox(task)
             # O índice do código do commit do job (codigo.py), numa thread: o passo não espera por ele.
             if step in preparo.PASSOS_AGENTE and (task.get("mecanismos") or {}).get("codigo"):
@@ -312,6 +317,9 @@ def execute(task: dict) -> None:
         if step == "gates" and chaves:
             cache_gates.gravar(chaves, result, int(task["job"]["id"]))
         result = extensoes.no_depois_do_passo(task, inner, result, log)
+        if step == "gates" and not task.get("preview") and task.get("required_checks") and result.get("ok"):
+            from .verification import verify_workspace
+            verify_workspace(task, result, log)
         avisos += anexos_do_canal(task, log, antes=False)
         if avisos and isinstance(result, dict):
             result = {**result, "avisos": [*(result.get("avisos") or []), *avisos]}
@@ -668,6 +676,8 @@ def main() -> int:
              "comporta_mb": carga.comporta_mb(), "arch": os.environ["VVBUILDER_ARCH"], "tls": conexao.tls_local()}
     ready = [c["id"] for c in state["capabilities"] if c["installed"] and c["configured"]]
     service_log(f"{NAME} no ar: repositórios locais {repos}; agentes prontos {ready}; tenant {'ligado' if state['tenant'] else 'desligado'}")
+    from .preview import clean_loop
+    threading.Thread(target=clean_loop, daemon=True).start()
     threading.Thread(target=heartbeat_loop, args=(state,), daemon=True).start()
     # O portão das chaves e da saída (gateway.py) e os sandboxes dos jobs (sandbox.py).
     # A busca do MCP codigo (codigo_mcp.py) passa pelo portão até o índice do orquestrador (orchestrator/app/codigo.py).

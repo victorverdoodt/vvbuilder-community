@@ -48,6 +48,15 @@ class Verificar(base.Conversa):
         with self.despacho({"resposta": "Troquei o 500 por 400.", "session": "s1", "diff_stat": " src/app.js | 2 +-"}):
             return cp.criar(cp.ConversaInput(repo="demo", agente="claude", mensagem="Troque o 500 por 400."))["id"]
 
+    def test_preview(self):
+        job = self.conversa_com_mudanca()
+        with self.despacho({"ok": True, "preview": "app healthy"}):
+            cv.pedir(job, cv.VerificarInput(action="start", port=3000))
+        self.assertEqual(self.pedidos[-1]["preview"], {"action": "start", "port": 3000, "minutes": 60})
+        c = cp.get_conversa(job)
+        self.assertEqual(c["status"], "conversa")
+        self.assertEqual(c["mensagens"][-1]["texto"], "app healthy")
+
     def test_so_gates_na_pasta_da_conversa(self):
         job_id = self.conversa_com_mudanca()
         with self.despacho(GATES_FALHOS):

@@ -198,6 +198,10 @@ def after_gates(state: graph.State) -> str:
     job = graph.job_of(state)
     if state["gates"].get("ok"):
         return "evidence"
+    security = (state["gates"].get("gates") or {}).get("security") or {}
+    if any(p.get("status") == "unavailable" for p in security.get("evidence", [])):
+        db.event(job["id"], "error", "Controle indisponível. Confira o kit vv-security e os arquivos aplicáveis antes de retomar.")
+        return "gates_failed"
     from . import grafo_dividir
     if state.get("fixes", 0) < job["max_fixes"]:
         destino = grafo_dividir.desviar(state, "fix")
@@ -298,7 +302,10 @@ def fix(state: graph.State) -> graph.State:
     # O protocolo em sombra (protocolo.py): a falha dos gates como o pacote tipado gates → Fixer, que o registro mede ao
     # lado do texto de hoje. O worker não lê o pacote; o prompt continua com as falhas em texto.
     pacote = protocolo.pacote_falhas(state["gates"], ja_tentado=state.get("assinaturas_fix") or []) if not human and not by_critique else None
-    r = graph.dispatch(job, f"fix-{n}", "fix", {"iteration": n, "failures": failures, "resume": state.get("session") or None,
+    security = (state["gates"].get("gates") or {}).get("security") or {}
+    specialized = not human and not by_critique and security.get("ok") is False
+    r = graph.dispatch(job, f"fix-{n}", "fix", {**({"security_fix": True} if specialized else {}),
+                                          "iteration": n, "failures": failures, "resume": state.get("session") or None,
                                           **({"pacote_falhas": pacote} if pacote else {}),
                                           **({"passagem": p} if (p := graph.passagem_text(state)) else {}),
                                           **({"passagem_literal": t} if (t := literal(job)) else {}),
