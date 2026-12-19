@@ -1,6 +1,6 @@
 openbackend 1 JobInput
 
-schema required=["title","issue","repo"] title=JobInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"1d3b8124f80365b3"}
+schema required=["title","issue","repo"] title=JobInput type=object x-vvpost={"source":"openapi/vvbuilder.json","hash":"68b7023b7074252c"}
   properties
     agent anyOf=[{"type":"string"},{"type":"null"}] title=Agent
     investigacao default=false title=Investigacao type=boolean
@@ -10,4 +10,5 @@ schema required=["title","issue","repo"] title=JobInput type=object x-vvpost={"s
     origem anyOf=[{"maxLength":120,"type":"string"},{"additionalProperties":true,"type":"object"},{"type":"null"}] title=Origem
     repo title=Repo type=string
     require_approval anyOf=[{"type":"boolean"},{"type":"null"}] title="Require Approval"
+    security_control anyOf=[{"enum":["node-lock","python-pins","env-ignore","explicit-nonroot","osv","gitleaks","trivy"],"type":"string"},{"type":"null"}] title="Security Control"
     title maxLength=200 minLength=3 title=Title type=string
