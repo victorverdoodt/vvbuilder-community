@@ -1,4 +1,4 @@
-"""Project previews and disposable Compose tests, controlled by the outer worker."""
+"""Prévias do projeto e testes descartáveis de Compose, controlados pelo worker de fora do sandbox."""
 import hashlib
 import json
 import os
@@ -111,7 +111,7 @@ def expire():
                     if network in resources(name)[1]:
                         destroy(name)
         except ERRORS + (KeyError, TypeError, AttributeError):
-            continue  # a network may have disappeared with the previous project
+            continue  # a rede pode ter sumido junto com o projeto anterior
 
 
 def clean_loop():
@@ -139,7 +139,7 @@ def sanitize(text):
     for line in text.splitlines()[-30:]:
         clean = "".join(c for c in line if c.isprintable())[:300]
         if re.search(r"(?i)pass(word)?|secret|token|authorization|cookie|api.?key|bearer|://[^/ ]+@|[a-z0-9_+/=-]{32,}", clean):
-            clean = "[redacted]"
+            clean = "[ocultado]"
         lines.append(clean)
     return "\n".join(lines)
 
@@ -164,7 +164,7 @@ def logs(ids, follow, log):
         time.sleep(1)
 
 
-# Only this fixed proxy is dual-homed. The project services stay on the internal network.
+# Só este proxy fixo fica nas duas redes. Os serviços do projeto ficam na rede interna.
 PROXY = """
 import asyncio, sys
 async def relay(reader, writer):
@@ -270,7 +270,7 @@ def operate(task, repo, log):
                 if policy:
                     for control in policy["controls"]:
                         proof = security_review.recheck(repo, revision, control, policy.get("threshold", "all"))
-                        check(proof["status"] == "passed", control + " " + proof["status"])
+                        check(proof["status"] == "passed", control + " " + security_review.rotulo(proof["status"]))
                 port, ttl = task["preview"]["port"], task["preview"]["minutes"]
                 check(1 <= port <= 65535 and 5 <= ttl <= 1440)
                 return True, launch(name, repo, revision, port, ttl * 60, log)
