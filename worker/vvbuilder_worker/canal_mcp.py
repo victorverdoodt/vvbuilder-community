@@ -33,7 +33,11 @@ TIPOS = ("texto", "pergunta", "achado", "passagem", "evidencia", "nota")
 
 FERRAMENTAS = [
     {"name": "engine_request",
-     "description": "Pede à Central uma operação no editor local. Use o commit que está no VVPost e uma cena relativa ao projeto. Exige aprovação local. Leia a resposta pelo canal, sem reenviar.",
+     "description": ("Pede à Central uma operação no editor local (Godot, Unity ou Unreal). Use o commit que está no VVPost e "
+                     "uma cena relativa ao projeto. inspect abre a cena no editor e conta objetos; test roda a suíte do "
+                     "projeto; build gera o player só com a cena; capture devolve o SHA-256 de uma imagem; apply regrava a "
+                     "cena e devolve a branch vvpost/editor/<id> com a mudança, sem tocar no checkout. Exige aprovação "
+                     "local. Leia a resposta pelo canal, sem reenviar."),
      "inputSchema": {"type": "object", "additionalProperties": False,
                      "properties": {"revision": {"type": "string"}, "scene": {"type": "string"},
                                     "operation": {"type": "string", "enum": ["inspect", "test", "build", "capture", "apply"]}},
