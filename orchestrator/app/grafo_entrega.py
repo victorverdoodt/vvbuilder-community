@@ -10,6 +10,9 @@ import time
 
 from . import db, extensoes, github, gitlab_repo, graph, replicas, tickets, trem
 
+# Status da revalidação de segurança que o worker devolve, para o evento que a pessoa lê.
+ROTULOS = {"passed": "passou", "failed": "falhou", "unavailable": "indisponível"}
+
 
 def job_branch(job: dict) -> str:
     repo = db.one("SELECT default_branch FROM repos WHERE name = %s", job["repo"])
@@ -39,7 +42,7 @@ def deliver(state: graph.State) -> graph.State:
     r = graph.dispatch(job, "deliver", "deliver", extra)
     if control:
         proof = r.get("security") or {}
-        db.event(job["id"], "info", f"Revalidação {control} · {proof.get('status', 'unavailable')} · {r.get('commit', '')}", "deliver")
+        db.event(job["id"], "info", f"Revalidação {control} · {ROTULOS.get(proof.get('status'), proof.get('status') or 'indisponível')} · {r.get('commit', '')}", "deliver")
     if repo and repo["kind"] == "github" and repo["connection_id"]:
         pr = github.open_pull_request(repo["connection_id"], repo["full_name"], r["branch"], repo["default_branch"], job["title"], graph.pr_body(job, state, r, repo["full_name"]))
         r["pr_url"] = pr.get("html_url")

@@ -36,7 +36,7 @@ class Verification(unittest.TestCase):
 
     def test_cleanup(self):
         with patch.object(v, "docker", side_effect=[None, OSError(), None, None]) as docker:
-            self.assertEqual(v.healthcheck(self.repo, v.snapshot(self.repo)), "start unavailable")
+            self.assertEqual(v.healthcheck(self.repo, v.snapshot(self.repo)), "início indisponível")
             self.assertEqual([x.args[0] for x in docker.call_args_list], ["build", "run", "rm", "image"])
 
     @unittest.skipUnless(os.getenv("VV_TEST_CONTAINER"), "needs Docker")

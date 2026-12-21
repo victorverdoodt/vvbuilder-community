@@ -1,4 +1,4 @@
-"""Recheck an immutable Git tree with the installed security kit, never workspace scripts."""
+"""Revalida uma árvore Git imutável com o kit de segurança instalado, nunca com scripts do workspace."""
 import json
 import re
 import subprocess
@@ -8,6 +8,12 @@ from pathlib import Path
 
 KIT = Path("/opt/vv-security")
 BASE = {"node-lock", "python-pins", "explicit-nonroot", "env-ignore"}
+# O status da prova é valor de protocolo (o orquestrador compara "unavailable"); o texto para pessoas sai daqui.
+ROTULOS = {"passed": "passou", "failed": "falhou", "unavailable": "indisponível"}
+
+
+def rotulo(status):
+    return ROTULOS.get(status, status)
 
 
 def materialize(repo, sha, root):
@@ -26,17 +32,17 @@ def materialize(repo, sha, root):
             continue
         path = Path(name.decode("utf8"))
         if path.is_absolute() or ".." in path.parts or ".git" in path.parts:
-            raise ValueError("path")
+            raise ValueError("caminho fora do repositório")
         total += int(size)
         if total > 150 * 1024**2 or len(files) >= 15000:
-            raise ValueError("limit")
+            raise ValueError("repositório passa do limite de arquivos ou de tamanho")
         files.append((root / path, oid, int(size), mode))
     data = git("cat-file", "--batch", input=b"".join(oid + b"\n" for _, oid, _, _ in files))
     pos = 0
     for path, oid, size, mode in files:
         end = data.index(b"\n", pos)
         if data[pos:end].split() != [oid, b"blob", str(size).encode()]:
-            raise ValueError("blob")
+            raise ValueError("blob diferente do esperado")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data[end + 1:end + 1 + size])
         if mode == b"100755":

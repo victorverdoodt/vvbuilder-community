@@ -30,7 +30,7 @@ class Preview(unittest.TestCase):
             drop.assert_called_once_with(name)
 
     def test_privacy(self):
-        self.assertEqual(p.sanitize("ok\nAuthorization: Bearer abc"), "ok\n[redacted]")
+        self.assertEqual(p.sanitize("ok\nAuthorization: Bearer abc"), "ok\n[ocultado]")
         self.assertNotEqual(p.project({"repo": {"name": "a"}}), p.project({"repo": {"name": "b"}}))
 
     @unittest.skipUnless(os.getenv("VV_TEST_CONTAINER"), "needs Docker")
