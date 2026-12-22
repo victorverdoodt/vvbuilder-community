@@ -37,7 +37,7 @@ class Preview(unittest.TestCase):
     def test_stack(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            (root / "Dockerfile").write_text("FROM python:3.12-slim\nUSER 65532\nHEALTHCHECK CMD python -c \"import socket,urllib.request as r;socket.create_connection(('cache',6379),1);socket.create_connection(('db',5432),1);r.urlopen('http://side:9000');r.urlopen('http://127.0.0.1:8080')\"\nCMD echo online; echo preview >/tmp/index.html; python -m http.server 8080 -d /tmp\n")
+            (root / "Dockerfile").write_text("FROM python:3.12-slim\nRUN uname -r > /kernel-do-build\nUSER 65532\nHEALTHCHECK CMD python -c \"import socket,urllib.request as r;socket.create_connection(('cache',6379),1);socket.create_connection(('db',5432),1);r.urlopen('http://side:9000');r.urlopen('http://127.0.0.1:8080')\"\nCMD echo online; echo preview >/tmp/index.html; python -m http.server 8080 -d /tmp\n")
             (root / "compose.yaml").write_text("""services:
   app:
     build: .
@@ -66,6 +66,13 @@ class Preview(unittest.TestCase):
                 url = re.search("http://127[.0-9]+:[0-9]+", op("start")).group()
                 print(url)
                 self.assertIn("healthy", op("status"))
+                ids = p.resources(p.project(task))[0]
+                if p.previa_isolada.isolado():
+                    # Todo contêiner da prévia no gVisor, e os RUN do build também (o kernel do gVisor, não o do host).
+                    for ident in ids:
+                        self.assertEqual(p.docker("inspect", "-f", "{{.HostConfig.Runtime}}", ident), p.previa_isolada.RUNTIME)
+                    app = next(i for i in ids if p.docker("inspect", "-f", '{{index .Config.Labels "vvbuilder.preview.service"}}', i) == "app")
+                    self.assertNotEqual(p.docker("exec", app, "cat", "/kernel-do-build"), os.uname().release)
                 self.assertIn("online", op("logs"))
                 with urllib.request.urlopen(url, timeout=6) as res:
                     self.assertEqual(res.read().strip(), b"preview")

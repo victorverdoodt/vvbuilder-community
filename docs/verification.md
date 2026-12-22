@@ -1,8 +1,10 @@
 # Verificações de desenvolvimento
 
 Atualize juntos o VVPost, o plugin VVBuilder, o orquestrador e os workers. O plugin usa 42 comandos.
-Instale o kit de worker do plugin Security para usar os controles. Use um host de build dedicado
-para código de terceiros. O worker tem acesso ao daemon Docker e deve ser tratado como privilegiado.
+Instale o kit de worker do plugin Security para usar os controles. O worker tem acesso ao daemon
+Docker e deve ser tratado como privilegiado; o código do projeto não: o build e os contêineres da
+prévia e do teste do Dockerfile rodam no gVisor. Instale o runsc no Docker da máquina do worker
+(`runsc install` e reinicie o Docker). Sem ele, a prévia e o teste falham com o aviso.
 
 ## Conversa
 
@@ -30,8 +32,10 @@ e retome. A entrega repete os controles sobre o commit que será enviado.
 
 Use Dockerfile na raiz com HEALTHCHECK CMD. O contexto vem do Git, sem links nem submódulos.
 Arquivos .env e alguns nomes comuns de credenciais são excluídos. Nunca versione segredos.
-O build pode buscar imagens base. RUN fica sem rede, portanto prepare dependências na imagem
-ou no projeto. O teste roda com UID 65532, sem portas publicadas, sem acesso ao socket,
+O worker baixa as imagens base do FROM e do COPY --from= no Docker da máquina e as entrega ao
+build, que roda num BuildKit descartável no gVisor, sem rede e sem acesso ao host. Escreva
+FROM imagem [AS nome], sem opções nem variáveis. RUN fica sem rede, portanto prepare dependências
+na imagem ou no projeto. O teste roda no gVisor com UID 65532, sem portas publicadas, sem acesso ao socket,
 com 512 MiB, uma CPU e 128 processos. O worker observa a saúde por cerca de 30 segundos
 e tenta remover contêiner e imagem ao terminar. Os limites de execução não limitam o build.
 Se houver compose.yaml, compose.yml, docker-compose.yml ou docker-compose.yaml, o worker valida
@@ -55,7 +59,8 @@ O worker interpreta um subconjunto de Compose. Um serviço usa build: . e HEALTH
 Até cinco auxiliares podem usar redis:7-alpine, postgres:16-alpine, python:3.12-slim ou alpine:3.
 São aceitos depends_on em lista, command em lista, environment em mapa sem segredos e expose com uma porta.
 A dependência ordena a inicialização. A aplicação deve repetir conexões enquanto o banco inicia.
-Não há montagem do host, interpolação de variáveis ou portas externas. PostgreSQL usa trust na rede
+Não há montagem do host, interpolação de variáveis ou portas externas. Os nomes dos serviços
+resolvem por /etc/hosts (cada serviço tem endereço fixo na rede privada), não pelo DNS do Docker. PostgreSQL usa trust na rede
 privada do teste. Use apenas dados descartáveis. O proxy local usa python:3.12-slim.
 
 Exemplo para uma API que utiliza Redis em cache:6379
@@ -77,3 +82,7 @@ ou posterior. Em Configuração → Instalação, marque Rede durante o build, s
 Recrie o worker quando não houver trabalho em andamento. Desmarque e repita para revogar.
 Em instalações manuais, a imagem personalizada pode incluir /etc/vvbuilder/allow-build-network. Isto permite acesso de rede durante o build de todos
 os projetos desse worker. Reserve essa opção a projetos confiáveis em um host dedicado.
+
+Num Docker sem gVisor (Docker Desktop), quem roda só o próprio código pode incluir
+/etc/vvbuilder/preview-on-host na imagem do worker: o build volta ao Docker da máquina e os
+contêineres ao runtime padrão, sem o isolamento. Não use essa opção com código de terceiros.

@@ -172,6 +172,20 @@ portão): `npm ci` do backoffice da Une Vie em 13,7 s com o cache vazio e 12,3 s
 orquestrador em 11,4 s e 6,2 s; o Postgres em 0,59 s (initdb e subida) e 0,16 s reaproveitado. O ganho cresce quando o
 download passa pelo portão, quando há navegadores a baixar e em disco lento (Docker no WSL).
 
+### Prévia por Compose e teste do Dockerfile
+
+A prévia do projeto (`preview.py`) e o teste do Dockerfile (`verification.healthcheck`) constroem e sobem o código do
+cliente fora do sandbox do job, porque precisam de imagem e de rede própria. Nada disso roda no kernel da máquina
+(`previa_isolada.py`):
+
+| Parte | Como fica |
+|---|---|
+| Build | Um BuildKit descartável por build (`vvb-build-*`, imagem fixada pelo digest), com `--runtime=runsc` (ou o `VVBUILDER_SANDBOX_RUNTIME`, quando não é o runc), sem rede, sem montagem do host, 2 GB, 2 CPUs e 1024 processos; as capabilities e o seccomp desligado (o runc lá dentro precisa do keyctl) valem só no kernel do gVisor, cujo filtro contra o kernel da máquina continua. Os `RUN` rodam lá dentro, sem rede (com `/etc/vvbuilder/allow-build-network`, o BuildKit fica na rede padrão). Removido ao fim; a faxina de cada minuto colhe o que sobrou de um worker que caiu |
+| Imagens base | O Docker da máquina baixa as do `FROM` e do `COPY --from=` (só `FROM imagem [AS nome]`, sem opções nem variáveis) e entrega ao BuildKit pelo `docker save`, como contexto nomeado: o build não fala com o registro |
+| Imagem pronta | Volta ao Docker da máquina só como dado (`docker load`) |
+| Contêineres | A aplicação, os auxiliares e o proxy da porta local sobem com o mesmo runtime. Sem o DNS embutido do Docker (o gVisor não o alcança), cada serviço tem `--ip` fixo numa sub-rede explícita e os nomes dos outros por `--add-host`, que valem depois de parar e iniciar; o proxy entra nas duas redes antes de iniciar |
+| Sem o runtime | A prévia e o teste falham com o aviso de instalar o runsc (`runsc install`); nunca caem no runc calados. `/etc/vvbuilder/preview-on-host` na imagem do worker volta ao build no Docker da máquina, só para quem roda o próprio código num Docker sem gVisor (Docker Desktop) |
+
 ### Disco do worker
 
 O worker cuida do próprio disco (`worker/vvbuilder_worker/disco.py`), para ele não lotar com o tempo (o do PC do DW3
