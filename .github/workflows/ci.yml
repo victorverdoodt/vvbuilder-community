@@ -54,6 +54,32 @@ jobs:
       - name: Fumaça (orquestrador e worker com as variáveis do compose vazias)
         run: python scripts/fumaca.py
 
+  # A prévia por Compose e o teste do Dockerfile no gVisor de verdade (worker/vvbuilder_worker/previa_isolada.py): o build
+  # num BuildKit no runsc, sem rede, e a pilha com banco, cache e proxy da porta local, parada e iniciada de novo.
+  previa-gvisor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: gVisor no Docker
+        run: |
+          curl -fsSL https://gvisor.dev/archive.key | sudo gpg --dearmor -o /usr/share/keyrings/gvisor-archive-keyring.gpg
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/gvisor-archive-keyring.gpg] https://storage.googleapis.com/gvisor/releases release main" | sudo tee /etc/apt/sources.list.d/gvisor.list
+          sudo apt-get update -q && sudo apt-get install -y -q runsc
+          sudo runsc install
+          sudo systemctl restart docker
+          docker info --format '{{json .Runtimes}}'
+      - name: Prévia e Dockerfile no gVisor
+        working-directory: worker
+        env:
+          VV_TEST_CONTAINER: "1"
+        run: |
+          python -m pip install -q pyyaml
+          python -m unittest -v tests.test_previa_isolada tests.test_preview tests.test_verification
+
   # O deploy no Kubernetes contra um cluster de verdade (scripts/kubernetes_e2e.py): um kind com o papel mínimo da conta
   # de serviço; a troca da imagem, o rollout pronto, o rollout vencido e o 403 fora do namespace.
   kubernetes:

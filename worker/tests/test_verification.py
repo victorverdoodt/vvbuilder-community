@@ -35,9 +35,18 @@ class Verification(unittest.TestCase):
                               self.repo, self.git("rev-parse", "HEAD"), print)
 
     def test_cleanup(self):
-        with patch.object(v, "docker", side_effect=[None, OSError(), None, None]) as docker:
+        with patch.object(v, "docker", side_effect=[OSError(), None, None]) as docker, \
+                patch.object(v.previa_isolada, "exigir"), patch.object(v.previa_isolada, "construir") as build:
             self.assertEqual(v.healthcheck(self.repo, v.snapshot(self.repo)), "início indisponível")
-            self.assertEqual([x.args[0] for x in docker.call_args_list], ["build", "run", "rm", "image"])
+            build.assert_called_once()
+            self.assertEqual([x.args[0] for x in docker.call_args_list], ["run", "rm", "image"])
+            self.assertIn("--runtime=runsc", docker.call_args_list[0].args)
+
+    def test_sem_gvisor_nao_constroi(self):
+        with patch.object(v.previa_isolada, "docker", return_value='{"runc":{}}'), \
+                patch.object(v.previa_isolada, "construir") as build, patch.object(v, "docker"):
+            self.assertIn("runsc", v.healthcheck(self.repo, v.snapshot(self.repo)))
+            build.assert_not_called()
 
     @unittest.skipUnless(os.getenv("VV_TEST_CONTAINER"), "needs Docker")
     def test_runtime(self):

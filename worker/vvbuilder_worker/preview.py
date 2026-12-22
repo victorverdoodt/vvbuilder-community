@@ -1,5 +1,6 @@
 """Prévias do projeto e testes descartáveis de Compose, controlados pelo worker de fora do sandbox."""
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -11,7 +12,7 @@ import uuid
 from pathlib import Path
 
 from .verification import docker, snapshot, context, build
-from . import security_review
+from . import previa_isolada, security_review
 
 LABEL = "vvbuilder.preview"
 OWNER = hashlib.sha256(json.dumps([os.getenv("WORKER_NAME", "worker"), os.getenv("VVBUILDER_SANDBOX_VOLUME", "")]).encode()).hexdigest()[:16]
@@ -118,6 +119,7 @@ def clean_loop():
     while True:
         try:
             expire()
+            previa_isolada.expirar()
         except ERRORS:
             pass
         time.sleep(60)
@@ -187,14 +189,31 @@ asyncio.run(run())
 """
 
 
-def publish(name, labels, app, port):
+def internal_network(name, labels):
+    """A rede interna com sub-rede fixa e um endereço fixo por serviço.
+
+    No gVisor o DNS embutido do Docker (127.0.0.11) não responde, e o endereço muda a cada parada: cada serviço ganha
+    --ip fixo e os nomes dos outros por --add-host, que valem em qualquer runtime e sobrevivem ao stop/start.
+    O Docker escolhe a sub-rede livre; a rede é recriada com ela explícita, que o --ip exige."""
+    docker("network", "create", "--internal", *labels, name)
+    subnet = docker("network", "inspect", "-f", "{{(index .IPAM.Config 0).Subnet}}", name)
+    docker("network", "rm", name)
+    docker("network", "create", "--internal", "--subnet", subnet, *labels, name)
+    net = ipaddress.ip_network(subnet)
+    check(net.version == 4 and net.num_addresses >= 32, "Sub-rede da prévia inesperada")
+    return [str(net.network_address + 10 + i) for i in range(8)]
+
+
+def publish(name, labels, app, port, address):
     docker("network", "create", *labels, name + "-http")
-    proxy = docker("run", "-d", *labels, "--label", f"{LABEL}.service=preview",
-                   "--network", name + "-http", "--cap-drop=ALL", "--security-opt=no-new-privileges",
-                   "--user=65532:65532", "--read-only", "--memory=96m", "--pids-limit=24",
+    # As duas redes antes de iniciar: o gVisor não ganha interface nova com o contêiner rodando.
+    proxy = docker("create", *labels, "--label", f"{LABEL}.service=preview",
+                   "--network", name + "-http", *previa_isolada.runtime_args(), "--cap-drop=ALL", "--security-opt=no-new-privileges",
+                   "--user=65532:65532", "--read-only", "--memory=96m", "--pids-limit=64",
                    "--cpus=0.5", "--log-driver=json-file", "--log-opt=max-size=1m", "-p", "127.0.0.1::8080",
                    "python:3.12-slim", "python", "-I", "-c", PROXY, app, str(port), timeout=120)
-    docker("network", "connect", name, proxy)
+    docker("network", "connect", "--ip", address, name, proxy)
+    docker("start", proxy, timeout=60)
     check("127.0.0.1:" in docker("port", proxy), "Docker não publicou a porta local")
 
 
@@ -205,23 +224,25 @@ def launch(name, repo, revision, port, ttl, log):
         root = Path(folder)
         context(repo, revision, root)
         services = plan(root)
+        previa_isolada.exigir()
         check(not resources(name)[1], "Ambiente já existe. Destrua antes de reconstruir.")
-        docker("network", "create", "--internal", *labels, name)
+        ips = internal_network(name, labels)
+        hosts = [f"--add-host={service}:{ips[i]}" for i, service in enumerate(services)]
         try:
             log("Build do Dockerfile")
             build(root, name, labels)
-            for service, spec in services.items():
+            for i, (service, spec) in enumerate(services.items()):
                 log("Iniciando " + service)
                 image = spec.get("image", name)
                 args = ["run", "-d", "--name", name + "-" + service, *labels, "--label", f"{LABEL}.service={service}",
-                        "--network", name, "--network-alias", service, "--cap-drop=ALL", "--security-opt=no-new-privileges",
+                        "--network", name, "--network-alias", service, "--ip", ips[i], *hosts, *previa_isolada.runtime_args(), "--cap-drop=ALL", "--security-opt=no-new-privileges",
                         "--pids-limit=128", "--memory=512m", "--cpus=1", "--log-driver=json-file",
                         "--log-opt=max-size=1m", "--log-opt=max-file=2"]
                 if "build" in spec:
                     args += ["--user=65532:65532", "--health-interval=2s", "--health-timeout=3s", "--health-retries=15"]
                     if port:
                         target = int((spec.get("expose") or [port])[0])
-                        hostname = service
+                        hostname = ips[i]
                 elif image == "postgres:16-alpine":
                     args += ["--user=70:70", "--tmpfs", "/var/lib/postgresql/data:uid=70,gid=70,mode=0700",
                              "-e", "POSTGRES_HOST_AUTH_METHOD=trust"]
@@ -239,7 +260,7 @@ def launch(name, repo, revision, port, ttl, log):
                     check(len(ids) == len(services) and all(docker("inspect", "-f", "{{.State.Running}}", i) == "true" for i in ids),
                           "Serviço auxiliar interrompido")
                     if port:
-                        publish(name, labels, hostname, target)
+                        publish(name, labels, hostname, target, ips[-1])
                     return describe(resources(name)[0])
                 if status != "true/starting":
                     break

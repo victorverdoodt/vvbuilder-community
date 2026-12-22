@@ -7,7 +7,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import security_review
+from . import previa_isolada, security_review
 
 
 def snapshot(repo):
@@ -43,8 +43,8 @@ def context(repo, revision, root):
 
 
 def build(root, name, labels=()):
-    network = "default" if Path("/etc/vvbuilder/allow-build-network").is_file() else "none"
-    docker("build", "--network=" + network, "--quiet", "--tag", name, *labels, ".", cwd=root, timeout=300)
+    # O código do cliente nunca roda no kernel do host: BuildKit descartável no gVisor (previa_isolada.py).
+    previa_isolada.construir(root, name, labels)
 
 
 def healthcheck(repo, revision):
@@ -62,10 +62,11 @@ def healthcheck(repo, revision):
                     return "passed"
                 finally:
                     destroy(stack)
+            previa_isolada.exigir()
             phase = "build"
             build(root, name)
             phase = "início"
-            docker("run", "-d", "--name", name, "--network=none", "--cap-drop=ALL",
+            docker("run", "-d", "--name", name, *previa_isolada.runtime_args(), "--network=none", "--cap-drop=ALL",
                    "--security-opt=no-new-privileges", "--pids-limit=128", "--memory=512m",
                    "--cpus=1", "--user=65532:65532", "--log-driver=none", "--health-interval=2s",
                    "--health-timeout=3s", "--health-retries=10", name)
