@@ -151,10 +151,12 @@ def construir(root, tag, labels=()):
     garantir_imagem(BUILDKIT)
     nome = "vvb-build-" + uuid.uuid4().hex[:20]
     limite = int(time.time()) + BUILD_TIMEOUT_S + 300
-    # --cap-add=ALL vale dentro do gVisor (o BuildKit cria os contêineres dos RUN); o host não vê essas capabilities.
+    # --cap-add=ALL e o seccomp desligado valem dentro do gVisor (o BuildKit cria os contêineres dos RUN, e o runc lá
+    # dentro precisa do keyctl, que o perfil padrão do Docker bloqueia desde o runsc 20261222); o host não vê essas
+    # capabilities, e o filtro do próprio gVisor contra o kernel da máquina continua.
     docker("run", "-d", "--name", nome, "--label", f"{LABEL}={nome}", "--label", f"{LABEL}.until={limite}",
            *runtime_args(), "--network=" + ("bridge" if rede else "none"), "--cap-add=ALL",
-           "--security-opt=no-new-privileges", "--memory=2g", "--cpus=2", "--pids-limit=1024",
+           "--security-opt=seccomp=unconfined", "--security-opt=no-new-privileges", "--memory=2g", "--cpus=2", "--pids-limit=1024",
            "--log-driver=none", BUILDKIT, timeout=120)
     try:
         for _ in range(60):
