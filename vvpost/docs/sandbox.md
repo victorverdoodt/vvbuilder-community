@@ -194,9 +194,10 @@ chegou a 572 GB):
 - **Pastas de job:** a de um job terminado há mais de `VVBUILDER_RETENCAO_DIAS` (2; com PR aberto que o VVBuilder não
   viu entrar, `main.RETENCAO_PR_DIAS`, 14) sai do volume. A mídia da evidência (`evidencias/midia` e as capturas)
   fica em `evidencias/job-<id>/`. Um passo novo do job refaz a pasta do checkpoint ou do clone.
-- **Docker**, no boot (a atualização) e a cada 6 h: os sandboxes parados com o rótulo do VVBuilder, as outras tags da
-  imagem do worker que nenhum contêiner usa, as imagens sem tag e o build cache acima de `VVBUILDER_BUILD_CACHE_GB`.
-  A tag com menos de `disco.IMAGEM_MIN_H` horas (24) e a mais recente além da atual ficam: a imagem recém-construída
+- **Docker**, no boot (a atualização) e a cada 6 h: os sandboxes parados com o rótulo do VVBuilder, as versões antigas das
+  imagens do VVBuilder que nenhum contêiner usa (`disco.NOSSAS`: worker, orquestrador e as montadas com os kits, também
+  com os nomes que o worker já teve), as imagens sem tag e o build cache acima de `VVBUILDER_BUILD_CACHE_GB`. Em cada
+  repositório, a tag com menos de `disco.IMAGEM_MIN_H` horas (24) e a mais recente fora de uso ficam: a recém-construída
   para a troca ainda não tem contêiner. O log da faxina lista o que saiu e o que ficou por ser recente.
   Nenhum volume sai (ROM, BIOS, Ghidra e os dados ficam).
 - **Folga:** com menos de `VVBUILDER_DISCO_FOLGA_GB` livres, as faixas não pegam passo novo, os que rodam terminam e a

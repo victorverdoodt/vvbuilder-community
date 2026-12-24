@@ -8,8 +8,9 @@ e cada atualização deixava a imagem anterior e o build cache.
   há mais que a retenção do orquestrador (limpar_pastas). A mídia da evidência (evidencias/midia e capturas) passa para
   evidencias/job-<id>/ antes; o resto sai. Um passo novo do job refaz a pasta (checkpoint ou clone).
 - Docker (no boot, que é a atualização, e a cada FAXINA_S): sandboxes parados (só os com o rótulo do VVBuilder), as
-  outras tags da imagem do worker que nenhum contêiner usa, as imagens sem tag e o build cache acima de
-  VVBUILDER_BUILD_CACHE_GB. Volume nenhum sai daqui (ROM, BIOS, Ghidra e os dados ficam).
+  versões antigas das imagens do VVBuilder que nenhum contêiner usa (NOSSAS: worker, orquestrador e as montadas com os
+  kits, com o nome de hoje ou um anterior), as imagens sem tag e o build cache acima de VVBUILDER_BUILD_CACHE_GB. Volume
+  nenhum sai daqui (ROM, BIOS, Ghidra e os dados ficam).
 - Folga: com menos de VVBUILDER_DISCO_FOLGA_GB livres, o worker não pega passo novo (os que rodam terminam) e o painel
   mostra o aviso. Sem a variável, 30 GB ou 15% do disco, o que for menor.
 """
@@ -33,6 +34,9 @@ FAXINA_S = 6 * 3600
 # A tag nova da imagem do worker ainda não tem contêiner logo depois do build: a faxina não apaga tag com menos de
 # IMAGEM_MIN_H horas nem a mais recente além da atual (a troca de máquina ia achar "imagem não existe").
 IMAGEM_MIN_H = 24.0
+# Os repositórios de imagem do VVBuilder, inclusive os nomes que o worker já teve: a faxina só pelo nome da imagem atual
+# deixava para trás tudo o que veio antes de uma troca de nome, e o orquestrador nunca entrava.
+NOSSAS = re.compile(r"^(?:ghcr\.io/victorverdoodt/)?vvbuilder-(?:worker|orchestrator)$|^vvpost-kits/vvbuilder[a-z0-9._-]*$")
 MEDIR_S = 900
 MIDIA = ("repo/evidencias/midia", "capturas")
 JOB = re.compile(r"^job-(\d+)$")
@@ -171,32 +175,50 @@ def _criada(texto: str) -> float | None:
         return None
 
 
+def _em_uso(docker: Callable[..., subprocess.CompletedProcess]) -> set[str]:
+    """Os ids das imagens que algum contêiner usa, rodando ou parado."""
+    ids = _rodar(docker, "ps", "-aq", "--no-trunc").stdout.split()
+    return set(_rodar(docker, "inspect", "--format", "{{.Image}}", *ids).stdout.split()) if ids else set()
+
+
+def _imagens_velhas(docker: Callable[..., subprocess.CompletedProcess], imagem: str, mantidas: list[str]) -> list[str]:
+    """As tags do VVBuilder que podem sair. Em cada repositório ficam a que está em uso, a mais recente além dela e as com
+    menos de IMAGEM_MIN_H horas (vão para mantidas). Repositório de outro projeto não entra."""
+    atual = _rodar(docker, "image", "inspect", "--format", "{{.Id}}", imagem).stdout.strip()
+    if not atual:
+        return []
+    repo = imagem.rsplit(":", 1)[0] if ":" in imagem.rsplit("/", 1)[-1] else imagem
+    usadas = _em_uso(docker) | {atual}
+    lista = _rodar(docker, "images", "--no-trunc", "--format", "{{.Repository}}:{{.Tag}}\t{{.ID}}\t{{.CreatedAt}}").stdout
+    por_repo: dict[str, list[tuple[str, float | None]]] = {}
+    for linha in lista.split("\n"):
+        partes = linha.strip().split("\t")
+        if len(partes) < 2 or partes[0].endswith(":<none>") or partes[1].strip() in usadas:
+            continue
+        nome = partes[0].rsplit(":", 1)[0]
+        # O "-agente" é a imagem do agente que acompanha a atual (agente_remoto.py).
+        if (nome != repo and not NOSSAS.match(nome)) or partes[0] == f"{imagem}-agente":
+            continue
+        por_repo.setdefault(nome, []).append((partes[0], _criada(partes[2] if len(partes) > 2 else "")))
+    agora, velhas = time.time(), []
+    for tags in por_repo.values():
+        # A mais recente fica (a de um build que ainda vai subir); sem data, conta como nova e fica.
+        recente = max(tags, key=lambda t: t[1] if t[1] is not None else float("inf"))[0]
+        for ref, criada in tags:
+            nova = ref == recente or criada is None or agora - criada < IMAGEM_MIN_H * 3600
+            (mantidas if nova else velhas).append(ref)
+    return velhas
+
+
 def faxina_docker(docker: Callable[..., subprocess.CompletedProcess], imagem: str, rotulo: str) -> list[str]:
-    """Contêineres parados do sandbox, as outras tags da imagem do worker sem contêiner, imagens sem tag e o build cache
-    acima do limite. Nunca volume. Devolve o que fez, para o log."""
+    """Contêineres parados do sandbox, as versões antigas das imagens do VVBuilder sem contêiner, imagens sem tag e o
+    build cache acima do limite. Nunca volume. Devolve o que fez, para o log."""
     feito = []
     r = _rodar(docker, "container", "prune", "-f", "--filter", f"label={rotulo}")
     if r.returncode == 0 and "Total reclaimed space" in r.stdout:
         feito.append("sandboxes parados: " + r.stdout.strip().splitlines()[-1].split(":", 1)[-1].strip())
-    repo = imagem.rsplit(":", 1)[0] if ":" in imagem.rsplit("/", 1)[-1] else imagem
-    atual = _rodar(docker, "image", "inspect", "--format", "{{.Id}}", imagem).stdout.strip()
-    lista = _rodar(docker, "images", "--no-trunc", "--format", "{{.Repository}}:{{.Tag}}\t{{.ID}}\t{{.CreatedAt}}", repo).stdout.split("\n")
-    agora = time.time()
-    tags = []
-    for linha in lista:
-        partes = linha.strip().split("\t")
-        if len(partes) < 2 or partes[0].endswith(":<none>") or not atual or partes[1].strip() == atual:
-            continue
-        if partes[0] == f"{imagem}-agente":  # a imagem do agente que acompanha a atual (agente_remoto.py)
-            continue
-        tags.append((partes[0], _criada(partes[2] if len(partes) > 2 else "")))
-    # A mais recente fica (a de um build que ainda vai subir); sem data, conta como nova e fica.
-    recente = max(tags, key=lambda t: t[1] if t[1] is not None else float("inf"))[0] if tags else None
     mantidas = []
-    for ref, criada in tags:
-        if ref == recente or criada is None or agora - criada < IMAGEM_MIN_H * 3600:
-            mantidas.append(ref)
-            continue
+    for ref in _imagens_velhas(docker, imagem, mantidas):
         # Sem -f: a imagem que algum contêiner usa (mesmo parado) fica.
         if _rodar(docker, "rmi", ref).returncode == 0:
             feito.append(f"imagem {ref}")
