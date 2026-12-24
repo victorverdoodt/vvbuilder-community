@@ -129,6 +129,31 @@ class FaxinaDocker(unittest.TestCase):
         self.assertEqual(apagadas, {"reg/vvbuilder-worker:pc-velha", "reg/vvbuilder-worker:pc-velha2"})
         self.assertTrue(any(f.startswith("mantidas (recentes):") and "pc-b9f1229" in f for f in feito))
 
+    def test_nome_antigo_e_orquestrador_entram_e_outro_projeto_nao(self):
+        """O PC do dono: o worker passou de vvbuilder-worker:pc-* para ghcr.io e depois vvpost-kits, e o que ficou com o nome
+        antigo (e todo orquestrador) nunca saía."""
+        ghcr, data = "ghcr.io/victorverdoodt/vvbuilder", "00:00:00 +0000 UTC"
+        fake, chamadas = self.docker({
+            ("image", "inspect"): (0, "sha256:kit2\n"),
+            ("ps", "-aq"): (0, "c1\nc2\n"),
+            ("inspect", "--format", "{{.Image}}"): (0, "sha256:kit2\nsha256:orq3\n"),
+            ("images",): (0, f"vvpost-kits/vvbuilder-local:b\tsha256:kit2\t2026-01-09 {data}\n"
+                             f"vvpost-kits/vvbuilder-local:a\tsha256:kit1\t2026-01-08 {data}\n"
+                             f"vvbuilder-worker:pc-2\tsha256:pc2\t2026-01-02 {data}\n"
+                             f"vvbuilder-worker:pc-1\tsha256:pc1\t2026-01-01 {data}\n"
+                             f"{ghcr}-worker:v2\tsha256:w2\t2026-01-07 {data}\n"
+                             f"{ghcr}-worker:v1\tsha256:w1\t2026-01-06 {data}\n"
+                             f"{ghcr}-orchestrator:v3\tsha256:orq3\t2026-01-07 {data}\n"
+                             f"{ghcr}-orchestrator:v2\tsha256:orq2\t2026-01-06 {data}\n"
+                             f"{ghcr}-orchestrator:v1\tsha256:orq1\t2026-01-05 {data}\n"
+                             f"loja-api:v2\tsha256:l2\t2026-01-02 {data}\n"
+                             f"loja-api:v1\tsha256:l1\t2026-01-01 {data}\n"
+                             f"outro/vvbuilder-worker-x:v1\tsha256:x1\t2026-01-01 {data}\n"),
+        })
+        disco.faxina_docker(fake, "vvpost-kits/vvbuilder-local:b", "vvbuilder.sandbox")
+        self.assertEqual({c[1] for c in chamadas if c[0] == "rmi"},
+                         {"vvbuilder-worker:pc-1", f"{ghcr}-worker:v1", f"{ghcr}-orchestrator:v1"})
+
 
 if __name__ == "__main__":
     unittest.main()
